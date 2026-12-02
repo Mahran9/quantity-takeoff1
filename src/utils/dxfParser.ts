@@ -1646,6 +1646,8 @@ export function extractEngineeringQuantitiesFromDxf(
       }
     }
 
+    // Block walls are measured and priced by area; the running length is only kept when there is no height to multiply by.
+    if (isWall && defaultWallHeight > 0) return;
     results.push({
       id: `cad-linear-${idx}`,
       type: "linear",

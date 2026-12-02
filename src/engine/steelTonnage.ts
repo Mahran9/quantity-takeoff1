@@ -149,14 +149,14 @@ export function steelTonnage(
       const walls = r2(2 * size.L * eave + 2 * (size.W * eave + 0.5 * size.W * rise));
       line(x.sheetId, {
         id: `stl-blockwalls${tag}`, description: bname ? `جدران بلوك ${bname} (إجمالي قبل خصم الفتحات)` : "جدران بلوك (إجمالي قبل خصم الفتحات)",
-        category: "أعمال البناء", dim: "area", unit: "م²", quantity: walls, sources: ["mark"], confidence: "low", selected: false, review: true,
+        category: "أعمال المباني والبلوك", dim: "area", unit: "م²", quantity: walls, sources: ["mark"], confidence: "low", selected: false, review: true,
         evidence: `محيط المبنى × ارتفاع الحافة +${eave * 1000} مع جملونات الجبهتين حتى القمة +${ridge * 1000}، من الطول ${size.L} م والعرض ${size.W} م`,
         checks: ["الفتحات (أبواب ونوافذ وبوابات) غير محسومة فلا تُخصم، والجدران قد تكون جزئية الارتفاع؛ حدّد البند بعد المراجعة"],
         formula: `2 × ${size.L} × ${eave} + 2 × (${size.W} × ${eave} + ½ × ${size.W} × ${r2(rise)})`, layer: "جدران",
       });
       line(x.sheetId, {
         id: `stl-blockwalls-net${tag}`, description: bname ? `جدران بلوك ${bname} (صافي بعد خصم الفتحات ${RULES.openingsPct}٪)` : `جدران بلوك (صافي بعد خصم الفتحات ${RULES.openingsPct}٪)`,
-        category: "أعمال البناء", dim: "area", unit: "م²", quantity: r2(walls * (1 - RULES.openingsPct / 100)), sources: ["mark"], confidence: "low", selected: false, review: true,
+        category: "أعمال المباني والبلوك", dim: "area", unit: "م²", quantity: r2(walls * (1 - RULES.openingsPct / 100)), sources: ["mark"], confidence: "low", selected: false, review: true,
         evidence: `الإجمالي ${walls} م² ناقص نسبة فتحات تقديرية ${RULES.openingsPct}٪ (أبواب وبوابات ونوافذ)`, checks: ["النسبة تقديرية؛ عدّلها حسب الفتحات الفعلية"],
         formula: `${walls} × (1 − ${RULES.openingsPct}٪)`, layer: "جدران",
       });

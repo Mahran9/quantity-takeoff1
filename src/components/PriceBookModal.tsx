@@ -20,6 +20,7 @@ const RATE_ROWS: { key: RateGroup; label: string; unit: string; hint: string }[]
   { key: "frame", label: "الهيكل المعدني: أعمدة وجملونات", unit: "ر.س / طن", hint: "الأعمدة والرفترات والبليتات والتكتيف" },
   { key: "purlin", label: "الهيكل المعدني: مدادات", unit: "ر.س / طن", hint: "حديد المدادات" },
   { key: "cladding", label: "الهيكل المعدني: شنكو", unit: "ر.س / م²", hint: "تكسية السقف والجدران" },
+  { key: "masonry", label: "أعمال المباني (بلوك)", unit: "ر.س / م²", hint: "كل جدران البلوك والطابوق بالمتر المربع" },
 ];
 const UNITS = ["م³", "م²", "م.ط", "طن", "عدد", "نقطة", "مقطوعية", "كجم"];
 

@@ -15,7 +15,7 @@ export function readCad(sheet: BlueprintSheet, a: CadAssumptions = {}): Candidat
   const members = readCadMembers(dxf, { storeyHeight: a.storeyHeight, slabThickness: a.slabThickness });
   const memberLayers = new Set(members.flatMap((m) => (m.layer || "").split("، ")));
   const generic: Candidate[] = extractEngineeringQuantitiesFromDxf(dxf, {
-    defaultWallHeight: a.wallHeight || 0,
+    defaultWallHeight: a.wallHeight || a.storeyHeight || 0,
     defaultFootingDepth: a.footingDepth || 0,
     defaultSlabThickness: a.slabThickness || 0,
     defaultFloorSlabThickness: a.floorSlabThickness || 0,

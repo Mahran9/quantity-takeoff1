@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { coreName, keyOf, upsertPrice, emptyBook, applyBook, entriesFromItems } from "../src/utils/priceBook";
+import { groupOf, coreName, keyOf, upsertPrice, emptyBook, applyBook, entriesFromItems } from "../src/utils/priceBook";
 const it = (description: string, unit: string, unitPrice: number, quantity = 10): any => ({ id: description, description, unit, unitPrice, quantity, totalPrice: 0 });
 assert.equal(keyOf("أعمدة C1 (0.3×0.5×3.2)", "م³"), keyOf("أعمدة C2 (0.4×0.4×3)", "م³"));
 assert.notEqual(keyOf("جدار بلوك 20سم خارجي", "م²"), keyOf("جدار بلوك 10سم خارجي", "م²"));
@@ -25,7 +25,7 @@ assert.equal(groupOf(g("أعمال الهياكل المعدنية والهنا�
 assert.equal(groupOf(g("أعمال الهياكل المعدنية والهناجر", "حديد رفترات الجملونات IPE500", "طن")), "frame");
 assert.equal(groupOf(g("أعمال الهياكل المعدنية والهناجر", "حديد مدادات ZZ200-2-20-60 (24 خط)", "طن")), "purlin");
 assert.equal(groupOf(g("أعمال الهياكل المعدنية والهناجر", "تكسية السقف (الشنكو)", "م²")), "cladding");
-assert.equal(groupOf(g("أعمال البناء", "جدران بلوك", "م²")), null);
+assert.equal(groupOf(g("أعمال البناء", "جدران بلوك", "م²")), "masonry");
 const book: any = { entries: [], autoFill: true, rates: { concrete: 900, rebar: 3200, frame: 5000, purlin: 5500, cladding: 45, laborBone: { price: 150, basis: "m3" }, laborSteel: { price: 700, basis: "ton" } } };
 const items = [g("أعمال الخرسانة", "قواعد خرسانية", "م³", 20), g("أعمال الخرسانة", "خرسانة أعناق", "م³", 5, 800), g("أعمال الهياكل المعدنية والهناجر", "حديد أعمدة IPE600", "طن", 23), g("أعمال الهياكل المعدنية والهناجر", "حديد مدادات ZZ200", "طن", 9.5), g("أعمال الهياكل المعدنية والهناجر", "تكسية السقف", "م²", 2000)];
 const ap = applyBook(items, book, "all");
@@ -38,3 +38,12 @@ assert.equal(st.quantity, 32.5); assert.equal(st.totalPrice, 22750);
 assert.equal(syncLabor(sl.items, book, "s1").changed, false);
 assert.equal(syncLabor(sl.items, { ...book, rates: {} }, "s1").items.length, 5);
 console.log("PASS price_book groups");
+
+// masonry: block walls are one m² group
+{
+  const blk = { id: "b", category: "أعمال المباني والبلوك", description: "جدران بلوك (صافي)", unit: "م²", quantity: 100, unitPrice: 0 } as any;
+  assert.equal(groupOf(blk), "masonry");
+  const r = applyBook([blk], { entries: {}, autoFill: true, rates: { masonry: 55 } } as any, "all");
+  assert.equal(r.items[0].unitPrice, 55);
+  console.log("PASS masonry group");
+}

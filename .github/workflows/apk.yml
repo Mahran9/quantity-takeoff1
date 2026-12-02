@@ -22,10 +22,12 @@ jobs:
           distribution: temurin
           java-version: 17
       - run: npm install --no-audit --no-fund
-      - run: npm install --no-save --no-audit --no-fund @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/filesystem@6 @capacitor/share@6
+      - run: npm install --no-audit --no-fund @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/filesystem@6 @capacitor/share@6
       - run: npm run build
       - run: npx cap add android
       - run: npx cap sync android
+      - name: Check native plugins are included
+        run: grep -q filesystem android/capacitor.settings.gradle && grep -q share android/capacitor.settings.gradle
       - name: Build debug APK
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon

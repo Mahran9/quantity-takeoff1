@@ -17,8 +17,14 @@ export async function saveBlob(blob: Blob, fileName: string): Promise<void> {
     const Filesystem = cap.registerPlugin("Filesystem");
     const Share = cap.registerPlugin("Share");
     const safe = fileName.replace(/[\\/:*?"<>|]+/g, "_");
-    const written = await Filesystem.writeFile({ path: safe, data: await toBase64(blob), directory: "CACHE", recursive: true });
-    await Share.share({ title: safe, text: safe, url: written.uri, dialogTitle: "حفظ أو إرسال الملف" });
+    try {
+      const written = await Filesystem.writeFile({ path: safe, data: await toBase64(blob), directory: "CACHE", recursive: true });
+      await Share.share({ title: safe, text: safe, url: written.uri, dialogTitle: "حفظ أو إرسال الملف" });
+    } catch (e) {
+      const msg = String((e as { message?: string })?.message || e);
+      if (/cancel/i.test(msg)) return;
+      globalThis.alert?.("تعذّر حفظ الملف: " + msg);
+    }
     return;
   }
   const url = URL.createObjectURL(blob);

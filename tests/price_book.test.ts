@@ -43,7 +43,7 @@ console.log("PASS price_book groups");
 {
   const blk = { id: "b", category: "أعمال المباني والبلوك", description: "جدران بلوك (صافي)", unit: "م²", quantity: 100, unitPrice: 0 } as any;
   assert.equal(groupOf(blk), "masonry");
-  const r = applyBook([blk], { entries: {}, autoFill: true, rates: { masonry: 55 } } as any, "all");
+  const r = applyBook([blk], { entries: [], autoFill: true, rates: { masonry: 55 } } as any, "all");
   assert.equal(r.items[0].unitPrice, 55);
   console.log("PASS masonry group");
 }

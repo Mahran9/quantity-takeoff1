@@ -592,7 +592,7 @@ export function readCadMembers(dxf: any, a: MemberAssumptions = {}): Candidate[]
           ...(gradeOnly ? ["أعمدة مخطط الميدات: ارتفاعها من الميدة حتى السقف غير مكتوب، أُخذ ارتفاع الدور — تأكد ألا تكون نفس أعمدة مخطط الدور الأول"] : []),
           ...(missing.length ? [`أعمدة بلا مقاس في الجدول لم تُحسب: ${missing.join("، ")}`] : []),
         ],
-        selected: true, formula: "Σ عدد × العرض × العمق × الارتفاع", count, height: H,
+        selected: true, formula: "Σ عدد × العرض × العمق × الارتفاع", count, height: H, perMark: n,
         review: !a.storeyHeight || gradeOnly,
       });
     }
@@ -626,7 +626,32 @@ export function readCadMembers(dxf: any, a: MemberAssumptions = {}): Candidate[]
       }
     }
   });
+  crossCheckColumns(out);
   return out;
+}
+
+/**
+ * Consistency between plans: column types drawn on the grade-beam plan but on no floor plan above are not storey
+ * columns (necks under footings, piers under steel columns); their height is footing-to-grade-beam, not the storey.
+ * Said on the grade-plan line with the counts, so the reviewer sees why it is doubtful instead of a bare flag.
+ */
+function crossCheckColumns(out: Candidate[]) {
+  const cols = out.filter((c) => /^cadm-\d+-C$/.test(c.id) && c.perMark);
+  const grade = cols.filter((c) => c.checks.some((k) => k.startsWith("أعمدة مخطط الميدات")));
+  const floors = cols.filter((c) => !grade.includes(c));
+  if (!grade.length || !floors.length) return;
+  const above = new Set(floors.flatMap((c) => Object.keys(c.perMark!)));
+  for (const g of grade) {
+    const marks = Object.entries(g.perMark!).sort((p, q) => Number(p[0].slice(1)) - Number(q[0].slice(1)));
+    const only = marks.filter(([m]) => !above.has(m));
+    const shared = marks.filter(([m]) => above.has(m));
+    if (only.length)
+      g.checks = [...g.checks, `${only.map(([m, k]) => `${m}×${k}`).join("، ")} لا تظهر في أي مخطط دور علوي: غالباً رقاب قواعد أو قواعد أعمدة معدنية، ارتفاعها من القاعدة إلى الميدة وليس ارتفاع الدور`];
+    if (shared.length)
+      g.checks = [...g.checks, `${shared.map(([m, k]) => `${m}×${k}`).join("، ")} موجودة أيضاً في مخططات الأدوار: إن كانت نفس الأعمدة فلا تُجمع مرتين`];
+    g.confidence = "low";
+    g.review = true;
+  }
 }
 
 /**

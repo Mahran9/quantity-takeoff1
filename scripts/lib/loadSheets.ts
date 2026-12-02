@@ -50,6 +50,12 @@ export async function loadPdfSheets(file: string, prefix = "S", maxPages = 40): 
   return sheets;
 }
 
+export async function loadDxfSheet(file: string, prefix = "X"): Promise<any> {
+  const { parseDxfContent } = await import("../../src/utils/dxfParser");
+  const res = parseDxfContent(readFileSync(file, "utf8"));
+  return { id: `${prefix}-1`, code: `${prefix}-1`, title: basename(file), fileType: "dxf", fileName: basename(file), dxfData: res, measurementPins: [], status: "new" };
+}
+
 export async function loadDwgSheet(file: string, prefix = "D"): Promise<any> {
   const { Dwg_File_Type, LibreDwg } = await import("@mlightcad/libredwg-web");
   const { dwgDatabaseToDxfObject } = await import("../../src/utils/dwgConvert");
@@ -72,6 +78,7 @@ export async function loadSheets(files: string[]): Promise<any[]> {
     const ext = extname(f).toLowerCase();
     if (ext === ".pdf") out.push(...(await loadPdfSheets(f, `F${i}`)));
     else if (ext === ".dwg") out.push(await loadDwgSheet(f, `F${i}`));
+    else if (ext === ".dxf") out.push(await loadDxfSheet(f, `F${i}`));
     else throw new Error(`unsupported in bench: ${f}`);
   }
   return out;

@@ -60,6 +60,17 @@ export function readCad(sheet: BlueprintSheet, a: CadAssumptions = {}): Candidat
         c.selected = false;
         c.checks = [...c.checks, "الخرسانة محسوبة من جداول المقاسات وعلامات المخططات في بنود أدق؛ هذا مجموع طبقة فقط"];
       }
+  // A unit inferred from the drawing's size (no header, or a header the geometry contradicts) is a guess, not a
+  // verified scale: every measured line waits for the person to confirm the unit. Counts do not depend on it.
+  const u = dxf.unitInfo;
+  if (u?.guessed)
+    for (const c of [...members, ...generic])
+      if (c.dim !== "count" && c.unit !== "عدد") {
+        c.review = true;
+        if (c.confidence === "high") c.confidence = "medium";
+        const why = `وحدة الرسم مستنتجة وليست مؤكدة (${u.name})؛ أكدها من «وحدة الملف» عند الرفع قبل الاعتماد`;
+        if (!c.checks.includes(why)) c.checks = [...c.checks, why];
+      }
   return [...members, ...generic];
 }
 

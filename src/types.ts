@@ -240,8 +240,18 @@ export interface ProjectRecord {
   metadata: ProjectMetadata;
   sheets: BlueprintSheet[];
   takeoffItems: TakeoffItem[];
+  /** This project's own quotation details (number, subject, validity, language, terms), kept between visits. */
+  quotation?: ProjectQuotation;
   updatedAt: string;
   schemaVersion?: number;
+}
+
+export interface ProjectQuotation {
+  number?: string;
+  subject?: string;
+  validityDays?: number;
+  lang?: "ar" | "en";
+  terms?: string;
 }
 
 export const PROJECT_SCHEMA_VERSION = 2;

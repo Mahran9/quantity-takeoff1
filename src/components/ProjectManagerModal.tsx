@@ -119,11 +119,11 @@ export const ProjectManagerModal: React.FC<ProjectManagerModalProps> = ({
                     {!active && <button onClick={() => { onSelectProject(prj.id); onClose(); }} className="rounded-lg bg-slate-900 px-4 py-2 text-[13px] font-bold text-white">فتح</button>}
                     <button onClick={() => backup(prj)} className={link}><Download className="w-4 h-4" /> نسخة احتياطية</button>
                     <button onClick={() => onDuplicateProject(prj.id)} className={link}><Copy className="w-4 h-4" /> تكرار</button>
-                    {projects.length > 1 && (confirmDel === prj.id ? (
+                    {confirmDel === prj.id ? (
                       <button onClick={() => { onDeleteProject(prj.id); setConfirmDel(""); }} className="flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-2 text-[13px] font-bold text-white"><Trash2 className="w-4 h-4" /> تأكيد الحذف</button>
                     ) : (
                       <button onClick={() => setConfirmDel(prj.id)} className="flex items-center gap-1.5 rounded-lg border border-rose-200 px-3 py-2 text-[13px] font-bold text-rose-700"><Trash2 className="w-4 h-4" /> حذف</button>
-                    ))}
+                    )}
                   </div>
                 </div>
               );

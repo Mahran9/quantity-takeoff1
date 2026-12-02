@@ -53,7 +53,7 @@ import { scheduleVolumes } from "./engine/schedules";
 import { steelTonnage } from "./engine/steelTonnage";
 import { runTakeoff } from "./engine/pipeline";
 import { detectStructural } from "./engine/structuralNotes";
-import { appendAuditEvents, createdEvent, deletedEvent, newEventId, planItemEdit, planUndo, projectEventsForBackup, ACTION_LABEL, type AuditEvent } from "./utils/auditLog";
+import { appendAuditEvents, createdEvent, deleteProjectEvents, deletedEvent, newEventId, planItemEdit, planUndo, projectEventsForBackup, ACTION_LABEL, type AuditEvent } from "./utils/auditLog";
 import { getSheetVisualTokens, searchSheetTokens } from "./utils/visualSearchEngine";
 import {
   loadProjectsFromStorage,
@@ -66,6 +66,7 @@ import {
   serializeProjectForBackup,
   getLastBackup,
   markBackupDone,
+  purgeProjectFromStorage,
 } from "./utils/projectStorage";
 
 export const APP_VERSION = "8.49.2";
@@ -929,13 +930,27 @@ export default function App() {
     setActiveProjectId(copy.id);
   };
 
+  /** Deletes a project after the person confirmed it on screen; its drawings and history are freed from the device. */
   const handleDeleteProject = (prjId: string) => {
-    if (projects.length <= 1) return;
-    const ok = window.confirm("هل أنت متأكد من حذف هذا المشروع بالكامل؟");
-    if (!ok) return;
-    const remaining = projects.filter((p) => p.id !== prjId);
+    if (!projects.some((p) => p.id === prjId)) return;
+    void flushAudit();
+    // The app always has one open project: deleting the last one leaves a fresh empty project.
+    const remaining = projects.length > 1 ? projects.filter((p) => p.id !== prjId) : [newProjectRecord(0)];
     setProjects(remaining);
-    if (activeProjectId === prjId) setActiveProjectId(remaining[0].id);
+    if (activeProject.id === prjId) {
+      setActiveProjectId(remaining[0].id);
+      setActiveSheetId(remaining[0].sheets[0]?.id || "");
+      setHistoryStack([]);
+      setDrawingOpen(false);
+    }
+    void purgeProjectFromStorage(prjId);
+    void deleteProjectEvents(prjId);
+  };
+  const handleRenameProject = (prjId: string, name: string) => {
+    const projectName = name.trim();
+    if (!projectName) return;
+    setProjects((prev) => prev.map((p) => (p.id === prjId && p.metadata.projectName !== projectName
+      ? { ...p, metadata: { ...p.metadata, projectName }, updatedAt: new Date().toISOString() } : p)));
   };
 
   if (!storageReady) {
@@ -972,6 +987,8 @@ export default function App() {
               onOpen={openProject}
               onNew={startNewProject}
               onManage={() => setIsProjectsOpen(true)}
+              onRename={handleRenameProject}
+              onDelete={handleDeleteProject}
               onPriceBook={() => setPriceBookOpen(true)}
               onSettings={() => setIsSettingsOpen(true)}
             />
@@ -1229,6 +1246,8 @@ export default function App() {
         metadata={metadata}
         company={company}
         items={takeoffItems}
+        saved={activeProject.quotation}
+        onSave={(q) => setProjects((prev) => prev.map((p) => (p.id === activeProject.id ? { ...p, quotation: q } : p)))}
         onOpenSettings={() => {
           setIsQuotationOpen(false);
           setIsSettingsOpen(true);

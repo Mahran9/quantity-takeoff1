@@ -200,6 +200,32 @@ export async function listProjectEvents(projectId: string): Promise<AuditEvent[]
   return list.sort((a, b) => a.at.localeCompare(b.at));
 }
 
+/**
+ * Removes the history of a project the person deleted. The log stays append-only for a project that
+ * exists; a deleted project's history has nothing left to explain and only takes space.
+ */
+export async function deleteProjectEvents(projectId: string): Promise<void> {
+  const db = await openAuditDb();
+  if (!db) {
+    for (let i = memory.length - 1; i >= 0; i--) if (memory[i].projectId === projectId) memory.splice(i, 1);
+    return;
+  }
+  await new Promise<void>((resolve) => {
+    const tx = db.transaction(STORE, "readwrite");
+    const store = tx.objectStore(STORE);
+    const req = store.index("by_project_time").openKeyCursor(IDBKeyRange.bound([projectId, ""], [projectId, "￿"]));
+    req.onsuccess = () => {
+      const c = req.result;
+      if (!c) return;
+      store.delete(c.primaryKey);
+      c.continue();
+    };
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => resolve();
+    tx.onabort = () => resolve();
+  });
+}
+
 /* ------------------------------------------------------------------ */
 /* Words for the history view                                          */
 /* ------------------------------------------------------------------ */

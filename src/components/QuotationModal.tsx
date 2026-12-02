@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { X, Printer, FileSpreadsheet, AlertTriangle } from "lucide-react";
-import { CompanyProfile, ProjectMetadata, TakeoffItem } from "../types";
+import { CompanyProfile, ProjectMetadata, ProjectQuotation, TakeoffItem } from "../types";
 import { buildQuotation, QUOTATION_LABELS, QuotationData, QuotationMeta, sectionName } from "../utils/quotation";
 import { defaultQuotationMeta, exportQuotationExcel } from "../utils/boqExporter";
+import { quotationChanges, seedQuotation } from "../utils/projectQuotation";
 import "../quotation.css";
 
 interface Props {
@@ -13,6 +14,10 @@ interface Props {
   company: CompanyProfile;
   items: TakeoffItem[];
   onOpenSettings: () => void;
+  /** What the person changed on this project's quotation last time (number, subject, validity, language, terms). */
+  saved?: ProjectQuotation;
+  /** Keeps those changes inside the project. Only fields that differ from the defaults are stored. */
+  onSave?: (q: ProjectQuotation | undefined) => void;
 }
 
 const fmt = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -180,8 +185,9 @@ const QuotationSheet: React.FC<SheetProps> = ({ data, metadata, company, meta, t
   );
 };
 
-export const QuotationModal: React.FC<Props> = ({ isOpen, onClose, metadata, company, items, onOpenSettings }) => {
+export const QuotationModal: React.FC<Props> = ({ isOpen, onClose, metadata, company, items, onOpenSettings, saved, onSave }) => {
   const [meta, setMeta] = useState<QuotationMeta>(() => defaultQuotationMeta(metadata, company));
+  const [seeded, setSeeded] = useState(false);
   const [termsText, setTermsText] = useState("");
   const [mobileTab, setMobileTab] = useState<"preview" | "edit">("preview");
   // The quotation goes to a client: by default it carries only approved quantities.
@@ -192,13 +198,26 @@ export const QuotationModal: React.FC<Props> = ({ isOpen, onClose, metadata, com
 
   useEffect(() => {
     if (!isOpen) return;
-    const m = defaultQuotationMeta(metadata, company);
-    setMeta(m);
-    setTermsText(m.lang === "en" ? company.termsTextEn : company.termsText);
+    const s = seedQuotation(metadata, company, saved);
+    setMeta(s.meta);
+    setTermsText(s.terms);
     setIncludePending(false);
+    setSeeded(true);
     // Re-seed only when the dialog opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) setSeeded(false);
+  }, [isOpen]);
+
+  // Every change is kept in the open project, so the next visit shows the same number, subject and terms.
+  useEffect(() => {
+    if (!isOpen || !seeded || !onSave) return;
+    const next = quotationChanges(metadata, company, meta, termsText);
+    if (JSON.stringify(next) !== JSON.stringify(saved)) onSave(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [meta, termsText, seeded]);
 
   const data = useMemo(() => buildQuotation(scoped, metadata.taxRate), [scoped, metadata.taxRate]);
   const terms = useMemo(() => termsText.split("\n").map((t) => t.trim()).filter(Boolean), [termsText]);

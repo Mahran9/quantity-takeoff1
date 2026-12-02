@@ -1,4 +1,4 @@
-import { CompanyProfile, EMPTY_COMPANY_PROFILE, PROJECT_SCHEMA_VERSION, ProjectRecord, BlueprintSheet } from "../types";
+import { CompanyProfile, EMPTY_COMPANY_PROFILE, PROJECT_SCHEMA_VERSION, ProjectQuotation, ProjectRecord, BlueprintSheet } from "../types";
 
 /**
  * Local-first storage (IndexedDB).
@@ -206,9 +206,21 @@ export function normalizeProjectRecord(raw: any, forceNewId?: string): ProjectRe
     metadata,
     sheets,
     takeoffItems,
+    ...(raw.quotation && typeof raw.quotation === "object" ? { quotation: normalizeQuotation(raw.quotation) } : {}),
     updatedAt: new Date().toISOString(),
     schemaVersion: PROJECT_SCHEMA_VERSION,
   };
+}
+
+function normalizeQuotation(q: any): ProjectQuotation {
+  const out: ProjectQuotation = {};
+  if (typeof q.number === "string") out.number = q.number;
+  if (typeof q.subject === "string") out.subject = q.subject;
+  const days = Number(q.validityDays);
+  if (q.validityDays != null && q.validityDays !== "" && Number.isFinite(days)) out.validityDays = Math.max(0, Math.round(days));
+  if (q.lang === "ar" || q.lang === "en") out.lang = q.lang;
+  if (typeof q.terms === "string") out.terms = q.terms;
+  return out;
 }
 
 /** Portable backup (everything embedded in one JSON). */
@@ -403,6 +415,30 @@ export async function saveCompanyProfile(profile: CompanyProfile): Promise<boole
   }
 }
 
+/**
+ * Frees everything one deleted project kept on this device: its record and every stored drawing
+ * (`asset:<id>:*`), plus its backup reminder. Runs on the save chain, after any write already queued.
+ */
+export function purgeProjectFromStorage(projectId: string): Promise<boolean> {
+  const prefix = `asset:${projectId}:`;
+  const run = async (): Promise<boolean> => {
+    try {
+      const assets = await idbListKeys(prefix);
+      await idbWriteBatch([], [`project:${projectId}`, ...assets]);
+      savedProjectRefs.delete(projectId);
+      for (const k of [...savedAssetRefs.keys()]) if (k.startsWith(prefix)) savedAssetRefs.delete(k);
+      forgetBackup(projectId);
+      return true;
+    } catch (err) {
+      console.warn("Project purge failed:", err);
+      return false;
+    }
+  };
+  const next = saveChain.then(run, run);
+  saveChain = next.catch(() => undefined);
+  return next;
+}
+
 /** Housekeeping: remove orphaned assets (e.g. after a crash mid-delete). */
 export async function pruneOrphanAssets(projects: ProjectRecord[]): Promise<void> {
   try {
@@ -433,6 +469,17 @@ function readBackupMap(): Record<string, number> {
 export function getLastBackup(projectId: string): number | null {
   const v = readBackupMap()[projectId];
   return typeof v === "number" ? v : null;
+}
+
+function forgetBackup(projectId: string): void {
+  try {
+    const map = readBackupMap();
+    if (!(projectId in map)) return;
+    delete map[projectId];
+    localStorage.setItem(BACKUP_KEY, JSON.stringify(map));
+  } catch {
+    /* ignore */
+  }
 }
 
 export function markBackupDone(projectId: string): void {

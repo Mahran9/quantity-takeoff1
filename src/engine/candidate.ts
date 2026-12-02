@@ -1,10 +1,10 @@
 import { DimensionType, TakeoffItem } from "../types";
 
 /**
- * One piece of evidence about a quantity, from any reader (CAD geometry, printed numbers read by OCR, AI).
+ * One piece of evidence about a quantity, from any reader (CAD geometry, PDF vectors, printed numbers read by OCR, written marks).
  * Every reader produces the same shape so the results can be cross-checked and reviewed together.
  */
-export type Source = "cad" | "pdf" | "ocr" | "ai" | "mark";
+export type Source = "cad" | "pdf" | "ocr" | "mark";
 export type Confidence = "high" | "medium" | "low";
 
 export interface Candidate {
@@ -92,11 +92,11 @@ export function mergeRepeatedMarks(perSheet: { sheetId: string; code: string; ca
   return perSheet.map((s) => ({ sheetId: s.sheetId, cands: s.cands.filter((c) => !drop.has(c)).map((c) => replace.get(c) || c) }));
 }
 
-export const SOURCE_LABEL: Record<Source, string> = { cad: "هندسة الملف", pdf: "خطوط PDF المتجهة", ocr: "نص مدوّن على اللوحة", ai: "قراءة Claude", mark: "علامات مكتوبة على اللوحة" };
-export const SOURCE_PREFIX: Record<Source, string> = { cad: "CAD", pdf: "PDF", ocr: "TXT", ai: "AI", mark: "MRK" };
+export const SOURCE_LABEL: Record<Source, string> = { cad: "هندسة الملف", pdf: "خطوط PDF المتجهة", ocr: "نص مدوّن على اللوحة", mark: "علامات مكتوبة على اللوحة" };
+export const SOURCE_PREFIX: Record<Source, string> = { cad: "CAD", pdf: "PDF", ocr: "TXT", mark: "MRK" };
 
 const CODE: Record<string, string> = { volume: "VOL", area: "ARA", linear: "LIN", count: "CNT" };
-const EXTRACTION: Record<Source, TakeoffItem["extractionSource"]> = { cad: "cad_geometry", pdf: "pdf_vector", ocr: "visual_search", ai: "ai_vision", mark: "pdf_vector" };
+const EXTRACTION: Record<Source, TakeoffItem["extractionSource"]> = { cad: "cad_geometry", pdf: "pdf_vector", ocr: "visual_search", mark: "pdf_vector" };
 
 export function candidatesToTakeoff(
   list: Candidate[],

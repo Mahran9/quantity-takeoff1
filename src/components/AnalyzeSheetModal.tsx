@@ -1,13 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { X, Loader2, Sparkles, CheckCircle2, AlertTriangle, SlidersHorizontal } from "lucide-react";
+import { X, Loader2, CheckCircle2, AlertTriangle, SlidersHorizontal } from "lucide-react";
 import { BlueprintSheet, TakeoffItem } from "../types";
 import { Candidate, SOURCE_LABEL, candidatesToTakeoff } from "../engine/candidate";
 import { reconcile, rank } from "../engine/reconcile";
-import { fromAi, fromOcr, readCad, readPdf, CadAssumptions } from "../engine/readers";
+import { fromOcr, readCad, readPdf, CadAssumptions } from "../engine/readers";
 import { readMarks } from "../engine/marks";
 import { readWrittenSizes } from "../engine/writtenSizes";
 import { readPrintedLabels } from "../utils/ocrLabels";
-import { buildPrompt, loadAiKey, prepareImages, runAiTakeoff } from "../utils/aiTakeoff";
 import { importWithRecovery } from "../utils/lazyImport";
 
 interface Props {
@@ -18,7 +17,6 @@ interface Props {
   previousCadCount: number;
   onAddItems: (items: TakeoffItem[], opts?: { replaceSheetId?: string }) => void;
   onOpenAdvanced: () => void;
-  onOpenAi: () => void;
 }
 
 const GROUPS: { key: "high" | "medium" | "low"; title: string; hint: string; tone: string }[] = [
@@ -27,24 +25,23 @@ const GROUPS: { key: "high" | "medium" | "low"; title: string; hint: string; ton
   { key: "low", title: "تحتاج تحقق", hint: "رقم ناقص أو مشكوك فيه", tone: "border-rose-200 bg-rose-50/60" },
 ];
 
-export const AnalyzeSheetModal: React.FC<Props> = ({ isOpen, onClose, sheet, existingItemsCount, previousCadCount, onAddItems, onOpenAdvanced, onOpenAi }) => {
+export const AnalyzeSheetModal: React.FC<Props> = ({ isOpen, onClose, sheet, existingItemsCount, previousCadCount, onAddItems, onOpenAdvanced }) => {
   const [cands, setCands] = useState<Candidate[]>([]);
   const [busy, setBusy] = useState("");
   const [pct, setPct] = useState(0);
   const [error, setError] = useState("");
   const [picked, setPicked] = useState<Record<string, boolean>>({});
   const [replacePrev, setReplacePrev] = useState(true);
-  const [hasAiKey] = useState(Boolean(loadAiKey()));
   const [assume, setAssume] = useState<Record<string, string>>(() => {
     try { return JSON.parse(localStorage.getItem("qto-assume") || "{}"); } catch { return {}; }
   });
   const num = (k: string) => { const n = parseFloat(String(assume[k] ?? "").replace(",", ".")); return n > 0 ? n : 0; };
   const assumptions = (): CadAssumptions => ({ wallHeight: num("wall"), footingDepth: num("foot"), slabThickness: num("slab"), floorSlabThickness: num("sog") });
-  const raw = useRef<{ cad: Candidate[]; ocr: Candidate[]; ai: Candidate[] }>({ cad: [], ocr: [], ai: [] });
+  const raw = useRef<{ cad: Candidate[]; ocr: Candidate[] }>({ cad: [], ocr: [] });
   const started = useRef(false);
 
   const apply = () => {
-    const all = reconcile([...raw.current.cad, ...raw.current.ocr, ...raw.current.ai]).sort((a, b) => rank(a) - rank(b));
+    const all = reconcile([...raw.current.cad, ...raw.current.ocr]).sort((a, b) => rank(a) - rank(b));
     setCands(all);
     setPicked((prev) => {
       const next: Record<string, boolean> = {};
@@ -54,7 +51,7 @@ export const AnalyzeSheetModal: React.FC<Props> = ({ isOpen, onClose, sheet, exi
   };
 
   useEffect(() => {
-    if (!isOpen) { started.current = false; raw.current = { cad: [], ocr: [], ai: [] }; setCands([]); setError(""); return; }
+    if (!isOpen) { started.current = false; raw.current = { cad: [], ocr: [] }; setCands([]); setError(""); return; }
     if (started.current) return;
     started.current = true;
     (async () => {
@@ -86,20 +83,6 @@ export const AnalyzeSheetModal: React.FC<Props> = ({ isOpen, onClose, sheet, exi
     apply();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [assume]);
-
-  const runAi = async () => {
-    // The only step that leaves the device: say so every time, before anything is sent.
-    if (!window.confirm("سترسَل صورة هذه اللوحة عبر الإنترنت إلى خدمة Claude لدى شركة Anthropic، بمفتاحك وعلى حسابك.\n\nكل ما عدا ذلك (قراءة PDF وDXF وDWG والأرقام المطبوعة والحساب والتصدير) يعمل على جهازك بلا إنترنت.\n\nإرسال الصورة الآن؟")) return;
-    setError("");
-    setBusy("قراءة اللوحة بـ Claude…"); setPct(50);
-    try {
-      const images = await prepareImages(sheet.imageUrl!);
-      const r = await runAiTakeoff({ apiKey: loadAiKey(), images, prompt: buildPrompt({ title: `${sheet.code} — ${sheet.title}`, scale: sheet.scale }) });
-      raw.current.ai = fromAi(r.items);
-      apply();
-    } catch (e: any) { setError(e?.message || "فشلت قراءة Claude."); }
-    finally { setBusy(""); }
-  };
 
   const n = useMemo(() => Object.values(picked).filter(Boolean).length, [picked]);
   if (!isOpen) return null;
@@ -209,11 +192,6 @@ export const AnalyzeSheetModal: React.FC<Props> = ({ isOpen, onClose, sheet, exi
 
         <div className="border-t border-slate-200 p-3 space-y-2">
           <div className="flex flex-wrap gap-2">
-            {sheet.imageUrl && !cands.some((c) => c.sources.includes("ai")) && (
-              <button disabled={!!busy} onClick={hasAiKey ? runAi : () => { onClose(); onOpenAi(); }} title="قراءة إضافية للوحة بالذكاء الاصطناعي: تُرسل صورة اللوحة إلى Claude بمفتاحك، وتظهر قراءته بجانب القراءة المحلية لتقارن بينهما" className="flex items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold text-slate-800 disabled:opacity-50">
-                <Sparkles className="w-4 h-4" /> {hasAiKey ? "قارن بقراءة Claude (ترسل صورة اللوحة)" : "قراءة Claude (تحتاج مفتاحاً)"}
-              </button>
-            )}
             <button onClick={() => { onClose(); onOpenAdvanced(); }} className="flex items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold text-slate-800">
               <SlidersHorizontal className="w-4 h-4" /> قياس وأدوات متقدمة
             </button>

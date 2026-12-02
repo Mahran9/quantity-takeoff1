@@ -119,7 +119,7 @@ export const HomeScreen: React.FC<Props> = ({ metadata, sheets, items, onTab, on
           <div className="mt-4 rounded-xl bg-slate-50 p-3 text-right text-[12.5px] leading-6 text-slate-600">
             <b className="text-slate-800">على جهازك بلا إنترنت:</b> قراءة الملفات والحصر والمراجعة والتسعير والتصدير، والمشروع محفوظ في هذا المتصفح.
             <br />
-            <b className="text-slate-800">يُرسل للإنترنت فقط إن طلبته:</b> صورة لوحة تختار قراءتها بـ Claude (Anthropic)، وبعد تأكيدك.
+            <b className="text-slate-800">لا يُرسل شيء إلى الإنترنت:</b> لا رفع للوحات ولا خدمات ذكاء اصطناعي خارجية.
           </div>
         </section>
       ) : (

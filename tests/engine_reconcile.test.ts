@@ -25,5 +25,5 @@ assert.equal(m.length, 1); assert.equal(m[0].confidence, "high"); assert.deepEqu
 const bad = reconcile([{ ...mk("t", "ocr", 1000), description: "GROUND FLOOR AREA" }, { ...mk("p1", "ocr", 700), description: "مخزن (STORE) — مساحة مدوّنة رقم 1" }, { ...mk("p2", "ocr", 600), description: "مخزن (STORE) — مساحة مدوّنة رقم 2" }]);
 assert.ok(bad.filter((c) => c.confidence === "low").length === 2);
 // zero quantity is never pre-selected
-assert.equal(reconcile([mk("z", "ai", 0)])[0].selected, false);
+assert.equal(reconcile([mk("z", "ocr", 0)])[0].selected, false);
 console.log("engine_reconcile ok");

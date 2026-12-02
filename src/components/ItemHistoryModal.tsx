@@ -5,7 +5,7 @@ import { ACTION_LABEL, AuditEvent, describeChanges, listItemEvents } from "../ut
 
 export const METHOD: Record<string, string> = {
   cad_geometry: "هندسة ملف الكاد", pdf_vector: "خطوط PDF", visual_search: "نص اللوحة", manual_pin: "قياس يدوي على اللوحة",
-  manual_input: "إدخال يدوي", excel_import: "استيراد Excel", ai_vision: "قراءة Claude", structural_model: "نموذج إنشائي",
+  manual_input: "إدخال يدوي", excel_import: "استيراد Excel", ai_vision: "قراءة آلية قديمة", structural_model: "نموذج إنشائي",
 };
 
 /** Who changed what, when and why for one takeoff item — read from the append-only audit log. */

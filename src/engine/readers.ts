@@ -1,7 +1,6 @@
 import { BlueprintSheet } from "../types";
 import { extractEngineeringQuantitiesFromDxf, isIgnoredLayer } from "../utils/dxfParser";
 import { LabelledQty } from "../utils/ocrLabels";
-import { AiItem } from "../utils/aiTakeoff";
 import { Candidate } from "./candidate";
 import { readCadMembers } from "./cadMembers";
 import { measureGroup, ptToMetres, suggestRole } from "../utils/pdfPlan";
@@ -91,23 +90,6 @@ export function fromOcr(found: LabelledQty[]): Candidate[] {
     evidence: `السطر المقروء: «${q.raw}»`,
     checks: [],
     selected: true,
-  }));
-}
-
-export function fromAi(items: AiItem[]): Candidate[] {
-  const dim = (u: string) => (/م³|م3/.test(u) ? "volume" : /م²|م2/.test(u) ? "area" : /م\.?ط/.test(u) ? "linear" : "count");
-  return items.map((i, k) => ({
-    id: `ai-${k}`,
-    description: i.description,
-    category: i.category,
-    dim: dim(i.unit) as any,
-    unit: i.unit,
-    quantity: i.quantity,
-    sources: ["ai"],
-    confidence: i.confidence,
-    evidence: `الأساس: ${i.basis}`,
-    checks: [],
-    selected: i.confidence !== "low" && i.quantity > 0,
   }));
 }
 

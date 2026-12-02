@@ -14,7 +14,6 @@ import { UploadModal } from "./components/UploadModal";
 import { VisualSearchModal } from "./components/VisualSearchModal";
 import { QuantityExtractionModal } from "./components/QuantityExtractionModal";
 import { PdfVectorModal } from "./components/PdfVectorModal";
-import { AiTakeoffModal } from "./components/AiTakeoffModal";
 import { AnalyzeSheetModal } from "./components/AnalyzeSheetModal";
 import { ItemHistoryModal } from "./components/ItemHistoryModal";
 import { CompanySettingsModal } from "./components/CompanySettingsModal";
@@ -173,7 +172,6 @@ export default function App() {
   // Modals
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [isVisualSearchOpen, setIsVisualSearchOpen] = useState(false);
-  const [isAiOpen, setIsAiOpen] = useState(false);
   const [isAnalyzeOpen, setIsAnalyzeOpen] = useState(false);
   const [historyItem, setHistoryItem] = useState<TakeoffItem | null>(null);
   const [isExtractionModalOpen, setIsExtractionModalOpen] = useState(false);
@@ -1168,17 +1166,6 @@ export default function App() {
           previousCadCount={takeoffItems.filter((it) => it.sheetId === currentSheet.id && (it.extractionSource === "cad_geometry" || it.extractionSource === "pdf_vector")).length}
           onAddItems={handleApplyExtractedItems}
           onOpenAdvanced={openExtraction}
-          onOpenAi={() => setIsAiOpen(true)}
-        />
-      )}
-
-      {currentSheet && (
-        <AiTakeoffModal
-          isOpen={isAiOpen}
-          onClose={() => setIsAiOpen(false)}
-          sheet={currentSheet}
-          existingItemsCount={takeoffItems.length}
-          onAddItems={handleApplyExtractedItems}
         />
       )}
 

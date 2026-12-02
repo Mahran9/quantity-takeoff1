@@ -1,7 +1,12 @@
 name: Build APK
-# Run by hand: Actions → Build APK → Run workflow. The installable file is published on the Releases page as "apk".
+# Runs on every push to main (and by hand): the installable file is always published at the same link, the Releases page "apk".
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
+concurrency:
+  group: apk
+  cancel-in-progress: true
 permissions:
   contents: write
 jobs:

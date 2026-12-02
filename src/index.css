@@ -821,3 +821,24 @@ html.theme-fade, html.theme-fade * { transition: background-color 0.4s ease, col
 .app-shell :is(input, textarea, select):focus,
 .app-shell :is(input, textarea, select):-webkit-autofill { background-color: var(--surface); color: var(--ink); -webkit-text-fill-color: var(--ink); }
 .app-shell :is(input, textarea)::placeholder { color: var(--muted); opacity: 0.8; }
+
+/* ------------------------------------------------------------------ */
+/* Calm engineering UI (2026-12-02): motion only confirms an action     */
+/* (a panel opening, a save message, a measurement result). Lists and  */
+/* screens appear in place; no sweeps, bounces or scale-ups.            */
+/* ------------------------------------------------------------------ */
+.qto-stagger > * { animation: none; }
+.qto-view-in { animation: none; }
+.qto-pop-in { animation: qto-fade 0.16s ease-out both; }
+.hero-card, :root[data-theme="dark"] .hero-card { background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: none; }
+.hero-card::after { display: none; }
+.nav-bottom { grid-template-columns: repeat(5, 1fr); }
+.nav-bottom button .pill { width: 52px; }
+/* The details drawer slides in from the side: motion that confirms the action, kept short. */
+@keyframes qto-drawer-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (min-width: 640px) { .qto-drawer { animation: qto-drawer-in 0.18s ease-out both; } }
+
+/* 8.56: one flat accent for the main action, no gradient or glow */
+.qto-cta { background: var(--accent); box-shadow: none; }
+.qto-cta:hover { background: #2dd4bf; }
+.qto-cta:disabled { background: var(--line); color: var(--muted); }

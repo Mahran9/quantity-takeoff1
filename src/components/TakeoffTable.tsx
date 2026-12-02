@@ -28,11 +28,34 @@ import {
 import { TakeoffItem, BlueprintSheet, TradeCategory, DimensionType, ReviewStatus } from "../types";
 import { importBoqFromExcel } from "../utils/boqExporter";
 
+/**
+ * Quantity field that commits on leaving the field (or Enter), not per keystroke, and asks for a short reason that
+ * goes into the item's history. Cancelling the question puts the old value back.
+ */
+const QtyInput: React.FC<{ item: TakeoffItem; className: string; onCommit: (item: TakeoffItem, reason?: string) => void }> = ({ item, className, onCommit }) => {
+  const [v, setV] = React.useState(String(item.quantity));
+  React.useEffect(() => setV(String(item.quantity)), [item.quantity]);
+  const commit = () => {
+    const q = Number(v);
+    if (!Number.isFinite(q) || q < 0) { setV(String(item.quantity)); return; }
+    if (Math.abs(q - item.quantity) < 1e-9) return;
+    const r = window.prompt(`سبب تعديل الكمية من ${item.quantity} إلى ${q}؟ (مختصر، يُحفظ في سجل البند)`, "");
+    if (r === null) { setV(String(item.quantity)); return; }
+    onCommit({ ...item, quantity: q, totalPrice: Number((q * (item.unitPrice || 0)).toFixed(2)) }, r.trim() || undefined);
+  };
+  return (
+    <input type="number" step="0.01" min={0} inputMode="decimal" aria-label="الكمية" value={v} className={className}
+      onChange={(e) => setV(e.target.value)} onBlur={commit}
+      onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") { setV(String(item.quantity)); } }} />
+  );
+};
+
 interface TakeoffTableProps {
   sheet: BlueprintSheet;
   items: TakeoffItem[];
   onAddItem: (item: TakeoffItem) => void;
-  onUpdateItem: (updatedItem: TakeoffItem) => void;
+  /** reason: the person's own words for a quantity change, kept in the item's audit log. */
+  onUpdateItem: (updatedItem: TakeoffItem, reason?: string) => void;
   onDeleteItem: (id: string) => void;
   onDeleteMany?: (ids: string[]) => void;
   currencySymbol: string;
@@ -807,7 +830,7 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
                                 <span className="font-mono">#{index + 1}</span>
                                 {combined && item.sheetCode && <span className="font-mono font-bold text-slate-600">{item.sheetCode}</span>}
                                 {item.location && <span>{item.location}</span>}
-                                {st === "needs_review" && <span className={`px-1.5 rounded border text-[10px] font-bold ${STATUS_META[st].cls}`}>{STATUS_META[st].label}</span>}
+                                {STATUS_META[st] && <span className={`px-1.5 rounded border text-[10px] font-bold ${STATUS_META[st].cls}`}>{STATUS_META[st].label}</span>}
                               </div>
                             </button>
                             {onShowHistory && (
@@ -853,8 +876,7 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
                               </label>
                               <div className="grid grid-cols-3 gap-2">
                                 <label className="text-[11px] font-semibold text-slate-600">الكمية
-                                  <input type="number" step="0.01" inputMode="decimal" value={item.quantity} className={`mt-1 ${fld} font-bold`}
-                                    onChange={(e) => onUpdateItem({ ...item, quantity: Number(e.target.value), totalPrice: Number((Number(e.target.value) * (item.unitPrice || 0)).toFixed(2)) })} />
+                                  <QtyInput item={item} className={`mt-1 ${fld} font-bold`} onCommit={onUpdateItem} />
                                 </label>
                                 <label className="text-[11px] font-semibold text-slate-600">الوحدة
                                   <select value={item.unit} className={`mt-1 ${fld}`} onChange={(e) => onUpdateItem({ ...item, unit: e.target.value })}>
@@ -1009,19 +1031,8 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
                     </td>
 
                     <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-900">
-                      <input
-                        type="number"
-                        step="0.01"
-                        value={item.quantity}
-                        onChange={(e) =>
-                          onUpdateItem({
-                            ...item,
-                            quantity: Number(e.target.value),
-                            totalPrice: Number(e.target.value) * (item.unitPrice || 0),
-                          })
-                        }
-                        className="w-20 text-center font-bold px-1.5 py-0.5 bg-slate-100/60 focus:bg-white rounded border border-slate-200 focus:border-amber-500"
-                      />
+                      <QtyInput item={item} onCommit={onUpdateItem}
+                        className="w-20 text-center font-bold px-1.5 py-0.5 bg-slate-100/60 focus:bg-white rounded border border-slate-200 focus:border-amber-500" />
                     </td>
 
                     <td className="py-2.5 px-3 text-center">

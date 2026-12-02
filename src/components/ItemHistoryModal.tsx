@@ -17,16 +17,28 @@ export const ItemHistoryModal: React.FC<{ projectId: string; item: TakeoffItem; 
   const legacy = !events?.length ? item.auditLog || [] : [];
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-950/60 sm:items-center sm:p-4 print:hidden" onClick={onClose}>
-      <div className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white text-right sm:max-w-xl sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between bg-slate-900 px-4 py-3 text-white">
+    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-950/40 sm:bg-slate-950/15 sm:items-stretch sm:justify-start print:hidden" onClick={onClose}>
+      {/* A drawer on wide screens (the drawing stays visible beside it), a bottom sheet on phones. */}
+      <div role="dialog" aria-label="تفاصيل البند وسجله" className="qto-drawer flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl border-slate-200 bg-white text-right sm:max-h-none sm:w-[440px] sm:rounded-none sm:border-r" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
           <div className="min-w-0">
-            <div className="flex items-center gap-2 font-bold"><History className="h-4 w-4" /> سجل التعديلات</div>
-            <div className="truncate text-[11px] text-slate-300">{item.itemCode} — {item.description} · الإصدار {item.version || 1}</div>
+            <div className="flex items-center gap-2 font-extrabold text-slate-900"><History className="h-4 w-4" /> تفاصيل البند وسجله</div>
+            <div className="truncate text-[11.5px] text-slate-500">{item.itemCode} — {item.description} · الإصدار {item.version || 1}</div>
           </div>
-          <button onClick={onClose} aria-label="إغلاق" className="rounded-lg p-2 hover:bg-white/10"><X className="h-5 w-5" /></button>
+          <button onClick={onClose} aria-label="إغلاق" className="grid h-9 w-9 place-items-center rounded-lg border border-slate-200"><X className="h-5 w-5" /></button>
         </div>
         <div className="flex-1 space-y-3 overflow-y-auto p-4 text-xs">
+          <section className="rounded-xl border border-slate-200 p-3 leading-6 text-slate-700" aria-label="الحساب">
+            <h3 className="mb-1 text-[13px] font-extrabold text-slate-900">الحساب</h3>
+            <div>المصدر: اللوحة {item.sheetCode || "—"}{item.sourceDetails?.pageNumber ? `، صفحة ${item.sourceDetails.pageNumber}` : ""}{item.sourceDetails?.layer ? `، الطبقة ${item.sourceDetails.layer}` : ""}{item.extractionSource ? ` · ${METHOD[item.extractionSource] || item.extractionSource}` : ""}</div>
+            {item.formula && <div dir="auto">المعادلة: <span className="font-mono">{item.formula}</span></div>}
+            <div className="font-mono" dir="auto">
+              {[item.count ? `العدد ${item.count}` : "", item.length ? `الطول ${item.length}` : "", item.width ? `العرض ${item.width}` : "", item.height ? `الارتفاع/العمق ${item.height}` : "", item.deduction ? `الخصم ${item.deduction}` : ""].filter(Boolean).join(" · ") || "لا مدخلات مسجلة"}
+            </div>
+            <div className="font-bold text-slate-900">الناتج: <span className="font-mono">{item.quantity}</span> {item.unit}</div>
+            {item.sourceEvidence && <div className="break-words text-slate-500" dir="auto">الدليل: {item.sourceEvidence}</div>}
+          </section>
+          <h3 className="pt-1 text-[13px] font-extrabold text-slate-900">سجل التعديلات</h3>
           <p className="rounded-xl border border-slate-200 bg-slate-50 p-3 leading-6 text-slate-600">
             السجل يُضاف إليه فقط ولا يُعدَّل. يُحفظ في هذا المتصفح على هذا الجهاز، والوقت من ساعة الجهاز، والمستخدم محلي غير موثّق.
             لا يصلح وحده لاعتماد رسمي متعدد المستخدمين. يُحفظ مع النسخة الاحتياطية.

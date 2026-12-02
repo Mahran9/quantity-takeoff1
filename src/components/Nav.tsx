@@ -1,15 +1,16 @@
 import React from "react";
-import { House, Layers, ListChecks, Receipt, FolderKanban, ChevronDown, Sun, Moon } from "lucide-react";
+import { House, Layers, ListChecks, Receipt, FolderKanban, Sun, Moon, BookOpen, Settings } from "lucide-react";
 import { toggleTheme, effectiveTheme } from "../theme";
 
 declare const __APP_BUILD__: string;
 export const APP_BUILD = typeof __APP_BUILD__ === "string" ? __APP_BUILD__ : "dev";
 
-export type Tab = "home" | "sheets" | "items" | "price";
+export type Tab = "projects" | "home" | "sheets" | "items" | "price";
 
 const TABS: { id: Tab; label: string; Icon: React.ComponentType<{ className?: string }> }[] = [
+  { id: "projects", label: "المشاريع", Icon: FolderKanban },
   { id: "home", label: "الرئيسية", Icon: House },
-  { id: "sheets", label: "اللوحات", Icon: Layers },
+  { id: "sheets", label: "المخططات", Icon: Layers },
   { id: "items", label: "الكميات", Icon: ListChecks },
   { id: "price", label: "التسعير", Icon: Receipt },
 ];
@@ -20,7 +21,7 @@ interface NavProps {
   counts: Partial<Record<Tab, number>>;
 }
 
-/** Phone: four destinations at the bottom. The active one sits in a turquoise pill. */
+/** Phone: the destinations at the bottom. The active one sits in a turquoise pill. */
 export const BottomNav: React.FC<NavProps> = ({ tab, onTab, counts }) => (
   <nav className="nav-bottom print:hidden" aria-label="التنقل">
     {TABS.map(({ id, label, Icon }) => (
@@ -39,11 +40,12 @@ export const BottomNav: React.FC<NavProps> = ({ tab, onTab, counts }) => (
 
 interface SideProps extends NavProps {
   projectName: string;
-  onProjects: () => void;
+  onPriceBook: () => void;
+  onSettings: () => void;
 }
 
 /** Tablet / desktop: a fixed rail on the right with the project switcher and the same four destinations. */
-export const SideNav: React.FC<SideProps> = ({ tab, onTab, counts, projectName, onProjects }) => (
+export const SideNav: React.FC<SideProps> = ({ tab, onTab, counts, projectName, onPriceBook, onSettings }) => (
   <aside className="hidden md:flex fixed inset-y-0 right-0 w-64 flex-col bg-white border-l border-slate-200 p-4 gap-5 z-30 print:hidden">
     <div className="flex items-center gap-2.5 px-1 pt-1">
       <img src="/icon.svg" alt="" width={36} height={36} className="w-9 h-9 rounded-xl" />
@@ -52,24 +54,26 @@ export const SideNav: React.FC<SideProps> = ({ tab, onTab, counts, projectName, 
         <div className="text-[11px] text-slate-500 font-semibold">للمقاولين والمقدّرين</div>
       </div>
     </div>
-    <button onClick={onProjects} className="flex items-center gap-2.5 rounded-xl bg-slate-100 px-3 py-2.5 text-right">
-      <FolderKanban className="w-4 h-4 text-slate-500 shrink-0" />
-      <span className="flex-1 truncate text-sm font-bold text-slate-800">{projectName}</span>
-      <ChevronDown className="w-4 h-4 text-slate-400" />
-    </button>
-    <nav className="flex flex-col gap-1">
+    <nav className="flex flex-col gap-1" aria-label="التنقل">
       {TABS.map(({ id, label, Icon }) => (
+        <React.Fragment key={id}>
+        {id === "home" && <div className="mt-2 mb-0.5 truncate px-3 text-[11px] font-bold text-slate-400" title={projectName}>{projectName}</div>}
         <button
-          key={id}
           onClick={() => onTab(id)}
+          aria-current={tab === id ? "page" : undefined}
           className={`flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-bold ${tab === id ? "bg-teal-100 text-teal-800" : "text-slate-600 hover:bg-slate-100"}`}
         >
           <Icon className="w-5 h-5" />
           <span className="flex-1 text-right">{label}</span>
           {!!counts[id] && <span className="text-[11px] font-mono text-slate-400">{counts[id]}</span>}
         </button>
+        </React.Fragment>
       ))}
     </nav>
+    <div className="flex flex-col gap-1 border-t border-slate-200 pt-3">
+      <button onClick={onPriceBook} className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-100"><BookOpen className="w-5 h-5" /><span className="flex-1 text-right">قائمة الأسعار</span></button>
+      <button onClick={onSettings} className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-100"><Settings className="w-5 h-5" /><span className="flex-1 text-right">الإعدادات</span></button>
+    </div>
     <div className="mt-auto flex items-center justify-between px-1">
       <ThemeToggle />
       <span className="text-[10px] font-mono text-slate-400" dir="ltr">{APP_BUILD}</span>

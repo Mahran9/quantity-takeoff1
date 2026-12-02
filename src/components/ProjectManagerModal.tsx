@@ -3,6 +3,7 @@ import { saveBlob } from "../utils/saveFile";
 import { X, Plus, Trash2, Copy, Download, Upload, Check, AlertCircle } from "lucide-react";
 import { ProjectRecord, PROJECT_SCHEMA_VERSION } from "../types";
 import { normalizeProjectRecord, serializeProjectForBackup, markBackupDone } from "../utils/projectStorage";
+import { newProjectRecord } from "../utils/newProject";
 import { importAuditEvents, projectEventsForBackup } from "../utils/auditLog";
 
 interface ProjectManagerModalProps {
@@ -32,27 +33,7 @@ export const ProjectManagerModal: React.FC<ProjectManagerModalProps> = ({
   if (!isOpen) return null;
 
   const create = () => {
-    const today = new Date().toISOString().split("T")[0];
-    const project: ProjectRecord = {
-      id: `prj-${Date.now()}`,
-      metadata: {
-        projectName: newName.trim() || "مشروع جديد",
-        projectCode: `PRJ-${new Date().getFullYear()}-${String(projects.length + 1).padStart(2, "0")}`,
-        clientName: newClient.trim(),
-        contractorName: "",
-        consultantName: "",
-        currency: "SAR",
-        currencySymbol: "ر.س",
-        date: today,
-        taxRate: 15,
-        notes: "",
-      },
-      // A new project starts empty: the first thing it asks for is the drawing.
-      sheets: [],
-      takeoffItems: [],
-      updatedAt: new Date().toISOString(),
-      schemaVersion: PROJECT_SCHEMA_VERSION,
-    };
+    const project: ProjectRecord = newProjectRecord(projects.length, newName, newClient);
     onCreateProject(project);
     setNewName(""); setNewClient(""); setCreating(false);
     onClose();

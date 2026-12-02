@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { ArrowRight, ChevronDown, ListChecks, ScanLine, Check, Loader2 } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { ArrowRight, ChevronDown, ScanLine, Check, Loader2 } from "lucide-react";
 import { BlueprintSheet } from "../types";
 
 interface Props {
@@ -10,15 +10,18 @@ interface Props {
   onSelectSheet: (id: string) => void;
   onAnalyze: () => void;
   onAuto: () => Promise<string>;
-  onOpenItems: () => void;
   children: React.ReactNode;
-  /** Shown beside the drawing on wide screens (the sheet's items). */
+  /** The sheets and items list: beside the drawing on wide screens, the «البنود» tab on phones. */
   side?: React.ReactNode;
+  /** The item shown on the drawing; on phones choosing one switches back to the drawing tab. */
+  focusedId?: string | null;
 }
 
-/** Full-screen drawing workspace: a slim bar on top, the drawing taking everything else. */
-export const DrawingScreen: React.FC<Props> = ({ sheet, sheets, itemCount, onBack, onSelectSheet, onAnalyze, onAuto, onOpenItems, children, side }) => {
+/** The drawing is the workspace: a slim bar on top, the drawing, and its items beside it (or a second tab on phones). */
+export const DrawingScreen: React.FC<Props> = ({ sheet, sheets, itemCount, onBack, onSelectSheet, onAnalyze, onAuto, children, side, focusedId }) => {
   const [pick, setPick] = useState(false);
+  const [view, setView] = useState<"drawing" | "items">("drawing");
+  useEffect(() => { if (focusedId) setView("drawing"); }, [focusedId]);
   const [msg, setMsg] = useState("");
   const [reading, setReading] = useState(false);
   const runAuto = async () => {
@@ -38,10 +41,6 @@ export const DrawingScreen: React.FC<Props> = ({ sheet, sheets, itemCount, onBac
           <span className="font-mono text-[12px] font-bold text-teal-800 bg-teal-50 rounded-md px-1.5 py-0.5 shrink-0">{sheet.code}</span>
           <span className="truncate text-[15px] font-extrabold text-slate-900">{sheet.title}</span>
           {sheets.length > 1 && <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />}
-        </button>
-        <button onClick={onOpenItems} className={`${side ? "lg:hidden " : ""}flex h-10 items-center gap-1.5 rounded-xl border border-slate-300 px-3 text-[13px] font-bold text-slate-800`} title="بنود هذه اللوحة">
-          <ListChecks className="w-[18px] h-[18px]" />
-          <span className="font-mono">{itemCount}</span>
         </button>
         <button onClick={runAuto} disabled={reading} className="qto-cta flex h-10 items-center gap-1.5 rounded-xl px-3.5 text-[13px] disabled:opacity-65">
           {reading ? <Loader2 className="w-[18px] h-[18px] animate-spin" /> : <ScanLine className="w-[18px] h-[18px]" />}
@@ -73,9 +72,17 @@ export const DrawingScreen: React.FC<Props> = ({ sheet, sheets, itemCount, onBac
           </>
         )}
       </div>
+      {side && (
+        <div className="lg:hidden shrink-0 grid grid-cols-2 gap-1 border-b border-slate-200 bg-slate-50 p-1.5" role="tablist" aria-label="مساحة العمل">
+          {([["drawing", "المخطط"], ["items", `البنود (${itemCount})`]] as const).map(([k, label]) => (
+            <button key={k} role="tab" aria-selected={view === k} onClick={() => setView(k)}
+              className={`h-9 rounded-lg text-[13.5px] font-bold ${view === k ? "bg-white text-slate-900 shadow-sm border border-slate-200" : "text-slate-500"}`}>{label}</button>
+          ))}
+        </div>
+      )}
       <div className="flex-1 min-h-0 flex">
-      {side}
-      <div className="flex-1 min-w-0 min-h-0 flex flex-col">{msg && (
+      {side && <div className={`${view === "items" ? "flex" : "hidden"} lg:flex w-full lg:w-[360px] shrink-0 border-l border-slate-200`}>{side}</div>}
+      <div className={`${side && view === "items" ? "hidden lg:flex" : "flex"} flex-1 min-w-0 min-h-0 flex-col`}>{msg && (
         <div className="shrink-0 flex items-start gap-2 bg-teal-50 px-3 py-2 text-[13px] font-bold leading-6 text-teal-900">
           <span className="flex-1">{msg}</span>
           <button onClick={() => setMsg("")} aria-label="إغلاق" className="px-2 text-teal-800">×</button>

@@ -4,6 +4,9 @@ import { TakeoffTable } from "./components/TakeoffTable";
 import { BOQView } from "./components/BOQView";
 import { BottomNav, SideNav, Tab } from "./components/Nav";
 import { HomeScreen } from "./screens/HomeScreen";
+import { ProjectsScreen } from "./screens/ProjectsScreen";
+import { ProjectSettingsModal } from "./components/ProjectSettingsModal";
+import { newProjectRecord } from "./utils/newProject";
 import { SheetsScreen } from "./screens/SheetsScreen";
 import { DrawingScreen } from "./screens/DrawingScreen";
 import { ItemsScreen } from "./screens/ItemsScreen";
@@ -160,7 +163,8 @@ export default function App() {
   const { metadata, sheets, takeoffItems } = activeProject;
 
   const [activeSheetId, setActiveSheetId] = useState<string>(() => sheets[0]?.id || "");
-  const [tab, setTab] = useState<Tab>("home");
+  const [tab, setTab] = useState<Tab>("projects");
+  const [projectSettingsOpen, setProjectSettingsOpen] = useState(false);
   const [drawingOpen, setDrawingOpen] = useState(false);
 
   // Undo history stack (up to 20 snapshots for current session)
@@ -478,9 +482,9 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleUpdateItem = (updatedItem: TakeoffItem) => {
+  const handleUpdateItem = (updatedItem: TakeoffItem, editReason?: string) => {
     const prev = takeoffItems.find((i) => i.id === updatedItem.id);
-    let reason: string | undefined;
+    let reason: string | undefined = editReason;
     if (prev && updatedItem.reviewStatus === "rejected" && prev.reviewStatus !== "rejected") {
       const r = askRejectReason(prev);
       if (!r) return; // no reason, no rejection
@@ -489,7 +493,8 @@ export default function App() {
     pushUndoCoalesced(`item:${updatedItem.id}`);
     let finalItem: TakeoffItem = updatedItem;
     if (prev) {
-      const statusChange = updatedItem.reviewStatus !== prev.reviewStatus;
+      // A committed quantity with its reason is a finished edit: logged at once, like a status change.
+      const statusChange = updatedItem.reviewStatus !== prev.reviewStatus || editReason !== undefined;
       const draft = auditDraft.current;
       const continuing = !statusChange && draft?.itemId === prev.id;
       if (!continuing) flushAudit();
@@ -889,7 +894,25 @@ export default function App() {
     setActiveSheetId(prj.sheets[0]?.id || "");
     setHistoryStack([]);
     setDrawingOpen(false);
-    setTab(prj.sheets.length ? "home" : "sheets");
+    setTab("home");
+  };
+  /** «+ مشروع جديد»: an empty project, opened, with the upload window already up — the drawings come first. */
+  const startNewProject = () => {
+    handleCreateProject(newProjectRecord(projects.length));
+    setIsUploadOpen(true);
+  };
+  const openProject = (id: string) => {
+    if (id !== activeProjectId) { void flushAudit(); setActiveProjectId(id); setHistoryStack([]); setActiveSheetId(projects.find((p) => p.id === id)?.sheets[0]?.id || ""); }
+    setDrawingOpen(false);
+    setTab("home");
+  };
+  /** Review happens beside the drawing: open the first sheet that still has items under review. */
+  const openReview = () => {
+    const pend = takeoffItems.find((i) => i.reviewStatus !== "rejected" && !(i.reviewStatus === "approved" || i.isVerified));
+    const sh = sheets.find((x) => x.id === pend?.sheetId) || currentSheet;
+    if (!sh) return;
+    setActiveSheetId(sh.id);
+    setDrawingOpen(true);
   };
 
   const handleDuplicateProject = (prjId: string) => {
@@ -937,15 +960,26 @@ export default function App() {
         }}
         counts={{ sheets: sheets.length, items: takeoffItems.filter((i) => i.reviewStatus !== "rejected").length }}
         projectName={metadata.projectName}
-        onProjects={() => setIsProjectsOpen(true)}
+        onPriceBook={() => setPriceBookOpen(true)}
+        onSettings={() => setIsSettingsOpen(true)}
       />
 
       <main key={tab} className="flex-1 w-full md:pr-64 pt-4 pb-28 md:pb-10 qto-view-in print:p-0">
-        <div className={`mx-auto w-full px-4 md:px-8 md:pt-4 ${tab === "home" || tab === "sheets" ? "max-w-3xl" : "max-w-3xl md:max-w-6xl"}`}>
+        <div className={`mx-auto w-full px-4 md:px-8 md:pt-4 ${tab === "home" || tab === "sheets" ? "max-w-3xl" : tab === "projects" ? "max-w-4xl" : "max-w-3xl md:max-w-6xl"}`}>
+          {tab === "projects" && (
+            <ProjectsScreen
+              projects={projects}
+              activeId={activeProject.id}
+              onOpen={openProject}
+              onNew={startNewProject}
+              onManage={() => setIsProjectsOpen(true)}
+              onPriceBook={() => setPriceBookOpen(true)}
+              onSettings={() => setIsSettingsOpen(true)}
+            />
+          )}
           {tab === "home" && (
             <HomeScreen
               metadata={metadata}
-              setMetadata={setMetadata}
               sheets={sheets.filter((x) => x.fileName !== "لم يتم رفع ملف بعد")}
               items={takeoffItems}
               onTab={setTab}
@@ -953,10 +987,8 @@ export default function App() {
               onQuotation={() => setIsQuotationOpen(true)}
               onExcel={exportSelectedToExcel}
               onAutoAll={autoTakeoffAll}
-              onProjects={() => setIsProjectsOpen(true)}
-              onVisualSearch={openVisualSearch}
-              onSettings={() => setIsSettingsOpen(true)}
-              onPriceBook={() => setPriceBookOpen(true)}
+              onProjectSettings={() => setProjectSettingsOpen(true)}
+              onReview={openReview}
               projectId={activeProject.id}
             />
           )}
@@ -1057,17 +1089,18 @@ export default function App() {
           onSelectSheet={setActiveSheetId}
           onAnalyze={() => setIsAnalyzeOpen(true)}
           onAuto={() => autoTakeoffAll(currentSheet.id)}
-          onOpenItems={() => {
-            setDrawingOpen(false);
-            setTab("items");
-          }}
+          focusedId={focusedItem?.id}
           side={
             <SheetItemsPanel
-              items={currentSheetItems}
+              className="flex h-full w-full"
+              sheets={sheets}
+              activeSheetId={currentSheet.id}
+              onSelectSheet={(id) => { setFocusedItem(null); setActiveSheetId(id); }}
+              allItems={takeoffItems}
               focusedId={focusedItem?.id}
               onSelect={handleInspectItemOnSheet}
               onSetStatus={(it, st) => handleUpdateItemStatus(it, st, st === "rejected" ? undefined : "من لوحة المخطط")}
-              onShowHistory={setHistoryItem}
+              onDetails={setHistoryItem}
             />
           }
         >
@@ -1182,15 +1215,14 @@ export default function App() {
         onClose={() => setIsProjectsOpen(false)}
         projects={projects}
         activeProjectId={activeProject.id}
-        onSelectProject={(id) => {
-          setActiveProjectId(id);
-          setHistoryStack([]);
-        }}
+        onSelectProject={openProject}
         onCreateProject={handleCreateProject}
         onDuplicateProject={handleDuplicateProject}
         onDeleteProject={handleDeleteProject}
         onImportProject={handleCreateProject}
       />
+
+      {projectSettingsOpen && <ProjectSettingsModal metadata={metadata} setMetadata={setMetadata} onClose={() => setProjectSettingsOpen(false)} />}
 
       {priceBookOpen && (
         <PriceBookModal book={priceBook} onChange={changePriceBook} projects={projects} activeProject={activeProject} onApplyAll={() => applyPricesToAllProjects()} onClose={() => setPriceBookOpen(false)} />

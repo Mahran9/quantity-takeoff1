@@ -1,0 +1,39 @@
+import { PROJECT_SCHEMA_VERSION, ProjectRecord } from "../types";
+
+/** An empty project: the first thing it asks for is the drawing. Client, currency and tax are set later in its settings. */
+export function newProjectRecord(existingCount: number, name = "", client = ""): ProjectRecord {
+  const today = new Date().toISOString().split("T")[0];
+  return {
+    id: `prj-${Date.now()}`,
+    metadata: {
+      projectName: name.trim() || "مشروع جديد",
+      projectCode: `PRJ-${new Date().getFullYear()}-${String(existingCount + 1).padStart(2, "0")}`,
+      clientName: client.trim(),
+      contractorName: "",
+      consultantName: "",
+      currency: "SAR",
+      currencySymbol: "ر.س",
+      date: today,
+      taxRate: 15,
+      notes: "",
+    },
+    sheets: [],
+    takeoffItems: [],
+    updatedAt: new Date().toISOString(),
+    schemaVersion: PROJECT_SCHEMA_VERSION,
+  };
+}
+
+export type ProjectState = "empty" | "to_read" | "review" | "pricing" | "done";
+
+/** Where a project stands, said in words on its card. */
+export function projectState(p: ProjectRecord): { state: ProjectState; label: string; pending: number } {
+  const sheets = p.sheets.filter((s) => s.fileName !== "لم يتم رفع ملف بعد");
+  const live = p.takeoffItems.filter((i) => i.reviewStatus !== "rejected");
+  const pending = live.filter((i) => !(i.reviewStatus === "approved" || i.isVerified)).length;
+  if (!sheets.length) return { state: "empty", label: "بلا مخططات", pending };
+  if (!live.length) return { state: "to_read", label: "جاهز للحصر", pending };
+  if (pending) return { state: "review", label: `قيد المراجعة (${pending})`, pending };
+  if (live.some((i) => !(i.unitPrice > 0))) return { state: "pricing", label: "بانتظار التسعير", pending };
+  return { state: "done", label: "مكتمل", pending };
+}

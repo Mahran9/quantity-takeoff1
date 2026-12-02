@@ -21,6 +21,10 @@ import {
   XCircle,
   History,
   Undo2,
+  Copy,
+  Type,
+  Spline,
+  Pentagon,
 } from "lucide-react";
 import {
   BlueprintSheet,
@@ -34,6 +38,8 @@ import { sampleDrawingsSvg } from "../data/sampleBlueprints";
 import { renderDxfToCanvas, dxfMetersPerCanvasPixel, ParsedDxfResult } from "../utils/dxfParser";
 import { onPaperColor } from "../utils/paperColor";
 import { ptToMetres, stagePxPerPt } from "../utils/pdfPlan";
+import { loadGeometry, pageGeometryKey, PageGeometry } from "../utils/sheetGeometry";
+import { closedShapeAt, similarLines, similarSymbols, textMatches } from "../utils/smartTakeoff";
 
 interface BlueprintViewerProps {
   sheet: BlueprintSheet;
@@ -51,7 +57,28 @@ interface BlueprintViewerProps {
   onUpdateFocusedItemStatus?: (item: TakeoffItem, status: ReviewStatus, reason?: string) => void;
 }
 
-type ToolMode = "select" | "calibrate" | "count" | "length" | "area";
+type ToolMode = "select" | "calibrate" | "count" | "length" | "area" | SmartMode;
+/** Tools that read the drawn geometry: tap one thing, the app finds the rest. */
+type SmartMode = "symbols" | "lines" | "shape" | "text";
+const SMART_MODES: string[] = ["symbols", "lines", "shape", "text"];
+const SMART_HINT: Record<SmartMode, string> = {
+  symbols: "اضغط على رمز واحد (عمود، قاعدة، نقطة إنارة…) فيُعدّ كل رمز مطابق له في اللوحة",
+  lines: "اضغط على خط واحد فيُجمع طول كل الخطوط المرسومة بنفس اللون والنوع",
+  shape: "اضغط داخل شكل مغلق مرسوم (غرفة، بلاطة، تهشير) فتُحسب مساحته",
+  text: "اضغط على علامة مكتوبة (مثل C2 أو D1) فيُعدّ كل مكان كُتبت فيه في اللوحة",
+};
+/** What a smart tool found (stage fractions), waiting for the person to name and add it. */
+interface SmartResult {
+  kind: SmartMode;
+  type: "length" | "area" | "count";
+  value: number;
+  unit: string;
+  label: string;
+  note: string;
+  points: { x: number; y: number }[];
+  segs?: string;
+  poly?: { x: number; y: number }[];
+}
 
 /** Short Arabic unit name for the scale chip (e.g. "مم"), marked when it was inferred rather than written in the file. */
 function dxfUnitShort(d: ParsedDxfResult): string {
@@ -125,6 +152,11 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
   // Calibration prompt state
   const [pendingCalibPts, setPendingCalibPts] = useState<{ x: number; y: number }[] | null>(null);
   const [calibMetersInput, setCalibMetersInput] = useState<string>("5.0");
+  const [geom, setGeom] = useState<PageGeometry | null | undefined>(undefined);
+  const [smart, setSmart] = useState<SmartResult | null>(null);
+  const [smartMsg, setSmartMsg] = useState("");
+  const [sameDir, setSameDir] = useState(true);
+  const lastTapRef = useRef<{ x: number; y: number } | null>(null);
 
   const viewStateBySheetRef = useRef<Record<string, { zoom: number; pan: { x: number; y: number } }>>({});
 
@@ -141,6 +173,17 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
     setPendingCalibPts(null);
     setDraft(null);
     setSelectedPinId(null);
+    setSmart(null);
+    setSmartMsg("");
+  }, [sheet.id]);
+
+  // The page's drawn lines, kept at upload (older uploads have none: the smart tools then ask for a new upload).
+  useEffect(() => {
+    let off = false;
+    setGeom(undefined);
+    if (sheet.fileType !== "pdf" || !sheet.pdfPageNumber) { setGeom(null); return; }
+    loadGeometry(pageGeometryKey(sheet.pdfPageNumber, sheet.pdfVector, sheet.visualTokens)).then((g) => { if (!off) setGeom(g); });
+    return () => { off = true; };
   }, [sheet.id]);
 
   // Save current zoom & pan whenever changed
@@ -312,6 +355,69 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
     toolMode === "length" ? polyLengthM(activePoints) : toolMode === "area" ? polyAreaM2(activePoints) : activePoints.length;
   const minPoints = toolMode === "area" ? 3 : toolMode === "length" ? 2 : 1;
 
+  // Page image inside the 1000×700 stage (object-fit: contain): page fraction <-> stage fraction.
+  const pageAspect = imageAspect || (geom ? geom.vpW / geom.vpH : STAGE_W / STAGE_H);
+  const imgW = Math.min(STAGE_W, STAGE_H * pageAspect);
+  const imgH = imgW / pageAspect;
+  const imgOx = (STAGE_W - imgW) / 2;
+  const imgOy = (STAGE_H - imgH) / 2;
+  const fracToStage = (p: { x: number; y: number }) => ({ x: (imgOx + p.x * imgW) / STAGE_W, y: (imgOy + p.y * imgH) / STAGE_H });
+  const stageToFrac = (p: { x: number; y: number }) => ({ x: (p.x * STAGE_W - imgOx) / imgW, y: (p.y * STAGE_H - imgOy) / imgH });
+  const fmt2 = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
+  const miss = (msg: string) => { setSmart(null); setSmartMsg(msg); };
+
+  const runSmart = (mode: SmartMode, tapStage: { x: number; y: number }, dirOnly = sameDir) => {
+    lastTapRef.current = tapStage;
+    const f = stageToFrac(tapStage);
+    const tolStagePx = 14 / zoom;
+    if (mode === "text") {
+      const toks = (sheet.visualTokens || []).filter((t) => t.source === "pdf_text");
+      const r = textMatches(toks, f, tolStagePx / imgW);
+      if (!r) return miss("لا توجد كتابة هنا؛ اضغط على العلامة نفسها");
+      setSmartMsg("");
+      setSmart({
+        kind: mode, type: "count", value: r.hits.length, unit: "عدد", label: r.text,
+        note: `«${r.text}» مكتوبة ${r.hits.length} مرة في هذه اللوحة`,
+        points: r.hits.map((t) => fracToStage({ x: t.x + t.w / 2, y: t.y + t.h / 2 })),
+      });
+      return;
+    }
+    if (!geom) return miss(geom === undefined ? "جارٍ تحميل خطوط اللوحة…" : "هذه الأداة تحتاج خطوط اللوحة: ارفع ملف PDF من جديد (اللوحات المرفوعة قبل الإصدار 8.63 لم تُحفظ خطوطها)");
+    const mPerPt = metersPerPixel * (imgW / geom.vpW);
+    const tolPt = tolStagePx * (geom.vpW / imgW);
+    if (mode === "symbols") {
+      const r = similarSymbols(geom, f, tolPt);
+      if (!r) return miss("لا يوجد رمز صغير هنا؛ اضغط على خط من خطوط الرمز نفسه");
+      setSmartMsg("");
+      setSmart({ kind: mode, type: "count", value: r.count, unit: "عدد", label: "رمز مكرر", note: `${r.count} رمزاً مطابقاً: نفس اللون و${r.pieces} أجزاء بنفس الحجم`, points: r.centres.map(fracToStage) });
+    } else if (mode === "lines") {
+      const r = similarLines(geom, f, tolPt, dirOnly);
+      if (!r) return miss("لا يوجد خط هنا؛ اضغط على الخط نفسه");
+      setSmartMsg("");
+      const d = r.segments
+        .map(([a, b]) => { const p = fracToStage(a), q = fracToStage(b); return `M${(p.x * STAGE_W).toFixed(1)} ${(p.y * STAGE_H).toFixed(1)}L${(q.x * STAGE_W).toFixed(1)} ${(q.y * STAGE_H).toFixed(1)}`; })
+        .join("");
+      setSmart({
+        kind: mode, type: "length", value: Number((r.lengthPt * mPerPt).toFixed(2)), unit: "م.ط", label: "خطوط متشابهة",
+        note: `${r.count} خطاً بنفس اللون والنوع${dirOnly ? " وبنفس الاتجاه" : ""}؛ الخط المكرر يُحسب مرة`, points: [], segs: d,
+      });
+    } else {
+      const r = closedShapeAt(geom, f);
+      if (!r) return miss("لا يوجد شكل مغلق مرسوم حول هذه النقطة؛ استعمل أداة «مساحة» واضغط الزوايا");
+      setSmartMsg("");
+      const poly = r.outline.map(fracToStage);
+      setSmart({ kind: mode, type: "area", value: Number((r.areaPt2 * mPerPt * mPerPt).toFixed(2)), unit: "م²", label: "مساحة شكل", note: `أصغر شكل مغلق مرسوم حول النقطة (${poly.length} زاوية)`, points: poly, poly });
+    }
+  };
+
+  const addSmart = () => {
+    if (!smart) return;
+    setDraft({ type: smart.type, value: smart.value, unit: smart.unit, points: smart.points });
+    setDraftName(smart.kind === "text" ? smart.label : "");
+    setDraftCat("");
+    setSmart(null);
+  };
+
   const finishMeasure = () => {
     if ((toolMode !== "length" && toolMode !== "area" && toolMode !== "count") || activePoints.length < minPoints) return;
     const v = liveValue();
@@ -383,6 +489,12 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
       } else {
         setActivePoints(nextPoints);
       }
+      return;
+    }
+
+    if (SMART_MODES.includes(toolMode)) {
+      setSelectedPinId(null);
+      runSmart(toolMode as SmartMode, { x: normX, y: normY });
       return;
     }
 
@@ -499,7 +611,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
             <img
               src={sheet.imageUrl}
               alt={sheet.title}
-              className="max-w-none max-h-none pointer-events-none"
+              className="max-w-none max-h-none shrink-0 pointer-events-none"
               style={{ width: `${STAGE_W}px`, height: `${STAGE_H}px`, objectFit: "contain" }}
               onLoad={(e) => { const im = e.currentTarget; if (im.naturalWidth && im.naturalHeight) setLoadedImage({ url: sheet.imageUrl, aspect: im.naturalWidth / im.naturalHeight }); }}
             />
@@ -508,7 +620,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
               ref={dxfCanvasRef}
               width={STAGE_W}
               height={STAGE_H}
-              style={{ background: "var(--surface)" }}
+              style={{ background: "var(--surface)", flexShrink: 0 }}
             />
           ) : (
             <div
@@ -548,6 +660,11 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
               : toolMode === "length"
                 ? <polyline points={activePoints.map((q) => `${q.x * STAGE_W},${q.y * STAGE_H}`).join(" ")} fill="none" stroke="#0d9488" strokeWidth={3.5} strokeDasharray="8 5" vectorEffect="non-scaling-stroke" />
                 : null)}
+            {smart?.segs && <path d={smart.segs} fill="none" stroke="#f59e0b" strokeWidth={3} strokeOpacity={0.85} vectorEffect="non-scaling-stroke" />}
+            {smart?.poly && <polygon points={smart.poly.map((q) => `${q.x * STAGE_W},${q.y * STAGE_H}`).join(" ")} fill="#f59e0b" fillOpacity={0.25} stroke="#d97706" strokeWidth={2.5} vectorEffect="non-scaling-stroke" />}
+            {smart && !smart.poly && smart.points.map((q, i) => (
+              <circle key={i} cx={q.x * STAGE_W} cy={q.y * STAGE_H} r={5} fill="none" stroke="#d97706" strokeWidth={2.5} vectorEffect="non-scaling-stroke" />
+            ))}
           </svg>
 
           {activePoints.map((pt, idx) => (
@@ -666,6 +783,37 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
               );
             }
             if (toolMode === "select") return null;
+            if (SMART_MODES.includes(toolMode)) {
+              const mode = toolMode as SmartMode;
+              return (
+                <div className={card} style={{ background: "var(--surface)" }}>
+                  {!smart ? (
+                    <div className="text-[13.5px] font-bold text-slate-800 leading-6">{smartMsg || SMART_HINT[mode]}</div>
+                  ) : (
+                    <>
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="text-[13px] font-bold text-slate-600">{smart.note}</span>
+                        <span className="font-mono text-2xl font-extrabold text-slate-900 shrink-0">{fmt2(smart.value)} <span className="text-sm text-slate-500">{smart.unit}</span></span>
+                      </div>
+                      {smart.type !== "count" && scaleState === "none" && (
+                        <button onClick={() => { setToolMode("calibrate"); setActivePoints([]); setSmart(null); }} className="mt-1 text-[12px] font-bold text-amber-800 underline">المقياس غير معاير: الرقم تقريبي، عايره أولاً</button>
+                      )}
+                      {mode === "lines" && (
+                        <label className="mt-2 flex items-center gap-2 text-[13px] font-bold text-slate-700">
+                          <input type="checkbox" checked={sameDir} onChange={(e) => { setSameDir(e.target.checked); if (lastTapRef.current) runSmart("lines", lastTapRef.current, e.target.checked); }} className="h-4 w-4" />
+                          نفس اتجاه الخط المضغوط فقط
+                        </label>
+                      )}
+                      <p className="mt-1.5 text-[12px] leading-5 text-slate-500">ما عُدّ أو قيس ملوّن على اللوحة؛ راجعه قبل الإضافة. اضغط شيئاً آخر لتغيير الاختيار.</p>
+                      <div className="mt-2.5 grid grid-cols-[1fr_auto] gap-2">
+                        <button onClick={addSmart} className="qto-cta h-11 rounded-xl text-sm flex items-center justify-center gap-2"><PlusCircle className="w-5 h-5" /> سمِّ البند وأضفه</button>
+                        <button onClick={() => setSmart(null)} className="h-11 rounded-xl border border-slate-300 px-4 text-sm font-bold text-slate-700">مسح</button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              );
+            }
             const n = activePoints.length;
             return (
               <div className={`${card} flex items-center gap-2`} style={{ background: "var(--surface)" }}>
@@ -695,7 +843,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
             ] as const).map(([mode, label, Icon]) => (
               <button
                 key={mode}
-                onClick={() => { setToolMode(mode); setActivePoints([]); setDraft(null); setSelectedPinId(null); }}
+                onClick={() => { setToolMode(mode); setActivePoints([]); setDraft(null); setSelectedPinId(null); setSmart(null); setSmartMsg(""); }}
                 className={`flex h-12 flex-col items-center justify-center gap-0.5 rounded-xl text-[12px] font-bold ${toolMode === mode ? "bg-teal-500 text-slate-900" : "text-slate-600"}`}
               >
                 <Icon className="w-[18px] h-[18px]" />
@@ -703,6 +851,25 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
               </button>
             ))}
           </div>
+          {sheet.fileType === "pdf" && (
+            <div className="pointer-events-auto grid grid-cols-4 gap-1 rounded-2xl border border-slate-200 p-1 shadow-xl" style={{ background: "var(--surface)" }}>
+              {([
+                ["symbols", "عدّ المتشابه", Copy],
+                ["lines", "أطوال متشابهة", Spline],
+                ["shape", "مساحة شكل", Pentagon],
+                ["text", "عدّ نص", Type],
+              ] as const).map(([mode, label, Icon]) => (
+                <button
+                  key={mode}
+                  onClick={() => { setToolMode(mode); setActivePoints([]); setDraft(null); setSelectedPinId(null); setSmart(null); setSmartMsg(""); }}
+                  className={`flex h-12 flex-col items-center justify-center gap-0.5 rounded-xl text-[12px] font-bold ${toolMode === mode ? "bg-teal-500 text-slate-900" : "text-slate-600"}`}
+                >
+                  <Icon className="w-[18px] h-[18px]" />
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>

@@ -4,6 +4,7 @@ import { PdfVectorSummary, VisualSearchToken } from "../types";
 import { extractVectorPaths } from "./pdfVector";
 import { findParallelFamily, findPurlinLines } from "./purlinLines";
 import { findLabelledMembers } from "./labelledMembers";
+import { buildPageGeometry, pageGeometryKey, saveGeometry } from "./sheetGeometry";
 import { analyzePdfPaths, calibrateScale, extractTextScale, parseDimensionNumbers, placedNumbers, summarizePdfPage } from "./pdfPlan";
 
 // Bundle the matching PDF.js worker locally.
@@ -163,6 +164,13 @@ async function renderLoadedPage(
           const fam = findParallelFamily(ext.paths);
           if (fam) vector.parallelFamily = fam;
         }
+      }
+      // Keep the drawn lines for the viewer's takeoff tools (count identical symbols, similar lines, closed shapes).
+      if (vector) {
+        try {
+          const g = buildPageGeometry(pageGeometryKey(validPageNum, vector, visualTokens), ext.paths, baseViewport.transform as number[], baseViewport.width, baseViewport.height);
+          saveGeometry(g).catch(() => undefined);
+        } catch { /* the tools then say the drawing must be uploaded again */ }
       }
     }
   } catch (e) {

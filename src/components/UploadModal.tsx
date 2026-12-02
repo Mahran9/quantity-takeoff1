@@ -12,6 +12,7 @@ import {
 import { BlueprintSheet, DisciplineType, TakeoffItem } from "../types";
 import { parseDxfContent } from "../utils/dxfParser";
 import { renderPdfPage, getPdfPageCount } from "../utils/pdfProcessor";
+import { sheetsFromFile } from "../utils/importFile";
 import { decodeDxfBuffer, explainUnreadableDxf } from "../utils/dxfDecode";
 
 interface UploadModalProps {
@@ -36,6 +37,8 @@ export const UploadModal: React.FC<UploadModalProps> = ({
   existingItemCount = 0,
 }) => {
   const [file, setFile] = useState<File | null>(null);
+  const [batch, setBatch] = useState<File[]>([]);
+  const [progress, setProgress] = useState("");
   const [fileType, setFileType] = useState<"pdf" | "dxf" | "image" | "model">("pdf");
   const [sheetCode, setSheetCode] = useState("S-01");
   const [sheetTitle, setSheetTitle] = useState("");
@@ -53,8 +56,16 @@ export const UploadModal: React.FC<UploadModalProps> = ({
   if (!isOpen) return null;
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const selected = e.target.files?.[0];
+    const picked = Array.from(e.target.files || []);
+    const selected = picked[0];
     if (!selected) return;
+    if (picked.length > 1) {
+      setBatch(picked);
+      setFile(null);
+      setError(null);
+      return;
+    }
+    setBatch([]);
 
     setError(null);
     setFile(selected);
@@ -90,7 +101,28 @@ export const UploadModal: React.FC<UploadModalProps> = ({
     }
   };
 
+  const handleBatchSubmit = async () => {
+    setIsLoading(true);
+    setError(null);
+    const all: BlueprintSheet[] = [];
+    const failed: string[] = [];
+    for (let i = 0; i < batch.length; i++) {
+      const f = batch[i];
+      setProgress(`جارٍ قراءة الملف ${i + 1} من ${batch.length}: ${f.name}`);
+      try { all.push(...(await sheetsFromFile(f, i + 1))); }
+      catch (err: any) { failed.push(`${f.name}: ${err?.message || "تعذرت القراءة"}`); }
+    }
+    setProgress("");
+    setIsLoading(false);
+    if (!all.length) { setError(failed.join("\n") || "لم يُقرأ أي ملف"); return; }
+    if (onMultipleSheetsCreated) onMultipleSheetsCreated(all); else all.forEach((s) => onSheetCreated(s));
+    if (failed.length) window.alert(`قُرئت ${all.length} لوحة، وتعذّر:\n${failed.join("\n")}`);
+    setBatch([]);
+    onClose();
+  };
+
   const handleUploadSubmit = async () => {
+    if (batch.length > 1) return handleBatchSubmit();
     if (!file) {
       setError("يرجى اختيار ملف المخطط (PDF أو DXF أو صورة)");
       return;
@@ -270,14 +302,14 @@ export const UploadModal: React.FC<UploadModalProps> = ({
 
         <div className="p-4 sm:p-6 space-y-4">
           <label className="block border-2 border-dashed border-slate-300 hover:border-amber-400 rounded-2xl p-6 text-center cursor-pointer bg-slate-50 transition-all">
-            <input type="file" onChange={handleFileChange} className="hidden" />
+            <input type="file" multiple onChange={handleFileChange} className="hidden" />
             <div className="flex justify-center gap-3 mb-2 text-slate-400">
               <FileText className="w-6 h-6 text-slate-400" />
               <FileCode2 className="w-6 h-6 text-slate-400" />
               <ImageIcon className="w-6 h-6 text-slate-400" />
             </div>
             <div className="text-sm font-bold text-slate-800">
-              {file ? file.name : "اختر ملف المخطط"}
+              {batch.length > 1 ? `${batch.length} ملفات محددة` : file ? file.name : "اختر ملفاً أو عدة ملفات"}
             </div>
             <div className="text-xs text-slate-500 mt-1">
               PDF · DXF · DWG · صورة · نموذج ETABS / SAFE — تتم القراءة على جهازك بدون إنترنت
@@ -296,7 +328,17 @@ export const UploadModal: React.FC<UploadModalProps> = ({
             </div>
           )}
 
-          {fileType === "pdf" && pdfTotalPages > 1 && (
+          {batch.length > 1 && (
+            <div className="rounded-xl border border-teal-200 bg-teal-50 p-3 text-xs leading-6 text-teal-900">
+              <b>{batch.length} ملفات تُقرأ دفعة واحدة</b> وتظهر كمياتها كلها في جدول واحد. ملفات PDF تُقرأ كل صفحاتها (حتى 40 صفحة للملف).
+              <ul className="mt-1 max-h-32 list-disc overflow-y-auto pr-5 font-mono text-[11px]">
+                {batch.map((f) => <li key={f.name + f.size}>{f.name}</li>)}
+              </ul>
+              {progress && <div className="mt-2 font-bold">{progress}</div>}
+            </div>
+          )}
+
+          {batch.length <= 1 && fileType === "pdf" && pdfTotalPages > 1 && (
             <div className="p-4 rounded-2xl bg-cyan-50 border border-cyan-200 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-cyan-900 flex items-center gap-1.5">
@@ -344,7 +386,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {batch.length <= 1 && (<div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-bold text-slate-600 block mb-1">كود اللوحة</label>
               <input type="text" value={sheetCode} onChange={(e) => setSheetCode(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-sm" />
@@ -369,7 +411,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                 <option value="أعمال الموقع العام">أعمال الموقع العام</option>
               </select>
             </div>
-          </div>
+          </div>)}
 
           {error && (
             <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
@@ -384,10 +426,10 @@ export const UploadModal: React.FC<UploadModalProps> = ({
             </button>
             <button
               onClick={handleUploadSubmit}
-              disabled={isLoading || !file}
+              disabled={isLoading || (!file && batch.length < 2)}
               className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 text-xs sm:text-sm font-bold"
             >
-              {isLoading ? "جاري المعالجة والفهرسة..." : "إضافة اللوحة وبدء الحصر"}
+              {isLoading ? "جاري المعالجة والفهرسة..." : batch.length > 1 ? `إضافة ${batch.length} ملفات وبدء الحصر` : "إضافة اللوحة وبدء الحصر"}
             </button>
           </div>
         </div>

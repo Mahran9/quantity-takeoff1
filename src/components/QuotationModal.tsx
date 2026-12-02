@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { X, Printer, FileSpreadsheet, AlertTriangle } from "lucide-react";
 import { CompanyProfile, ProjectMetadata, TakeoffItem } from "../types";
-import { buildQuotation, QUOTATION_LABELS, QuotationData, QuotationMeta } from "../utils/quotation";
+import { buildQuotation, QUOTATION_LABELS, QuotationData, QuotationMeta, sectionName } from "../utils/quotation";
 import { defaultQuotationMeta, exportQuotationExcel } from "../utils/boqExporter";
 import "../quotation.css";
 
@@ -131,7 +131,7 @@ const QuotationSheet: React.FC<SheetProps> = ({ data, metadata, company, meta, t
                       <tr className="sec"><td colSpan={6}>{section.title}</td></tr>
                       {section.rows.map((row) => (
                         <tr key={row.index}>
-                          <td className="qt-num">{row.index}</td>
+                          <td className="qt-num">{row.code ?? row.index}</td>
                           <td>{row.description}</td>
                           <td style={{ textAlign: "center" }}>{row.unit}</td>
                           <td className="qt-num">{fmt(row.quantity)}</td>
@@ -140,7 +140,7 @@ const QuotationSheet: React.FC<SheetProps> = ({ data, metadata, company, meta, t
                         </tr>
                       ))}
                       <tr className="sub">
-                        <td colSpan={5}>{L.sectionSubtotal} - {section.title}</td>
+                        <td colSpan={5}>{L.sectionSubtotal} - {sectionName(section.title)}</td>
                         <td className="qt-num">{fmt(section.subtotal)}</td>
                       </tr>
                     </React.Fragment>

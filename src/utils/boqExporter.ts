@@ -4,7 +4,7 @@ import { buildXlsx, CellInput, CellStyle, colLetter, downloadXlsx, SheetSpec } f
 import { BlueprintSheet, CompanyProfile, EMPTY_COMPANY_PROFILE, ProjectMetadata, TakeoffItem } from "../types";
 import { getSiteExecutionRank, sortItemsBySiteExecutionOrder } from "./executionOrder";
 import { buildMarksTable } from "../engine/marks";
-import { buildQuotation, isExportable, QUOTATION_LABELS, QuotationMeta } from "./quotation";
+import { buildQuotation, isExportable, QUOTATION_LABELS, QuotationMeta, sectionName } from "./quotation";
 
 // Re-exported for existing imports/tests.
 export { getSiteExecutionRank, sortItemsBySiteExecutionOrder };
@@ -100,9 +100,12 @@ function downloadBlob(blob: Blob, fileName: string) {
 
 export function defaultQuotationMeta(metadata: ProjectMetadata, company: CompanyProfile): QuotationMeta {
   const year = (metadata.date || new Date().toISOString()).slice(0, 4);
-  const code = (metadata.projectCode || "").replace(/[^A-Za-z0-9-]/g, "").slice(-6);
+  const raw = (metadata.projectCode || "").trim();
+  const code = raw.replace(/[^A-Za-z0-9-]/g, "").slice(-6);
+  // A project code that is already a full quotation reference (EMC-DMM-2026-12-01) is used as it is.
+  const isReference = /[A-Za-z]/.test(raw) && /\b(19|20)\d{2}\b/.test(raw) && raw.split("-").length >= 3;
   return {
-    number: [company.quotationPrefix || "QT", year, code].filter(Boolean).join("-"),
+    number: isReference ? raw : [company.quotationPrefix || "QT", year, code].filter(Boolean).join("-"),
     subject: metadata.projectName,
     validityDays: 30,
     lang: company.quotationLanguage || "ar",
@@ -191,7 +194,7 @@ export function buildQuotationSheetSpec(
       const lines = Math.ceil((row.description || "").length / 54);
       if (lines > 1) heights[r] = 15 * lines + 2;
       rows.push([
-        { v: row.index, s: { ...base, align: "center" } },
+        { v: row.code ?? row.index, s: { ...base, align: "center" } },
         { v: row.description, s: { ...base, wrap: true, align: meta.lang === "ar" ? "right" : "left" } },
         { v: row.unit, s: { ...base, align: "center" } },
         { v: row.quantity, s: { ...base, numFmt: MONEY, align: "center" } },
@@ -202,12 +205,28 @@ export function buildQuotationSheetSpec(
     const last = rows.length;
     r = rows.length;
     const st: CellStyle = { bold: true, fill: C.light, border: true, align: "center" };
-    const cells = fillRow([{ v: `${L.sectionSubtotal} - ${section.title}`, s: { ...st, align: meta.lang === "ar" ? "right" : "left" } }], st, 1);
+    const cells = fillRow([{ v: `${L.sectionSubtotal} - ${sectionName(section.title)}`, s: { ...st, align: meta.lang === "ar" ? "right" : "left" } }], st, 1);
     cells[5] = { v: section.subtotal, f: section.rows.length ? `SUM(F${first}:F${last})` : undefined, s: { ...st, numFmt: MONEY } };
     rows.push(cells);
     mergeRow(r, 0, 4);
     subtotalRefs.push(`F${r + 1}`);
   });
+
+  // Financial summary: one line per section, like a typed quotation.
+  if (data.sections.length > 1) {
+    let r = rows.length;
+    const hs2: CellStyle = { bold: true, color: C.white, fill: C.navy, border: true, align: side };
+    rows.push(fillRow([{ v: L.summary, s: hs2 }], hs2, 1));
+    mergeRow(r, 0, 5);
+    data.sections.forEach((section, k) => {
+      r = rows.length;
+      const ls: CellStyle = { border: true, align: side };
+      const cells = fillRow([{ v: sectionName(section.title), s: ls }], ls, 1);
+      cells[5] = { v: section.subtotal, f: subtotalRefs[k], s: { border: true, numFmt: MONEY, align: "center" } };
+      rows.push(cells);
+      mergeRow(r, 0, 4);
+    });
+  }
 
   const sumStyle: CellStyle = { bold: true, fill: C.light, border: true };
   const subRow = rows.length + 1;

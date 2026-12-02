@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { BlueprintSheet, TakeoffItem, ProjectMetadata, CompanyProfile } from "../types";
 import { exportBoqToExcel, exportBoqToCsv, getExportWarnings } from "../utils/boqExporter";
-import { buildQuotation } from "../utils/quotation";
+import { buildQuotation, sectionName } from "../utils/quotation";
 import { LaborCard } from "./LaborCard";
 
 interface BOQViewProps {
@@ -356,7 +356,7 @@ export const BOQView: React.FC<BOQViewProps> = ({
                   return (
                     <div key={row.id} className="px-4 py-3 border-b border-slate-100">
                       <div className="flex items-start gap-2">
-                        <span className="mt-0.5 font-mono text-[11px] text-slate-400 w-5 shrink-0">{row.index}</span>
+                        <span className="mt-0.5 font-mono text-[11px] text-slate-400 w-5 shrink-0">{row.code ?? row.index}</span>
                         <span className="font-semibold text-slate-900 text-sm leading-snug">{row.description}</span>
                       </div>
                       <div className="mt-2 grid grid-cols-3 gap-2 items-end text-center">
@@ -431,7 +431,7 @@ export const BOQView: React.FC<BOQViewProps> = ({
                       const item = takeoffItems.find((i) => i.id === row.id);
                       return (
                         <tr key={row.id} className="hover:bg-slate-50 border-b border-slate-100">
-                          <td className="py-2.5 px-3 text-center text-slate-400 font-mono text-xs">{row.index}</td>
+                          <td className="py-2.5 px-3 text-center text-slate-400 font-mono text-xs">{row.code ?? row.index}</td>
                           <td className="py-2.5 px-4 font-medium text-slate-900">{row.description}</td>
                           <td className="py-2.5 px-3 text-center text-slate-600">{row.unit}</td>
                           <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-900">
@@ -460,7 +460,7 @@ export const BOQView: React.FC<BOQViewProps> = ({
                       );
                     })}
                     <tr className="bg-blue-50/70 font-bold text-slate-800 border-b border-slate-200">
-                      <td colSpan={5} className="py-2 px-4 text-left text-xs">الإجمالي الفرعي - {section.title}</td>
+                      <td colSpan={5} className="py-2 px-4 text-left text-xs">الإجمالي الفرعي - {sectionName(section.title)}</td>
                       <td className="py-2 px-4 text-left font-mono text-xs">
                         {section.subtotal.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </td>

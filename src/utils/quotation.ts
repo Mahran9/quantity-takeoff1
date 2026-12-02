@@ -13,6 +13,8 @@ export interface QuotationRow {
   /** All takeoff items merged into this line (same section, description, unit and price). */
   ids: string[];
   index: number;
+  /** The person's own item number ("1.3"), when every line of the section carries one: shown instead of index. */
+  code?: string;
   description: string;
   unit: string;
   quantity: number;
@@ -40,6 +42,21 @@ export interface QuotationData {
 // Half-cent safe: (2078.5*15/100 = 311.775) must round to 311.78 like Excel does, not 311.77.
 export const round2 = (n: number) => Math.round(Number((n * 100).toPrecision(12))) / 100;
 
+/** "3. أعمال الملحقات" → 3; a section without a leading number → undefined. */
+export const sectionNumber = (title: string): number | undefined => {
+  const m = /^\s*(\d{1,3})\s*[.\-)]\s*\S/.exec(title || "");
+  return m ? Number(m[1]) : undefined;
+};
+/** "الإجمالي الفرعي - أعمال الهيكل الحديدي", not "- 1. أعمال الهيكل الحديدي". */
+export const sectionName = (title: string) => (sectionNumber(title) === undefined ? title : title.replace(/^\s*\d{1,3}\s*[.\-)]\s*/, ""));
+const ITEM_CODE = /^\d{1,3}(?:\.\d{1,3})+$/;
+const codeParts = (code: string) => code.split(".").map(Number);
+const byCode = (a: string, b: string) => {
+  const x = codeParts(a), y = codeParts(b);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] ?? -1) !== (y[i] ?? -1)) return (x[i] ?? -1) - (y[i] ?? -1);
+  return 0;
+};
+
 export function isExportable(item: TakeoffItem): boolean {
   return item.reviewStatus !== "rejected";
 }
@@ -60,12 +77,23 @@ export function buildQuotation(items: TakeoffItem[], taxRate: number): Quotation
     }
   });
 
-  const ordered = [...groups.entries()].sort((a, b) => a[1].rank - b[1].rank);
+  // A quotation typed or imported with numbered sections ("1. أعمال الهيكل الحديدي") keeps the person's order;
+  // sections without a number follow in site-execution order.
+  const ordered = [...groups.entries()].sort((a, b) => {
+    const na = sectionNumber(a[0]), nb = sectionNumber(b[0]);
+    if (na !== undefined && nb !== undefined) return na - nb || a[1].rank - b[1].rank;
+    if (na !== undefined) return -1;
+    if (nb !== undefined) return 1;
+    return a[1].rank - b[1].rank;
+  });
   let counter = 0;
   let subtotal = 0;
   const sections: QuotationSection[] = ordered.map(([title, g]) => {
-    const sorted = [...g.items].sort(
-      (a, b) => getSiteExecutionRank(a.item) - getSiteExecutionRank(b.item) || a.order - b.order
+    // Every line numbered (1.1, 1.2 … 1.10): the numbers give the order and are shown as they are.
+    const coded = g.items.every(({ item }) => ITEM_CODE.test((item.itemCode || "").trim()));
+    const sorted = [...g.items].sort(coded
+      ? (a, b) => byCode(a.item.itemCode.trim(), b.item.itemCode.trim()) || a.order - b.order
+      : (a, b) => getSiteExecutionRank(a.item) - getSiteExecutionRank(b.item) || a.order - b.order
     );
     // A quotation prices work, not drawings: the same item taken off on several floors or sheets
     // (same description, unit and price) becomes one line with the summed quantity. The detailed table keeps every row.
@@ -84,6 +112,7 @@ export function buildQuotation(items: TakeoffItem[], taxRate: number): Quotation
         id: first.id,
         ids,
         index: ++counter,
+        ...(coded ? { code: first.itemCode.trim() } : {}),
         description: first.description || first.itemCode || "—",
         unit: first.unit || "",
         quantity,
@@ -133,6 +162,7 @@ export const QUOTATION_LABELS: Record<QuotationLang, Record<string, string>> = {
     vat: "ضريبة القيمة المضافة",
     grandTotal: "الإجمالي الكلي شامل الضريبة",
     terms: "الشروط والأحكام",
+    summary: "الملخص المالي",
     signature: "التوقيع والختم",
     taxNumber: "الرقم الضريبي",
     crNumber: "السجل التجاري",
@@ -159,6 +189,7 @@ export const QUOTATION_LABELS: Record<QuotationLang, Record<string, string>> = {
     vat: "VAT",
     grandTotal: "Grand total incl. VAT",
     terms: "Terms & conditions",
+    summary: "Financial summary",
     signature: "Signature & stamp",
     taxNumber: "VAT No.",
     crNumber: "C.R. No.",
@@ -215,11 +246,11 @@ export function buildQuotationSheetData(
     mergeRow(r, 0, 5);
     section.rows.forEach((row) => {
       r = rows.length;
-      rows.push([row.index, row.description, row.unit, row.quantity, row.unitPrice, row.total]);
+      rows.push([row.code ?? row.index, row.description, row.unit, row.quantity, row.unitPrice, row.total]);
       moneyCells.push([r, 3], [r, 4], [r, 5]);
     });
     r = rows.length;
-    rows.push([`${L.sectionSubtotal} - ${section.title}`, "", "", "", "", section.subtotal]);
+    rows.push([`${L.sectionSubtotal} - ${sectionName(section.title)}`, "", "", "", "", section.subtotal]);
     mergeRow(r, 0, 4);
     moneyCells.push([r, 5]);
   });

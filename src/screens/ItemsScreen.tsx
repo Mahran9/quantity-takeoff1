@@ -117,6 +117,7 @@ export const ItemsScreen: React.FC<Props> = ({ sheets, items, activeSheetId, onS
       />
       {structural && onStructural && (
         <StructuralRow
+          key={`${structural.storeyHeight ?? ""}-${structural.slabThickness ?? ""}`}
           value={structural}
           busy={reading}
           onApply={async (v) => {
@@ -139,7 +140,12 @@ export const ItemsScreen: React.FC<Props> = ({ sheets, items, activeSheetId, onS
           {picked > 0 ? `تصدير إلى Excel… (${picked} محدد من ${live})` : `تصدير إلى Excel… اختر البنود (${live})`}
         </button>
       )}
-      {onAddItems && <CladdingCard onAdd={onAddItems} />}
+      {onAddItems && (
+        <details className="rounded-xl border border-slate-200 bg-white px-3 py-2.5">
+          <summary className="cursor-pointer text-[13px] font-bold text-slate-700">إضافة تكسية يدوياً (جدران أو سقف إضافي)</summary>
+          <div className="mt-2"><CladdingCard onAdd={onAddItems} /></div>
+        </details>
+      )}
       {sheets.length > 1 && (() => {
         // One table for the whole project by default. A many-page PDF used to show a strip of 16 page buttons here;
         // picking a single sheet is now one dropdown, sheets with lines first.

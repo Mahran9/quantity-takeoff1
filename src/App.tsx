@@ -62,7 +62,7 @@ import {
   markBackupDone,
 } from "./utils/projectStorage";
 
-export const APP_VERSION = "8.44.2";
+export const APP_VERSION = "8.45.0";
 
 // Persistent high-capacity storage powered by IndexedDB (src/utils/projectStorage.ts)
 
@@ -980,7 +980,7 @@ export default function App() {
               readMsg={readMsg}
               onExcel={exportSelectedToExcel}
               onUndo={historyStack.length ? handleUndo : undefined}
-              structural={sheets.some((s) => s.dxfData) ? metadata.structural || {} : undefined}
+              structural={sheets.length ? metadata.structural || {} : undefined}
               onStructural={(v) => {
                 setMetadata((m) => ({ ...m, structural: v }));
                 return autoTakeoffAll(itemsAllSheets ? undefined : currentSheet?.id, sheets, v);

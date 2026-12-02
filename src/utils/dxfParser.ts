@@ -1646,8 +1646,6 @@ export function extractEngineeringQuantitiesFromDxf(
       }
     }
 
-    // Block walls are measured and priced by area; the running length is only kept when there is no height to multiply by.
-    if (isWall && defaultWallHeight > 0) return;
     results.push({
       id: `cad-linear-${idx}`,
       type: "linear",
@@ -1663,7 +1661,8 @@ export function extractEngineeringQuantitiesFromDxf(
       description: desc,
       // A layer nothing recognised (no rule, no known trade word) is offered but not ticked,
       // so one drawing with 300 layers cannot flood the table with 300 lines.
-      selected: !(desc.startsWith("طول مسار عناصر طبقة") && !rule),
+      // Walls with a known height are taken by area; their running length stays listed for reference, not ticked.
+      selected: !(desc.startsWith("طول مسار عناصر طبقة") && !rule) && !(isWall && defaultWallHeight > 0),
     });
   });
 

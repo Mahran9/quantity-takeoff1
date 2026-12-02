@@ -8,6 +8,7 @@ import { scheduleVolumes } from "./schedules";
 import { steelTonnage } from "./steelTonnage";
 import { applyTrustGates } from "./trustGates";
 import { readWrittenSizes } from "./writtenSizes";
+import { crossCheckLabelledSteel, readLabelledSteel } from "./labelledSteel";
 import { LabelledQty } from "../utils/ocrLabels";
 
 export interface TakeoffRun {
@@ -43,7 +44,7 @@ export async function runTakeoff(
         const areaLayers = new Set(cands.filter((c) => c.unit === "م²" && /مباني|بلوك/.test(c.category || "")).map((c) => c.layer));
         cands = cands.map((c) => (c.unit === "م.ط" && /مباني|بلوك/.test(c.category || "") && areaLayers.has(c.layer) ? { ...c, selected: false } : c));
       } else {
-        cands = [...(sh.pdfVector ? readPdf(sh) : []), ...readMarks(sh), ...readOpeningSets(sh), ...readWrittenSizes(sh)];
+        cands = [...(sh.pdfVector ? readPdf(sh) : []), ...readMarks(sh), ...readOpeningSets(sh), ...readWrittenSizes(sh), ...readLabelledSteel(sh)];
         // OCR only where the page has (almost) no text layer — scans or text exported as outlines.
         if (ocr && sh.imageUrl && (sh.visualTokens?.length ?? 0) < 20) {
           try {
@@ -81,6 +82,15 @@ export async function runTakeoff(
       ...stl.lines.filter((l) => l.sheetId === f.sheetId).map((l) => l.cand),
       ...f.cands.filter((c) => !stl.replaced.some((r) => r.sheetId === f.sheetId && r.id === c.id)),
     ];
+  // Section labels measured on a plan are the same members a steel-tonnage line already priced: that line wins.
+  const stlSections = new Set(stl.lines.map((l) => (/(IPE|HEA|HEB|UPN)\s?\d{2,3}/.exec(l.cand.description)?.[0] || "").replace(/\s/g, "")).filter(Boolean));
+  for (const f of final)
+    for (const c of f.cands)
+      if (c.id.startsWith("lbl-") && stlSections.has(c.id.slice(4))) {
+        c.selected = false;
+        c.checks = [...c.checks, "نفس المقطع محسوب في بند حديد آخر من مخطط التثبيت والمناسيب؛ لا يُجمع معه"];
+      }
+  crossCheckLabelledSteel(final.map((f) => ({ ...f, code: sheetList.find((s) => s.id === f.sheetId)?.code || f.sheetId })));
   for (const f of final) f.cands = f.cands.map((c) => applyTrustGates(c, eff));
   return { perSheet: final, toReview, ocrLabels, ocrFailures, touched };
 }

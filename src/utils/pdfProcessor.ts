@@ -3,6 +3,7 @@ import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { PdfVectorSummary, VisualSearchToken } from "../types";
 import { extractVectorPaths } from "./pdfVector";
 import { findPurlinLines } from "./purlinLines";
+import { findLabelledMembers } from "./labelledMembers";
 import { analyzePdfPaths, calibrateScale, extractTextScale, parseDimensionNumbers, summarizePdfPage } from "./pdfPlan";
 
 // Bundle the matching PDF.js worker locally.
@@ -151,6 +152,11 @@ async function renderLoadedPage(
       if (vector && textParts.some((t) => /\bZZ?\s?\d{3}-\d/i.test(t))) {
         const pl = findPurlinLines(ext.paths);
         if (pl) vector.purlinLines = pl;
+      }
+      // Section names written along members (steel framing plans): the drawn line under each label.
+      if (vector) {
+        const lm = findLabelledMembers(ext.paths, textContent.items as any);
+        if (lm.length) vector.labelledMembers = lm;
       }
     }
   } catch (e) {

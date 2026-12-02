@@ -3,6 +3,8 @@
  * Usage: npx tsx scripts/bench.ts <benchDir> [project] [--lines] [--save-baseline]
  * <benchDir>/<project>/truth.json: { name, files: [abs paths], items: [{ key, label, unit, qty, match, file? }] }
  * `match` is a regex on the line description; `file` limits the item to lines read from that file name.
+ * Optional `calibrate`: { "<pdf page>": { pt, metres } } stands for the one calibration the person makes in the app on a
+ * sheet whose scale cannot be read (a known dimension of `metres` spanning `pt` PDF points).
  * Real client drawings stay OUTSIDE this public repo; only the scorer lives here.
  *
  * Grades per truth item: ✓ within 5%, ≈ within 15%, ✗ wrong, — not produced. A wrong item whose lines arrive without
@@ -25,8 +27,11 @@ const saveBaseline = args.includes("--save-baseline");
 const projects = readdirSync(dir).filter((p) => existsSync(join(dir, p, "truth.json")) && (!only || p === only));
 
 const UNIT_KIND: Record<string, string> = { "عدد": "عدد", "م.ط": "أطوال", "م": "أطوال", "م²": "مساحات", "م³": "أحجام", "طن": "أوزان", "كجم": "أوزان" };
-/** Ordered best → worst, so a regression is a move to a larger index. */
-const GRADES = ["✓", "≈", "—", "✗", "✗!"];
+/**
+ * Ordered best → worst, so a regression is a move to a larger index. A wrong number that arrives flagged for review
+ * (✗) is ranked above no number (—): the reviewer sees it with its evidence. Only a CONFIDENT wrong (✗!) is worst.
+ */
+const GRADES = ["✓", "≈", "✗", "—", "✗!"];
 
 function fileKind(sheet: any): string {
   if (!sheet) return "؟";
@@ -42,6 +47,13 @@ for (const p of projects) {
   const truth = JSON.parse(readFileSync(join(dir, p, "truth.json"), "utf8"));
   const t0 = Date.now();
   const sheets = await loadSheets(truth.files);
+  for (const [page, c] of Object.entries((truth.calibrate || {}) as Record<string, { pt: number; metres: number }>)) {
+    const s = sheets.find((x: any) => String(x.pdfPageNumber) === page);
+    const v = s?.pdfVector;
+    if (!v) continue;
+    const usedW = Math.min(1000, (700 * v.pageWidthPt) / v.pageHeightPt);
+    s.calibration = { metersPerPixel: c.metres / (c.pt * (usedW / v.pageWidthPt)), referenceMeters: c.metres, p1: { x: 0, y: 0 }, p2: { x: 0, y: 0 }, calibratedAt: "bench" };
+  }
   const sheetById = new Map(sheets.map((s: any) => [s.id, s]));
   const kindCount = new Map<string, number>();
   for (const s of sheets) kindCount.set(fileKind(s), (kindCount.get(fileKind(s)) || 0) + 1);

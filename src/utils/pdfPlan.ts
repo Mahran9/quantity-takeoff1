@@ -215,7 +215,11 @@ export function calibrateScale(
     return l < edgeKeys.length && edgeKeys[l] <= hi;
   };
 
-  const usable = [...new Set(numbers)].filter((v) => v >= 0.2).slice(0, 400);
+  // Grid bubbles (1, 2, 3 … 49) are written twice around a plan and look like dimensions: a dense run of small whole
+  // numbers starting near 1 is the axis numbering, and matching it against drawn lengths "found" 1:100 on a 1:600 plan.
+  const smallInts = [...new Set(numbers.filter((v) => Number.isInteger(v) && v >= 1 && v < 100))].sort((a, b) => a - b);
+  const gridLike = smallInts.length >= 10 && smallInts[0] <= 3 && smallInts.length >= 0.6 * (smallInts[smallInts.length - 1] - smallInts[0] + 1);
+  const usable = [...new Set(numbers)].filter((v) => v >= 0.2 && !(gridLike && Number.isInteger(v) && v < 100)).slice(0, 400);
   const maxSide = Math.max(page.width, page.height);
   const cands: ScaleCandidate[] = [];
   // length-weighted agreement: a long dimension matching is far stronger evidence than a short one

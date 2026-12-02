@@ -187,6 +187,8 @@ export interface PdfVectorSummary {
   dimensionNumbers: number[];
   /** Evenly spaced long parallel lines (purlins) found in the page's vector drawing. */
   purlinLines?: { orientation: "v" | "h"; count: number; pitchPt: number; coveragePt: number };
+  /** Section names written along members (IPE 220, ROD DIA 16 …) with the drawn lines they sit on (utils/labelledMembers). */
+  labelledMembers?: { section: string; labels: number; matched: number; lines: number; lengthPt: number }[];
 }
 
 export interface BlueprintSheet {

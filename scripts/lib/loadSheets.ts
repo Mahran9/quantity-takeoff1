@@ -4,6 +4,7 @@ import { basename, extname } from "node:path";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 import { extractVectorPaths } from "../../src/utils/pdfVector";
 import { findPurlinLines } from "../../src/utils/purlinLines";
+import { findLabelledMembers } from "../../src/utils/labelledMembers";
 import { flipArabicNumbers, unmirrorArabicNumbers } from "../../src/utils/pdfText";
 import { analyzePdfPaths, calibrateScale, extractTextScale, parseDimensionNumbers, summarizePdfPage } from "../../src/utils/pdfPlan";
 
@@ -40,6 +41,10 @@ export async function loadPdfSheets(file: string, prefix = "S", maxPages = 40): 
       if (vector && textParts.some((t) => /\bZZ?\s?\d{3}-\d/i.test(t))) {
         const pl = findPurlinLines(ext.paths);
         if (pl) vector.purlinLines = pl;
+      }
+      if (vector) {
+        const lm = findLabelledMembers(ext.paths, tc.items);
+        if (lm.length) vector.labelledMembers = lm;
       }
     } catch { vector = undefined; }
     sheets.push({

@@ -109,7 +109,7 @@ export const HomeScreen: React.FC<Props> = ({ metadata, sheets, items, onTab, on
         </ol>
       </section>
 
-      {sheets.length === 0 ? (
+      {sheets.length === 0 && items.length === 0 ? (
         <section className="card p-6 text-center">
           <h2 className="text-xl font-extrabold text-slate-900">ابدأ برفع المخططات</h2>
           <p className="mt-1 text-[13px] leading-6 text-slate-500 font-semibold">PDF · DXF · DWG · صورة · نموذج ETABS / SAFE</p>

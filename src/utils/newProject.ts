@@ -31,7 +31,8 @@ export function projectState(p: ProjectRecord): { state: ProjectState; label: st
   const sheets = p.sheets.filter((s) => s.fileName !== "لم يتم رفع ملف بعد");
   const live = p.takeoffItems.filter((i) => i.reviewStatus !== "rejected");
   const pending = live.filter((i) => !(i.reviewStatus === "approved" || i.isVerified)).length;
-  if (!sheets.length) return { state: "empty", label: "بلا مخططات", pending };
+  // A project typed in or imported from a quotation has items but no drawing: it is not empty.
+  if (!sheets.length && !live.length) return { state: "empty", label: "بلا مخططات", pending };
   if (!live.length) return { state: "to_read", label: "جاهز للحصر", pending };
   if (pending) return { state: "review", label: `قيد المراجعة (${pending})`, pending };
   if (live.some((i) => !(i.unitPrice > 0))) return { state: "pricing", label: "بانتظار التسعير", pending };

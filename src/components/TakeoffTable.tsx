@@ -23,6 +23,7 @@ import {
   FileUp,
   MoreHorizontal,
   History,
+  X,
 } from "lucide-react";
 import { TakeoffItem, BlueprintSheet, TradeCategory, DimensionType, ReviewStatus } from "../types";
 import { importBoqFromExcel } from "../utils/boqExporter";
@@ -786,7 +787,7 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
                       const rejected = st === "rejected";
                       const fld = "w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-sm font-mono text-center focus:bg-white focus:border-amber-500 focus:outline-none";
                       const setStatus = (next: ReviewStatus) => {
-                        if (onUpdateStatus) onUpdateStatus(item, next, "تغيير الحالة من الجدول");
+                        if (onUpdateStatus) onUpdateStatus(item, next, next === "rejected" ? undefined : "تغيير الحالة من الجدول");
                         else onUpdateItem({ ...item, reviewStatus: next, isVerified: next === "approved" });
                       };
                       return (
@@ -808,6 +809,19 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
                                 {item.location && <span>{item.location}</span>}
                                 {st === "needs_review" && <span className={`px-1.5 rounded border text-[10px] font-bold ${STATUS_META[st].cls}`}>{STATUS_META[st].label}</span>}
                               </div>
+                            </button>
+                            {onShowHistory && (
+                              <button onClick={() => onShowHistory(item)} aria-label="سجل تعديلات البند" title={`سجل التعديلات · الإصدار ${item.version || 1}`} className="shrink-0 p-1.5 rounded-lg text-slate-500 hover:bg-slate-100">
+                                <History className="w-4 h-4" />
+                              </button>
+                            )}
+                            <button
+                              onClick={() => setStatus(rejected ? "needs_review" : "rejected")}
+                              aria-label={rejected ? "إلغاء الرفض وإرجاعه للمراجعة" : "رفض البند"} title={rejected ? "إرجاع للمراجعة" : "رفض (يُطلب السبب)"}
+                              aria-pressed={rejected}
+                              className={`shrink-0 p-1.5 rounded-lg ${rejected ? "bg-rose-100 text-rose-700" : "text-slate-400 hover:bg-rose-50 hover:text-rose-600"}`}
+                            >
+                              <X className="w-4 h-4" />
                             </button>
                             <button onClick={() => setOpenId(open ? null : item.id)} aria-label={open ? "إغلاق التعديل" : "تعديل البند"} className="shrink-0 p-1.5 rounded-lg text-slate-500 hover:bg-slate-100">
                               <ChevronDown className={`w-4 h-4 transition-transform ${open ? "rotate-180" : ""}`} />
@@ -1054,7 +1068,7 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
                         onChange={(e) => {
                           const nextSt = e.target.value as ReviewStatus;
                           if (onUpdateStatus) {
-                            onUpdateStatus(item, nextSt, "تغيير الحالة من الجدول");
+                            onUpdateStatus(item, nextSt, nextSt === "rejected" ? undefined : "تغيير الحالة من الجدول");
                           } else {
                             onUpdateItem({
                               ...item,

@@ -16,6 +16,7 @@ import { AnalyzeSheetModal } from "./components/AnalyzeSheetModal";
 import { ItemHistoryModal } from "./components/ItemHistoryModal";
 import { CompanySettingsModal } from "./components/CompanySettingsModal";
 import { QuotationModal } from "./components/QuotationModal";
+import { SheetItemsPanel } from "./components/SheetItemsPanel";
 import { SaveStatusBar, StorageNotice } from "./components/SaveStatusBar";
 import { ProjectManagerModal } from "./components/ProjectManagerModal";
 import { ExportPickerModal } from "./components/ExportPickerModal";
@@ -956,6 +957,7 @@ export default function App() {
               onVisualSearch={openVisualSearch}
               onSettings={() => setIsSettingsOpen(true)}
               onPriceBook={() => setPriceBookOpen(true)}
+              projectId={activeProject.id}
             />
           )}
 
@@ -1059,6 +1061,15 @@ export default function App() {
             setDrawingOpen(false);
             setTab("items");
           }}
+          side={
+            <SheetItemsPanel
+              items={currentSheetItems}
+              focusedId={focusedItem?.id}
+              onSelect={handleInspectItemOnSheet}
+              onSetStatus={(it, st) => handleUpdateItemStatus(it, st, st === "rejected" ? undefined : "من لوحة المخطط")}
+              onShowHistory={setHistoryItem}
+            />
+          }
         >
           <BlueprintViewer
             sheet={currentSheet}

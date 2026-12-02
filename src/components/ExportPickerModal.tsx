@@ -10,14 +10,12 @@ interface Props {
 
 const fmt = (n: number) => (Math.round(n * 100) / 100).toLocaleString("en-US");
 
-/** Choose which lines go to Excel: all, none, a whole section, or one by one. Opens with the approved lines ticked
- *  (all lines when none is approved yet), so the common case is one tap. */
+/** Choose which lines go to Excel: all, none, a whole section, or one by one. Opens with only the approved lines ticked;
+ *  a line still under review can be added, but it is marked and the export asks first. */
 export const ExportPickerModal: React.FC<Props> = ({ items, onClose, onExport }) => {
   const rows = items.filter((i) => i.reviewStatus !== "rejected");
-  const [sel, setSel] = React.useState<Set<string>>(() => {
-    const ok = rows.filter((i) => i.reviewStatus === "approved" || i.isVerified);
-    return new Set((ok.length ? ok : rows).map((i) => i.id));
-  });
+  const isOk = (i: TakeoffItem) => i.reviewStatus === "approved" || !!i.isVerified;
+  const [sel, setSel] = React.useState<Set<string>>(() => new Set(rows.filter(isOk).map((i) => i.id)));
   const groups = React.useMemo(() => {
     const m = new Map<string, TakeoffItem[]>();
     for (const i of rows) (m.get(i.category || "بنود أخرى") || m.set(i.category || "بنود أخرى", []).get(i.category || "بنود أخرى")!).push(i);
@@ -26,6 +24,7 @@ export const ExportPickerModal: React.FC<Props> = ({ items, onClose, onExport })
   const toggle = (id: string) => setSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const setMany = (list: TakeoffItem[], on: boolean) => setSel((s) => { const n = new Set(s); list.forEach((i) => (on ? n.add(i.id) : n.delete(i.id))); return n; });
   const chosen = rows.filter((i) => sel.has(i.id));
+  const chosenPending = chosen.filter((i) => !isOk(i)).length;
   const box = (on: boolean) => (
     <span
       className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg border-2 ${on ? "text-white" : "border-slate-300 bg-white"}`}
@@ -58,7 +57,10 @@ export const ExportPickerModal: React.FC<Props> = ({ items, onClose, onExport })
                 {list.map((i) => (
                   <button key={i.id} onClick={() => toggle(i.id)} className="flex w-full items-center gap-3 border-b border-slate-100 px-3 py-3 text-right">
                     {box(sel.has(i.id))}
-                    <span className="min-w-0 flex-1 text-[14px] font-semibold leading-6 text-slate-800">{i.description}</span>
+                    <span className="min-w-0 flex-1 text-[14px] font-semibold leading-6 text-slate-800">
+                      {i.description}
+                      {!isOk(i) && <span className="mr-1.5 rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold text-amber-800">قيد المراجعة</span>}
+                    </span>
                     <span className="shrink-0 font-mono text-[13.5px] font-bold text-slate-900">{fmt(i.quantity)} <span className="font-sans text-slate-500">{i.unit}</span></span>
                   </button>
                 ))}
@@ -68,9 +70,20 @@ export const ExportPickerModal: React.FC<Props> = ({ items, onClose, onExport })
           {!rows.length && <p className="py-6 text-center text-[14px] font-semibold text-slate-500">لا توجد بنود بعد.</p>}
         </div>
         <div className="border-t border-slate-200 px-5 pb-5 pt-3">
+          {chosenPending > 0 && (
+            <p className="mb-2 rounded-xl border border-amber-300 bg-amber-50 p-2.5 text-[12.5px] font-bold leading-5 text-amber-900">
+              اخترت {chosenPending} بند لم يُعتمد بعد — كمياته غير نهائية وسيظهر في الملف بحالة «قيد المراجعة».
+            </p>
+          )}
+          {!rows.some(isOk) && rows.length > 0 && (
+            <p className="mb-2 text-[12.5px] font-semibold leading-5 text-slate-500">لا يوجد بند معتمد بعد. اعتمد البنود من «الحصر والمراجعة» أو اخترها هنا يدوياً.</p>
+          )}
           <button
             disabled={!chosen.length}
-            onClick={() => { onExport(chosen); onClose(); }}
+            onClick={() => {
+              if (chosenPending && !window.confirm(`سيُصدَّر ${chosenPending} بند لم يُعتمد بعد. هل تريد المتابعة؟`)) return;
+              onExport(chosen); onClose();
+            }}
             className="qto-cta flex h-12 w-full items-center justify-center gap-2 rounded-xl text-[15px] disabled:opacity-50"
           >
             <FileSpreadsheet className="h-5 w-5" />

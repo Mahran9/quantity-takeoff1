@@ -12,10 +12,12 @@ interface Props {
   onAuto: () => Promise<string>;
   onOpenItems: () => void;
   children: React.ReactNode;
+  /** Shown beside the drawing on wide screens (the sheet's items). */
+  side?: React.ReactNode;
 }
 
 /** Full-screen drawing workspace: a slim bar on top, the drawing taking everything else. */
-export const DrawingScreen: React.FC<Props> = ({ sheet, sheets, itemCount, onBack, onSelectSheet, onAnalyze, onAuto, onOpenItems, children }) => {
+export const DrawingScreen: React.FC<Props> = ({ sheet, sheets, itemCount, onBack, onSelectSheet, onAnalyze, onAuto, onOpenItems, children, side }) => {
   const [pick, setPick] = useState(false);
   const [msg, setMsg] = useState("");
   const [reading, setReading] = useState(false);
@@ -37,7 +39,7 @@ export const DrawingScreen: React.FC<Props> = ({ sheet, sheets, itemCount, onBac
           <span className="truncate text-[15px] font-extrabold text-slate-900">{sheet.title}</span>
           {sheets.length > 1 && <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />}
         </button>
-        <button onClick={onOpenItems} className="flex h-10 items-center gap-1.5 rounded-xl border border-slate-300 px-3 text-[13px] font-bold text-slate-800" title="بنود هذه اللوحة">
+        <button onClick={onOpenItems} className={`${side ? "lg:hidden " : ""}flex h-10 items-center gap-1.5 rounded-xl border border-slate-300 px-3 text-[13px] font-bold text-slate-800`} title="بنود هذه اللوحة">
           <ListChecks className="w-[18px] h-[18px]" />
           <span className="font-mono">{itemCount}</span>
         </button>
@@ -71,13 +73,16 @@ export const DrawingScreen: React.FC<Props> = ({ sheet, sheets, itemCount, onBac
           </>
         )}
       </div>
-      <div className="flex-1 min-h-0">{msg && (
+      <div className="flex-1 min-h-0 flex">
+      {side}
+      <div className="flex-1 min-w-0 min-h-0 flex flex-col">{msg && (
         <div className="shrink-0 flex items-start gap-2 bg-teal-50 px-3 py-2 text-[13px] font-bold leading-6 text-teal-900">
           <span className="flex-1">{msg}</span>
           <button onClick={() => setMsg("")} aria-label="إغلاق" className="px-2 text-teal-800">×</button>
         </div>
       )}
-      {children}</div>
+      <div className="flex-1 min-h-0">{children}</div></div>
+      </div>
     </div>
   );
 };

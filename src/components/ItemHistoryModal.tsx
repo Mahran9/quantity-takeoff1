@@ -3,7 +3,7 @@ import { History, X } from "lucide-react";
 import { TakeoffItem } from "../types";
 import { ACTION_LABEL, AuditEvent, describeChanges, listItemEvents } from "../utils/auditLog";
 
-const METHOD: Record<string, string> = {
+export const METHOD: Record<string, string> = {
   cad_geometry: "هندسة ملف الكاد", pdf_vector: "خطوط PDF", visual_search: "نص اللوحة", manual_pin: "قياس يدوي على اللوحة",
   manual_input: "إدخال يدوي", excel_import: "استيراد Excel", ai_vision: "قراءة Claude", structural_model: "نموذج إنشائي",
 };

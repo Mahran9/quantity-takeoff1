@@ -184,17 +184,23 @@ export const QuotationModal: React.FC<Props> = ({ isOpen, onClose, metadata, com
   const [meta, setMeta] = useState<QuotationMeta>(() => defaultQuotationMeta(metadata, company));
   const [termsText, setTermsText] = useState("");
   const [mobileTab, setMobileTab] = useState<"preview" | "edit">("preview");
+  // The quotation goes to a client: by default it carries only approved quantities.
+  const [includePending, setIncludePending] = useState(false);
+  const isApproved = (i: TakeoffItem) => i.reviewStatus === "approved" || !!i.isVerified;
+  const pendingItems = useMemo(() => items.filter((i) => i.reviewStatus !== "rejected" && !isApproved(i)), [items]);
+  const scoped = useMemo(() => (includePending ? items : items.filter(isApproved)), [items, includePending]);
 
   useEffect(() => {
     if (!isOpen) return;
     const m = defaultQuotationMeta(metadata, company);
     setMeta(m);
     setTermsText(m.lang === "en" ? company.termsTextEn : company.termsText);
+    setIncludePending(false);
     // Re-seed only when the dialog opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
-  const data = useMemo(() => buildQuotation(items, metadata.taxRate), [items, metadata.taxRate]);
+  const data = useMemo(() => buildQuotation(scoped, metadata.taxRate), [scoped, metadata.taxRate]);
   const terms = useMemo(() => termsText.split("\n").map((t) => t.trim()).filter(Boolean), [termsText]);
 
   useEffect(() => {
@@ -242,6 +248,24 @@ export const QuotationModal: React.FC<Props> = ({ isOpen, onClose, metadata, com
 
           <div className="flex-1 min-h-0 overflow-hidden grid grid-cols-1 lg:grid-cols-[320px_1fr]">
             <div className={`${mobileTab === "edit" ? "block" : "hidden"} lg:block overflow-y-auto p-4 space-y-3 border-b lg:border-b-0 lg:border-l border-slate-200 bg-slate-50 text-xs`}>
+              {pendingItems.length > 0 && (
+                <div className={`rounded-xl border p-3 space-y-2 leading-relaxed ${includePending ? "bg-rose-50 border-rose-300 text-rose-900" : "bg-emerald-50 border-emerald-200 text-emerald-900"}`}>
+                  <p className="font-bold">
+                    {includePending
+                      ? `العرض يشمل ${pendingItems.length} بند لم يُعتمد بعد — الكميات غير نهائية.`
+                      : `العرض يشمل البنود المعتمدة فقط. ${pendingItems.length} بند قيد المراجعة غير مضمَّن.`}
+                  </p>
+                  <label className="flex items-center gap-2 font-semibold cursor-pointer">
+                    <input type="checkbox" checked={includePending}
+                      onChange={(e) => {
+                        if (e.target.checked && !window.confirm(`سيُضاف ${pendingItems.length} بند لم تراجع كمياته بعد إلى عرض السعر الذي سيصل للعميل.
+الأفضل مراجعتها واعتمادها أولاً. هل تريد تضمينها على أي حال؟`)) return;
+                        setIncludePending(e.target.checked);
+                      }} />
+                    تضمين البنود غير المعتمدة
+                  </label>
+                </div>
+              )}
               {(data.zeroPriceCount > 0 || data.pendingCount > 0 || noCompany) && (
                 <div className="rounded-xl bg-amber-50 border border-amber-200 text-amber-900 p-3 space-y-1 leading-relaxed">
                   <div className="flex items-center gap-1.5 font-bold"><AlertTriangle className="w-4 h-4" /> قبل الإرسال للعميل</div>
@@ -288,7 +312,7 @@ export const QuotationModal: React.FC<Props> = ({ isOpen, onClose, metadata, com
                   className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold">
                   <Printer className="w-4 h-4" /> طباعة / حفظ PDF
                 </button>
-                <button onClick={() => exportQuotationExcel(metadata, company, items, meta)}
+                <button onClick={() => exportQuotationExcel(metadata, company, scoped, meta)}
                   className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold">
                   <FileSpreadsheet className="w-4 h-4" /> تصدير Excel
                 </button>
@@ -310,7 +334,7 @@ export const QuotationModal: React.FC<Props> = ({ isOpen, onClose, metadata, com
             <button onClick={doPrint} className="flex items-center justify-center gap-2 py-3 rounded-xl bg-amber-500 text-slate-950 font-bold text-sm">
               <Printer className="w-4 h-4" /> طباعة / PDF
             </button>
-            <button onClick={() => exportQuotationExcel(metadata, company, items, meta)} className="flex items-center justify-center gap-2 py-3 rounded-xl bg-emerald-700 text-white font-bold text-sm">
+            <button onClick={() => exportQuotationExcel(metadata, company, scoped, meta)} className="flex items-center justify-center gap-2 py-3 rounded-xl bg-emerald-700 text-white font-bold text-sm">
               <FileSpreadsheet className="w-4 h-4" /> Excel
             </button>
           </div>

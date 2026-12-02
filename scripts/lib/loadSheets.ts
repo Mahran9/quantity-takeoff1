@@ -1,0 +1,75 @@
+/** Build BlueprintSheets from real files the way the app does (UploadModal + pdfProcessor / DWG reader), without a browser. */
+import { readFileSync } from "node:fs";
+import { basename, extname } from "node:path";
+import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
+import { extractVectorPaths } from "../../src/utils/pdfVector";
+import { findPurlinLines } from "../../src/utils/purlinLines";
+import { analyzePdfPaths, calibrateScale, extractTextScale, parseDimensionNumbers, summarizePdfPage } from "../../src/utils/pdfPlan";
+
+export async function loadPdfSheets(file: string, prefix = "S", maxPages = 40): Promise<any[]> {
+  const doc = await (pdfjs as any).getDocument({ data: new Uint8Array(readFileSync(file)), useSystemFonts: true, verbosity: 0 }).promise;
+  const sheets: any[] = [];
+  for (let p = 1; p <= Math.min(doc.numPages, maxPages); p++) {
+    const page = await doc.getPage(p);
+    const vp = page.getViewport({ scale: 1 });
+    const tc = await page.getTextContent();
+    const textParts: string[] = [];
+    const visualTokens = tc.items.filter((i: any) => i.str?.trim()).map((i: any, k: number) => {
+      const s = i.str.trim();
+      textParts.push(s);
+      const tx = (pdfjs as any).Util.transform(vp.transform, i.transform);
+      const fh = Math.hypot(tx[2], tx[3]) || 12;
+      const x = Math.max(0, Math.min(1, tx[4] / vp.width)), y = Math.max(0, Math.min(1, (tx[5] - fh) / vp.height));
+      return { id: `pdf-tok-${p}-${k}`, text: s, x, y, w: Math.max(0.015, Math.min(1 - x, Math.abs(i.width) / vp.width)), h: Math.max(0.015, Math.min(1 - y, fh / vp.height)), source: "pdf_text" };
+    });
+    let vector: any;
+    try {
+      const opList = await page.getOperatorList();
+      let oc: any = null;
+      try { oc = await doc.getOptionalContentConfig(); } catch { /* none */ }
+      const ext = extractVectorPaths(opList, (pdfjs as any).OPS, { resolveLayer: (k: any) => oc?.getGroup?.(k)?.name });
+      const [a, b, c, d] = page.view;
+      const pg = { width: Math.abs(c - a), height: Math.abs(d - b) };
+      const analysis = analyzePdfPaths(ext.paths, pg);
+      const numbers = parseDimensionNumbers(textParts);
+      const scale = calibrateScale(ext.paths, numbers, pg, extractTextScale(textParts.join(" ")));
+      vector = summarizePdfPage({ analysis, page: pg, userUnit: page.userUnit || 1, truncated: ext.truncated, scale, numbers });
+      if (vector && textParts.some((t) => /\bZZ?\s?\d{3}-\d/i.test(t))) {
+        const pl = findPurlinLines(ext.paths);
+        if (pl) vector.purlinLines = pl;
+      }
+    } catch { vector = undefined; }
+    sheets.push({
+      id: `${prefix}-p${p}`, code: `${prefix}-P${p}`, title: `${basename(file)} (صفحة ${p})`, fileType: "pdf", fileName: basename(file),
+      pdfPageNumber: p, pdfTotalPages: doc.numPages, pdfTextContent: textParts.join(" "), visualTokens, pdfVector: vector, measurementPins: [], status: "new",
+    });
+  }
+  return sheets;
+}
+
+export async function loadDwgSheet(file: string, prefix = "D"): Promise<any> {
+  const { Dwg_File_Type, LibreDwg } = await import("@mlightcad/libredwg-web");
+  const { dwgDatabaseToDxfObject } = await import("../../src/utils/dwgConvert");
+  const { analyzeParsedDxfObject } = await import("../../src/utils/dxfParser");
+  const buf = readFileSync(file);
+  const lib: any = await (LibreDwg as any).create();
+  const dwg = lib.dwg_read_data(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), (Dwg_File_Type as any).DWG);
+  const db = lib.convert(dwg);
+  lib.dwg_free(dwg);
+  const { parsed } = dwgDatabaseToDxfObject(db);
+  const res = analyzeParsedDxfObject(parsed);
+  return { id: `${prefix}-1`, code: `${prefix}-1`, title: basename(file), fileType: "dxf", fileName: basename(file), dxfData: res, measurementPins: [], status: "new" };
+}
+
+export async function loadSheets(files: string[]): Promise<any[]> {
+  const out: any[] = [];
+  let i = 0;
+  for (const f of files) {
+    i++;
+    const ext = extname(f).toLowerCase();
+    if (ext === ".pdf") out.push(...(await loadPdfSheets(f, `F${i}`)));
+    else if (ext === ".dwg") out.push(await loadDwgSheet(f, `F${i}`));
+    else throw new Error(`unsupported in bench: ${f}`);
+  }
+  return out;
+}

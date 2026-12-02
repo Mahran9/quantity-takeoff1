@@ -48,6 +48,7 @@ import { reconcile } from "./engine/reconcile";
 import { Candidate, candidatesToTakeoff, mergeRepeatedMarks } from "./engine/candidate";
 import { scheduleVolumes } from "./engine/schedules";
 import { steelTonnage } from "./engine/steelTonnage";
+import { runTakeoff } from "./engine/pipeline";
 import { detectStructural } from "./engine/structuralNotes";
 import { getSheetVisualTokens, searchSheetTokens } from "./utils/visualSearchEngine";
 import {
@@ -576,69 +577,18 @@ export default function App() {
     const eff = {
       storeyHeight: structural?.storeyHeight ?? det.storeyHeight,
       slabThickness: structural?.slabThickness ?? det.slabThickness,
+      footingDepth: structural?.footingDepth,
     };
     if ((eff.storeyHeight !== structural?.storeyHeight || eff.slabThickness !== structural?.slabThickness) && (det.storeyHeight || det.slabThickness)) {
       setMetadata((m) => ({ ...m, structural: { ...m.structural, storeyHeight: m.structural?.storeyHeight ?? det.storeyHeight, slabThickness: m.structural?.slabThickness ?? det.slabThickness } }));
     }
-    const perSheet: { sheetId: string; code: string; cands: Candidate[] }[] = [];
-    for (const sh of scope) {
-      let cands: ReturnType<typeof readMarks> = [];
-      try {
-        if (sh.dxfData) {
-          cands = readCad(sh, eff);
-          // Block walls are measured and priced by area: when a wall layer has its area line, its running length is not ticked.
-          const areaLayers = new Set(cands.filter((c) => c.unit === "م²" && /مباني|بلوك/.test(c.category || "")).map((c) => c.layer));
-          cands = cands.map((c) => (c.unit === "م.ط" && /مباني|بلوك/.test(c.category || "") && areaLayers.has(c.layer) ? { ...c, selected: false } : c));
-        }
-        else {
-          cands = [...(sh.pdfVector ? readPdf(sh) : []), ...readMarks(sh), ...readOpeningSets(sh)];
-          // OCR only where the page has (almost) no text layer — scans or text exported as outlines. A page that
-          // already carries its text is read directly; running OCR on it only costs time (16 pages ≈ minutes).
-          if (sh.imageUrl && (sh.visualTokens?.length ?? 0) < 20) {
-            try {
-              const labels = await readPrintedLabels(
-                sh.imageUrl,
-                () => importWithRecovery(() => import("tesseract.js"))
-              );
-              ocrLabels += labels.quantities.length;
-              cands.push(...fromOcr(labels.quantities));
-            } catch {
-              ocrFailures++;
-            }
-          }
-        }
-      } catch { cands = []; }
-      const all = reconcile(cands).filter((c) => c.quantity > 0);
-      // One tap adds only what the readers marked certain (selected): CAD geometry, written marks, PDF layers the drawing
-      // named, and repeated identical shapes at a verified scale. Unnamed colour/thickness lengths and areas are never
-      // selected by readPdf, so they wait for the person in «راجع».
-      const chosen = all.filter((c) => c.selected);
-      toReview += all.length - chosen.length;
-      perSheet.push({ sheetId: sh.id, code: sh.code, cands: chosen });
-      // A re-read replaces this sheet's earlier automatic lines even if the merge below moves its marks elsewhere.
-      if (chosen.length) replaced.add(sh.id);
-    }
-    // Plan, sections and schedules repeat the same marks: one line per family, never the sum of the sheets.
-    // Schedules (footing L×W×H, column b×h) on any sheet of the file × the counted marks = m³ of concrete.
-    // Volume lines replace the bare counts they were built from; the counts stay available in «راجع».
-    const merged = mergeRepeatedMarks(perSheet);
-    const vol = scheduleVolumes(sheetList, merged);
-    const finalPerSheet = merged.map(({ sheetId, cands }) => ({
-      sheetId,
-      cands: [
-        ...vol.lines.filter((l) => l.sheetId === sheetId).map((l) => l.cand),
-        ...cands.filter((c) => !vol.replaced.some((r) => r.sheetId === sheetId && r.id === c.id)),
-      ],
-    }));
-    toReview += vol.replaced.length;
-    // Section names × standard kg/m × lengths from the drawing: member counts become tonnage.
-    const stl = steelTonnage(sheetList, finalPerSheet);
-    for (const f of finalPerSheet) {
-      f.cands = [
-        ...stl.lines.filter((l) => l.sheetId === f.sheetId).map((l) => l.cand),
-        ...f.cands.filter((c) => !stl.replaced.some((r) => r.sheetId === f.sheetId && r.id === c.id)),
-      ];
-    }
+    const run = await runTakeoff(sheetList, scope, eff, (img) =>
+      readPrintedLabels(img, () => importWithRecovery(() => import("tesseract.js"))).then((l) => l.quantities));
+    const finalPerSheet = run.perSheet;
+    toReview += run.toReview;
+    ocrLabels += run.ocrLabels;
+    ocrFailures += run.ocrFailures;
+    for (const id of run.touched) replaced.add(id);
     for (const { sheetId, cands } of finalPerSheet) {
       if (!cands.length) continue;
       const sh = scope.find((x) => x.id === sheetId)!;
@@ -670,7 +620,7 @@ export default function App() {
     // The raw number of unconfirmed readings (often 100+ line totals and labels) only alarms; say what to do instead.
     const flagged = fresh.filter((i) => i.reviewStatus === "needs_review").length;
     const n = fresh.length === 1 ? "بند واحد" : fresh.length === 2 ? "بندان" : `${fresh.length} بنود`;
-    return `أُضيف ${n} مؤكدة من الجداول والمخططات.${flagged ? ` ${flagged} منها «يحتاج مراجعة» لأنه مبني على افتراض مذكور في البند.` : ""}${ocrLabels ? ` تم التقاط ${ocrLabels} رقم مطبوع.` : ""}${ocrFailures ? ` تعذرت قراءة النص في ${ocrFailures} لوحة.` : ""} ${det.source.length ? `قرأت من المخطط: ${det.source.join(' و ')}.` : ''} ما لم يُضف (أطوال خطوط وعلامات غير مؤكدة) تجده في «راجع» إن احتجته.`;
+    return `أُضيف ${n} من الجداول والمخططات.${flagged ? ` ${flagged} منها «يحتاج مراجعة»: قراءة ناقصة أو مبنية على افتراض، والسبب مكتوب تحت البند.` : ""}${ocrLabels ? ` تم التقاط ${ocrLabels} رقم مطبوع.` : ""}${ocrFailures ? ` تعذرت قراءة النص في ${ocrFailures} لوحة.` : ""} ${det.source.length ? `قرأت من المخطط: ${det.source.join(' و ')}.` : ''} ما لم يُضف (أطوال خطوط وعلامات غير مؤكدة) تجده في «راجع» إن احتجته.`;
   };
 
   // Reverse Link: Inspect a takeoff item on its blueprint

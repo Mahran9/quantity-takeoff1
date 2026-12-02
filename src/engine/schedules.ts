@@ -68,6 +68,9 @@ export function parseFootingSchedule(toks: Tok[]): { marks: Record<string, Footi
     const distinct = (l: Tok[]) => new Set(l.map((m) => m.text)).size;
     const header = [...lines.values()].sort((a, b) => distinct(b) - distinct(a) || b.length - a.length)[0];
     if (!header || new Set(header.map((m) => m.text)).size < 4) continue;
+    // A schedule lists each mark once. Plan labels (F2 written 200 times along a grid line) are not a schedule:
+    // reading them as one gave footings of 1.4 × 2.6 × 1.4 m on a real project.
+    if (new Set(header.map((m) => m.text)).size < header.length * 0.8) continue;
     const cols = [...header].sort((a, b) => along(a) - along(b));
     const gaps = cols.slice(1).map((c, i) => along(c) - along(cols[i])).filter((g) => g > 0.002);
     const tol = gaps.length ? Math.min(...gaps) * 0.48 : 0.01;
@@ -150,6 +153,41 @@ export function parseFootingSchedule(toks: Tok[]): { marks: Record<string, Footi
   return null;
 }
 
+/**
+ * Plans often label every footing with its mark and plan size («F2» over «1.80» «1.40»). Reads, per mark, the size
+ * most labels agree on. The two numbers nearest each mark label (within a label's reach) are its L and W.
+ * Returns only marks where at least 60% of the labelled instances agree, so a stray dimension cannot win.
+ */
+export function readTaggedSizes(toks: Tok[], markRe = /^C?F\d{1,2}$/): Record<string, { L: number; W: number; n: number; agree: number }> {
+  const marks = toks.filter((t) => markRe.test(t.text));
+  const nums = toks.filter((t) => /^\d\.\d{1,2}$/.test(t.text) && +t.text >= 0.4 && +t.text <= 8);
+  if (marks.length < 3 || nums.length < 6) return {};
+  const votes = new Map<string, Map<string, number>>();
+  const seen = new Map<string, number>();
+  for (const m of marks) {
+    seen.set(m.text, (seen.get(m.text) || 0) + 1);
+    const near = nums
+      .map((n) => ({ n, d: Math.hypot((n.x - m.x) * 1.41, n.y - m.y) }))
+      .filter((x) => x.d < 0.014)
+      .sort((a, b) => a.d - b.d)
+      .slice(0, 2);
+    if (near.length < 2) continue;
+    const [a, b] = near.map((x) => +x.n.text).sort((p, q) => q - p);
+    const key = `${a}x${b}`;
+    const v = votes.get(m.text) || votes.set(m.text, new Map()).get(m.text)!;
+    v.set(key, (v.get(key) || 0) + 1);
+  }
+  const out: Record<string, { L: number; W: number; n: number; agree: number }> = {};
+  for (const [mark, v] of votes) {
+    const [key, k] = [...v].sort((a, b) => b[1] - a[1])[0];
+    const total = seen.get(mark) || k;
+    if (k / total < 0.6) continue;
+    const [L, W] = key.split("x").map(Number);
+    out[mark] = { L, W, n: total, agree: k };
+  }
+  return out;
+}
+
 const full = (b?: Partial<Box>): b is Box => !!b && b.L! > 0 && b.W! > 0 && b.H! > 0;
 
 /**
@@ -159,7 +197,8 @@ const full = (b?: Partial<Box>): b is Box => !!b && b.L! > 0 && b.W! > 0 && b.H!
  */
 export function scheduleVolumes(
   sheets: BlueprintSheet[],
-  counted: { sheetId: string; cands: Candidate[] }[]
+  counted: { sheetId: string; cands: Candidate[] }[],
+  a: { footingDepth?: number } = {}
 ): { lines: { sheetId: string; cand: Candidate }[]; replaced: { sheetId: string; id: string }[]; notes: string[] } {
   const lines: { sheetId: string; cand: Candidate }[] = [];
   const replaced: { sheetId: string; id: string }[] = [];
@@ -180,49 +219,88 @@ export function scheduleVolumes(
     if (f && Object.keys(f.marks).length > Object.keys(foot?.marks || {}).length) { foot = f; footSheet = sh.code; footSheetId = sh.id; }
   }
 
-  // Footings: counts from the plan(s) × schedule sizes.
-  if (foot) {
-    // Isolated (F) and combined (CF) footings are two mark families on the same plan.
-    const FOOT_IDS = ["mrk-F", "mrk-CF"];
+  // Footings: counts from the plan(s) × sizes — from the schedule, or from the size written beside each footing on
+  // the plan (depth then from the schedule or from the person). A mark with no size is never guessed.
+  const FOOT_IDS = ["mrk-F", "mrk-CF"];
+  const footPlans = counted.filter((c) => c.cands.some((x) => FOOT_IDS.includes(x.id) && x.perMark));
+  if (foot || footPlans.length) {
     // The schedule's own mark column (F1 … F20, each written once) is not a footing plan.
     // When the plan and its schedule share one sheet, the marks counted there are plan labels (more than one per
     // schedule row), so that sheet is a plan too.
-    const nSched = Object.keys(foot.marks).length;
+    const nSched = Object.keys(foot?.marks || {}).length;
     const onlySchedule = (sheetId: string) => {
+      if (!foot) return false;
       const c = counted.find((x) => x.sheetId === sheetId);
       const total = (c?.cands || []).filter((x) => FOOT_IDS.includes(x.id)).reduce((a, x) => a + x.quantity, 0);
       return total <= nSched;
     };
     for (const s of counted) if (s.sheetId === footSheetId && onlySchedule(footSheetId)) for (const c of s.cands) if (FOOT_IDS.includes(c.id)) replaced.push({ sheetId: footSheetId, id: c.id });
+    const depthIn = a.footingDepth && a.footingDepth > 0.15 && a.footingDepth < 3 ? a.footingDepth : undefined;
     for (const { sheetId, cands } of counted) {
       if (sheetId === footSheetId && onlySchedule(footSheetId)) continue;
       const fams = cands.filter((c) => FOOT_IDS.includes(c.id) && c.perMark);
       if (!fams.length) continue;
       const perMark: Record<string, number> = Object.assign({}, ...fams.map((f) => f.perMark));
-      let rc = 0, pc = 0;
-      const rcParts: string[] = [], pcParts: string[] = [], missing: string[] = [];
+      const sh = sheets.find((s) => s.id === sheetId);
+      const tags = sh ? readTaggedSizes(tokensOf(sh)) : {};
+      let rc = 0, pc = 0, plan = 0;
+      const rcParts: string[] = [], pcParts: string[] = [], missing: string[] = [], noDepth: string[] = [];
+      let fromTags = 0, fromInput = 0;
       const order = (m: string) => (m.startsWith("CF") ? 1000 : 0) + parseInt(m.replace(/\D/g, ""), 10);
-      for (const [mark, n] of Object.entries(perMark).sort((a, b) => order(a[0]) - order(b[0]))) {
-        const row = foot.marks[mark];
-        if (full(row?.rc)) { const v = n * row!.rc!.L * row!.rc!.W * row!.rc!.H; rc += v; rcParts.push(`${mark}×${n} (${row!.rc!.L}×${row!.rc!.W}×${row!.rc!.H})`); }
-        else missing.push(mark);
-        if (full(row?.pc)) { const v = n * row!.pc!.L * row!.pc!.W * row!.pc!.H; pc += v; pcParts.push(`${mark}×${n} (${row!.pc!.L}×${row!.pc!.W}×${row!.pc!.H})`); }
+      for (const [mark, n] of Object.entries(perMark).sort((x, y) => order(x[0]) - order(y[0]))) {
+        const row = foot?.marks[mark];
+        const tag = tags[mark];
+        if (full(row?.rc)) {
+          const b = row!.rc!;
+          // The plan label and the schedule disagree: the schedule is the design, but say so.
+          if (tag && (Math.abs(tag.L - Math.max(b.L, b.W)) > 0.051 || Math.abs(tag.W - Math.min(b.L, b.W)) > 0.051)) notes.push(`${mark}: المخطط يكتب ${tag.L}×${tag.W} والجدول ${b.L}×${b.W}`);
+          rc += n * b.L * b.W * b.H; rcParts.push(`${mark}×${n} (${b.L}×${b.W}×${b.H})`);
+        } else if (tag) {
+          const H = row?.rc?.H && row.rc.H > 0 ? row.rc.H : depthIn;
+          plan += n * tag.L * tag.W;
+          if (H) {
+            rc += n * tag.L * tag.W * H; fromTags++;
+            if (!(row?.rc?.H && row.rc.H > 0)) fromInput++;
+            rcParts.push(`${mark}×${n} (${tag.L}×${tag.W}×${H})`);
+          } else noDepth.push(`${mark}×${n} (${tag.L}×${tag.W})`);
+        } else missing.push(mark);
+        if (full(row?.pc)) { const b = row!.pc!; pc += n * b.L * b.W * b.H; pcParts.push(`${mark}×${n} (${b.L}×${b.W}×${b.H})`); }
       }
+      const sheetNo = code(sheetId).replace(/^.*P(\d+)$/, "$1");
+      const doubt = missing.length > 0 || noDepth.length > 0;
       if (rc > 0) {
+        const src = fromTags ? (foot ? `من جدول القواعد (${footSheet}) ومن المقاس المكتوب بجانب كل قاعدة على المخطط` : "من المقاس المكتوب بجانب كل قاعدة على المخطط") : `من جدول القواعد (${footSheet})`;
         lines.push({ sheetId, cand: {
-          id: "sch-footing-rc", description: `قواعد خرسانية (لوحة ${code(sheetId).replace(/^.*P(\d+)$/, "$1")})`, category: RC_CAT, dim: "volume", unit: "م³",
-          quantity: r3(rc), sources: ["mark"], confidence: missing.length ? "medium" : "high", selected: true,
-          evidence: `عدد كل قاعدة من مخطط القواعد (${code(sheetId)}) × أبعادها الخرسانية من جدول القواعد (${footSheet}): ${rcParts.join("، ")}`,
-          checks: missing.length ? [`قواعد بلا أبعاد في الجدول (مكتوب «as PLAN» أو غير مقروء): ${missing.join("، ")} — أضفها يدوياً`] : ["كل القواعد المعلّمة على المخطط لها أبعاد في الجدول"],
-          formula: "Σ عدد × الطول × العرض × العمق", layer: "جدول القواعد",
+          id: "sch-footing-rc", description: `قواعد خرسانية (لوحة ${sheetNo})`, category: RC_CAT, dim: "volume", unit: "م³",
+          quantity: r3(rc), sources: ["mark"],
+          // A total that leaves out some footings is not a quantity to trust as it stands.
+          confidence: doubt ? "low" : fromTags ? "medium" : "high", selected: true, review: doubt || undefined,
+          evidence: `عدد كل قاعدة من مخطط القواعد (${code(sheetId)}) × أبعادها ${src}: ${rcParts.join("، ")}`,
+          checks: [
+            ...(missing.length ? [`ناقص — قواعد بلا أبعاد مقروءة: ${missing.join("، ")}؛ أضفها يدوياً`] : []),
+            ...(noDepth.length ? [`ناقص — قواعد بلا عمق مقروء: ${noDepth.join("، ")}؛ اكتب «عمق القواعد»`] : []),
+            ...(fromInput ? [`العمق ${depthIn} م كما أدخلته، لا من المخطط`] : []),
+            ...(!doubt ? ["كل القواعد المعلّمة على المخطط لها أبعاد"] : []),
+          ],
+          formula: "Σ عدد × الطول × العرض × العمق", layer: fromTags ? "مقاسات القواعد على المخطط" : "جدول القواعد",
+        } });
+        for (const f of fams) replaced.push({ sheetId, id: f.id });
+      } else if (plan > 0) {
+        // Sizes read but no depth anywhere: give the plan area, flagged, so one number from the person finishes it.
+        lines.push({ sheetId, cand: {
+          id: "sch-footing-area", description: `قواعد خرسانية — مساحة المسقط (لوحة ${sheetNo})`, category: RC_CAT, dim: "area", unit: "م²",
+          quantity: r3(plan), sources: ["mark"], confidence: "low", selected: true, review: true,
+          evidence: `عدد كل قاعدة × مقاسها المكتوب بجانبها على المخطط (${code(sheetId)}): ${noDepth.join("، ")}`,
+          checks: ["عمق القواعد غير مقروء من المخطط؛ اكتب «عمق القواعد» وأعد الحساب ليصير البند بالمتر المكعب", ...(missing.length ? [`قواعد بلا أبعاد: ${missing.join("، ")}`] : [])],
+          formula: "Σ عدد × الطول × العرض", layer: "مقاسات القواعد على المخطط",
         } });
         for (const f of fams) replaced.push({ sheetId, id: f.id });
       }
       if (pc > 0) lines.push({ sheetId, cand: {
-        id: "sch-footing-pc", description: `خرسانة عادية (نظافة) تحت القواعد (لوحة ${code(sheetId).replace(/^.*P(\d+)$/, "$1")})`, category: RC_CAT, dim: "volume", unit: "م³",
-        quantity: r3(pc), sources: ["mark"], confidence: "high", selected: true,
+        id: "sch-footing-pc", description: `خرسانة عادية (نظافة) تحت القواعد (لوحة ${sheetNo})`, category: RC_CAT, dim: "volume", unit: "م³",
+        quantity: r3(pc), sources: ["mark"], confidence: missing.length ? "low" : "high", selected: true, review: missing.length ? true : undefined,
         evidence: `أبعاد الخرسانة العادية من جدول القواعد (${footSheet}) × عدد القواعد: ${pcParts.join("، ")}`,
-        checks: [], formula: "Σ عدد × الطول × العرض × السماكة", layer: "جدول القواعد",
+        checks: missing.length ? [`ناقص — قواعد بلا أبعاد: ${missing.join("، ")}`] : [], formula: "Σ عدد × الطول × العرض × السماكة", layer: "جدول القواعد",
       } });
       if (missing.length) notes.push(`قواعد بلا أبعاد مقروءة: ${missing.join("، ")}`);
     }

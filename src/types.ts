@@ -224,7 +224,7 @@ export interface ProjectMetadata {
   taxRate: number;
   notes?: string;
   /** Structural assumptions the drawings don't carry, entered once per project (metres). */
-  structural?: { storeyHeight?: number; slabThickness?: number };
+  structural?: { storeyHeight?: number; slabThickness?: number; footingDepth?: number };
 }
 
 export interface ProjectRecord {

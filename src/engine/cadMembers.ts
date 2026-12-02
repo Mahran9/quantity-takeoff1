@@ -561,6 +561,8 @@ export function readCadMembers(dxf: any, a: MemberAssumptions = {}): Candidate[]
         n[c.s] = (n[c.s] || 0) + 1;
       }
       const H = a.storeyHeight && a.storeyHeight > 0 ? a.storeyHeight : DEFAULT_COLUMN_HEIGHT;
+      // A plan with ground beams only (no suspended beams) states no column height of its own.
+      const gradeOnly = groundBeams && !suspended;
       let area = 0, count = 0, kg = 0;
       const parts: string[] = [], missing: string[] = [], rParts: string[] = [], noBars: string[] = [];
       for (const [mark, k] of Object.entries(n).sort((p, q) => Number(p[0].slice(1)) - Number(q[0].slice(1)))) {
@@ -583,14 +585,15 @@ export function readCadMembers(dxf: any, a: MemberAssumptions = {}): Candidate[]
         category: RC_CAT, dim: "volume", unit: "م³",
         quantity: r3(area * H),
         sources: ["cad"],
-        confidence: a.storeyHeight && !missing.length ? "high" : "medium",
+        confidence: a.storeyHeight && !missing.length && !gradeOnly ? "high" : "medium",
         evidence: `عدد كل عمود من علاماته على المخطط × مقطعه من جدول الأعمدة × ارتفاع ${H.toFixed(2)} م: ${parts.join("، ")}`,
         checks: [
           ...(a.storeyHeight ? [] : [`الارتفاع ${H.toFixed(2)} م مفترض — أدخل ارتفاع الدور`]),
+          ...(gradeOnly ? ["أعمدة مخطط الميدات: ارتفاعها من الميدة حتى السقف غير مكتوب، أُخذ ارتفاع الدور — تأكد ألا تكون نفس أعمدة مخطط الدور الأول"] : []),
           ...(missing.length ? [`أعمدة بلا مقاس في الجدول لم تُحسب: ${missing.join("، ")}`] : []),
         ],
         selected: true, formula: "Σ عدد × العرض × العمق × الارتفاع", count, height: H,
-        review: !a.storeyHeight,
+        review: !a.storeyHeight || gradeOnly,
       });
     }
 

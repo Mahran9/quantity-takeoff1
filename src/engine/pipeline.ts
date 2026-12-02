@@ -1,0 +1,85 @@
+import { BlueprintSheet } from "../types";
+import { fromOcr, readCad, readPdf, CadAssumptions } from "./readers";
+import { readMarks } from "./marks";
+import { readOpeningSets } from "./openingSets";
+import { reconcile } from "./reconcile";
+import { Candidate, mergeRepeatedMarks } from "./candidate";
+import { scheduleVolumes } from "./schedules";
+import { steelTonnage } from "./steelTonnage";
+import { applyTrustGates } from "./trustGates";
+import { LabelledQty } from "../utils/ocrLabels";
+
+export interface TakeoffRun {
+  perSheet: { sheetId: string; cands: Candidate[] }[];
+  /** Readings that were not certain enough to be ticked (wait in «راجع»). */
+  toReview: number;
+  ocrLabels: number;
+  ocrFailures: number;
+  /** Sheets that gave at least one ticked reading: their earlier automatic lines are replaced by this run. */
+  touched: string[];
+}
+
+/**
+ * The whole "read and take off" chain, free of React so the app, the tests and the real-project benchmark run the
+ * very same code: per-sheet readers → reconcile → one line per mark family → schedule volumes → steel tonnage.
+ * `ocr` is optional (browser only): it reads printed numbers on sheets that have no text layer.
+ */
+export async function runTakeoff(
+  sheetList: BlueprintSheet[],
+  scope: BlueprintSheet[],
+  eff: CadAssumptions,
+  ocr?: (imageUrl: string) => Promise<LabelledQty[]>
+): Promise<TakeoffRun> {
+  let toReview = 0, ocrLabels = 0, ocrFailures = 0;
+  const touched: string[] = [];
+  const perSheet: { sheetId: string; code: string; cands: Candidate[] }[] = [];
+  for (const sh of scope) {
+    let cands: Candidate[] = [];
+    try {
+      if (sh.dxfData) {
+        cands = readCad(sh, eff);
+        // Block walls are measured and priced by area: when a wall layer has its area line, its running length is not ticked.
+        const areaLayers = new Set(cands.filter((c) => c.unit === "م²" && /مباني|بلوك/.test(c.category || "")).map((c) => c.layer));
+        cands = cands.map((c) => (c.unit === "م.ط" && /مباني|بلوك/.test(c.category || "") && areaLayers.has(c.layer) ? { ...c, selected: false } : c));
+      } else {
+        cands = [...(sh.pdfVector ? readPdf(sh) : []), ...readMarks(sh), ...readOpeningSets(sh)];
+        // OCR only where the page has (almost) no text layer — scans or text exported as outlines.
+        if (ocr && sh.imageUrl && (sh.visualTokens?.length ?? 0) < 20) {
+          try {
+            const q = await ocr(sh.imageUrl);
+            ocrLabels += q.length;
+            cands.push(...fromOcr(q));
+          } catch {
+            ocrFailures++;
+          }
+        }
+      }
+    } catch { cands = []; }
+    const all = reconcile(cands).filter((c) => c.quantity > 0);
+    // Only what the readers marked certain is ticked; the rest waits for the person in «راجع».
+    const chosen = all.filter((c) => c.selected);
+    toReview += all.length - chosen.length;
+    perSheet.push({ sheetId: sh.id, code: sh.code, cands: chosen });
+    if (chosen.length) touched.push(sh.id);
+  }
+  // Plan, sections and schedules repeat the same marks: one line per family, never the sum of the sheets.
+  const merged = mergeRepeatedMarks(perSheet);
+  const vol = scheduleVolumes(sheetList, merged, { footingDepth: eff.footingDepth });
+  const final = merged.map(({ sheetId, cands }) => ({
+    sheetId,
+    cands: [
+      ...vol.lines.filter((l) => l.sheetId === sheetId).map((l) => l.cand),
+      ...cands.filter((c) => !vol.replaced.some((r) => r.sheetId === sheetId && r.id === c.id)),
+    ],
+  }));
+  toReview += vol.replaced.length;
+  // Section names × standard kg/m × lengths from the drawing: member counts become tonnage.
+  const stl = steelTonnage(sheetList, final);
+  for (const f of final)
+    f.cands = [
+      ...stl.lines.filter((l) => l.sheetId === f.sheetId).map((l) => l.cand),
+      ...f.cands.filter((c) => !stl.replaced.some((r) => r.sheetId === f.sheetId && r.id === c.id)),
+    ];
+  for (const f of final) f.cands = f.cands.map((c) => applyTrustGates(c, eff));
+  return { perSheet: final, toReview, ocrLabels, ocrFailures, touched };
+}

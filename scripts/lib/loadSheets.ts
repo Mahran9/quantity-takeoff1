@@ -55,6 +55,8 @@ export async function loadPdfSheets(file: string, prefix = "S", maxPages = 40): 
     } catch { vector = undefined; }
     sheets.push({
       id: `${prefix}-p${p}`, code: `${prefix}-P${p}`, title: `${basename(file)} (صفحة ${p})`, fileType: "pdf", fileName: basename(file),
+      // Size of the page image as the app renders it (turned by /Rotate): the bench measures through it.
+      renderWidth: vp.width, renderHeight: vp.height,
       pdfPageNumber: p, pdfTotalPages: doc.numPages, pdfTextContent: textParts.join(" "), visualTokens, pdfVector: vector, measurementPins: [], status: "new",
     });
   }

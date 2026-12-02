@@ -1,7 +1,11 @@
 /**
  * bench — run the app's takeoff on real projects and score it against the estimator's own takeoff.
  * Usage: npx tsx scripts/bench.ts <benchDir> [project] [--lines] [--save-baseline]
- * <benchDir>/<project>/truth.json: { name, files: [abs paths], items: [{ key, label, unit, qty, match, file? }] }
+ * <benchDir>/<project>/truth.json: { name, files: [abs paths], items: [{ key, label, unit, qty, match, file? }], measures? }
+ * Optional `measures`: [{ key, label, page, from: [x, y], to: [x, y], metres }] — a written dimension whose drawn line runs
+ * between two PDF points. It is measured as the app's distance tool would: page image fitted into the stage, stage
+ * pixels turned into metres with the scale the reader found. ✓ within 1%, ≈ within 5%; a wrong length shown with a
+ * scale is ✗! (nothing flags a measurement for review).
  * `match` is a regex on the line description; `file` limits the item to lines read from that file name.
  * Optional `calibrate`: { "<pdf page>": { pt, metres } } stands for the one calibration the person makes in the app on a
  * sheet whose scale cannot be read (a known dimension of `metres` spanning `pt` PDF points).
@@ -19,7 +23,7 @@ import { join } from "node:path";
 import { loadSheets } from "./lib/loadSheets";
 import { runTakeoff } from "../src/engine/pipeline";
 import { detectStructural } from "../src/engine/structuralNotes";
-import { stagePxPerPt } from "../src/utils/pdfPlan";
+import { stagePxPerPt, ptToMetres } from "../src/utils/pdfPlan";
 
 const args = process.argv.slice(2);
 const dir = args[0];
@@ -66,7 +70,7 @@ for (const p of projects) {
   const used = new Set<any>();
   let exact = 0, close = 0, wrong = 0, missing = 0, confWrong = 0, reviewLines = 0;
   const rows: string[] = [];
-  for (const t of truth.items) {
+  for (const t of truth.items || []) {
     const re = new RegExp(t.match, "i");
     const hit = lines.filter((l) => l.unit === t.unit && re.test(l.description) && !used.has(l)
       && (!t.file || (sheetById.get(l.sheetId) as any)?.fileName === t.file));
@@ -90,6 +94,27 @@ for (const p of projects) {
     const split = sure.length && sure.length < hit.length ? `  [مؤكد ${confidentQty.toFixed(2)} + للمراجعة ${(got - confidentQty).toFixed(2)}]` : "";
     rows.push(`  ${g.padEnd(3)} ${t.label.padEnd(28)} truth ${String(t.qty).padStart(9)} ${t.unit}   app ${hit.length ? got.toFixed(2).padStart(9) : "        —"}${hit.length ? `  (${(err * 100).toFixed(0)}%)` : ""}${split}`);
   }
+  for (const m of (truth.measures || []) as { key: string; label: string; page: number; from: [number, number]; to: [number, number]; metres: number }[]) {
+    const s: any = sheets.find((x: any) => x.pdfPageNumber === m.page);
+    const v = s?.pdfVector;
+    const lenPt = Math.hypot(m.to[0] - m.from[0], m.to[1] - m.from[1]);
+    let g = "—", got = NaN, err = NaN;
+    const mpp = s?.calibration?.metersPerPixel;
+    if (v && (mpp || (v.detectedDenominator && v.scaleConfidence !== "low"))) {
+      // Stage pixels the person's two clicks span: the rendered image (rotated as drawn) fitted into 1000 x 700.
+      const rw = s.renderWidth || v.pageWidthPt, rh = s.renderHeight || v.pageHeightPt;
+      const stagePx = lenPt * (Math.min(1000, (700 * rw) / rh) / rw);
+      // Metres per stage pixel exactly as the viewer computes it (it passes the drawn image's aspect).
+      const perPx = mpp || ptToMetres(1, v.detectedDenominator, v.userUnit || 1) / stagePxPerPt(v, 1000, 700, rw / rh);
+      got = stagePx * perPx;
+      err = (got - m.metres) / m.metres;
+      if (Math.abs(err) <= 0.01) { g = "✓"; exact++; }
+      else if (Math.abs(err) <= 0.05) { g = "≈"; close++; }
+      else { g = "✗!"; wrong++; confWrong++; }
+    } else missing++;
+    results.push({ project: p, key: m.key, label: m.label, unit: "م", kind: "قياس بالأداة", file: fileKind(s), grade: g, err, confidentQty: got, got, truth: m.metres });
+    rows.push(`  ${g.padEnd(3)} ${m.label.padEnd(28)} truth ${String(m.metres).padStart(9)} م   app ${Number.isFinite(got) ? got.toFixed(2).padStart(9) : "        —"}${Number.isFinite(err) ? `  (${(err * 100).toFixed(1)}%)` : ""}  [1:${v?.detectedDenominator ?? "—"}]`);
+  }
   const extras = lines.filter((l) => !used.has(l) && !l.review && l.confidence !== "low");
   console.log(`\n=== ${p}: ${truth.name}  (${sheets.length} sheets, ${((Date.now() - t0) / 1000).toFixed(0)} s)`);
   rows.forEach((r) => console.log(r));
@@ -98,7 +123,7 @@ for (const p of projects) {
   if (showLines)
     for (const l of lines)
       console.log(`     · [${l.sheetId}] ${l.description} = ${l.quantity} ${l.unit} ${l.confidence}${l.review ? " review" : ""}${l.selected === false ? " unticked" : ""}\n         ${l.evidence}${l.checks?.length ? "\n         ! " + l.checks.join(" ; ") : ""}`);
-  const n = truth.items.length;
+  const n = (truth.items || []).length + (truth.measures || []).length;
   console.log(`  SCORE ${p}: ✓ ${exact}/${n}  ≈ ${close}  ✗ ${wrong}  — ${missing}   CONFIDENT-WRONG ${confWrong}   extras ${extras.length}   lines needing review ${reviewLines}`);
   summary.push({ project: p, items: n, exact, close, wrong, missing, confidentWrong: confWrong, extras: extras.length, needsReview: reviewLines });
 }

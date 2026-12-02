@@ -155,10 +155,16 @@ export function steelTonnage(
         formula: `2 × ${size.L} × ${eave} + 2 × (${size.W} × ${eave} + ½ × ${size.W} × ${r2(rise)})`, layer: "جدران",
       });
       line(x.sheetId, {
-        id: `stl-blockwalls-net${tag}`, description: bname ? `جدران بلوك ${bname} (صافي بعد خصم الفتحات ${RULES.openingsPct}٪)` : `جدران بلوك (صافي بعد خصم الفتحات ${RULES.openingsPct}٪)`,
+        id: `stl-blockwalls-net${tag}`, description: bname ? `جدران بلوك عادي ${bname} (صافي بعد خصم الفتحات ${RULES.openingsPct}٪)` : `جدران بلوك عادي (صافي بعد خصم الفتحات ${RULES.openingsPct}٪)`,
         category: "أعمال المباني والبلوك", dim: "area", unit: "م²", quantity: r2(walls * (1 - RULES.openingsPct / 100)), sources: ["mark"], confidence: "low", selected: false, review: true,
         evidence: `الإجمالي ${walls} م² ناقص نسبة فتحات تقديرية ${RULES.openingsPct}٪ (أبواب وبوابات ونوافذ)`, checks: ["النسبة تقديرية؛ عدّلها حسب الفتحات الفعلية"],
         formula: `${walls} × (1 − ${RULES.openingsPct}٪)`, layer: "جدران",
+      });
+      line(x.sheetId, {
+        id: `stl-blockwalls-ins${tag}`, description: bname ? `جدران طابوق معزول ${bname} (صافي بعد خصم الفتحات ${RULES.openingsPct}٪)` : `جدران طابوق معزول (صافي بعد خصم الفتحات ${RULES.openingsPct}٪)`,
+        category: "أعمال المباني والبلوك", dim: "area", unit: "م²", quantity: r2(walls * (1 - RULES.openingsPct / 100)), sources: ["mark"], confidence: "low", selected: false, review: true,
+        evidence: `نفس مساحة الجدران الصافية؛ فعّل هذا البند بدل «بلوك عادي» أو قسّم المساحة بينهما حسب الجدران المعزولة`,
+        checks: ["لا يُحتسب مع البلوك العادي لنفس الجدار؛ عدّل الكمية لتطابق الجدران المعزولة فقط"], formula: `${walls} × (1 − ${RULES.openingsPct}٪)`, layer: "جدران",
       });
       line(x.sheetId, {
         id: `stl-wallclad${tag}`, description: bname ? `تكسية جدران ${bname} (الشنكو) إن كانت الجدران مكسوّة` : "تكسية الجدران (الشنكو) إن كانت الجدران مكسوّة",

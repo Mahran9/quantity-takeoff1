@@ -9,11 +9,11 @@ export interface PriceEntry {
   updatedAt: string;
   history: { price: number; at: string }[];
 }
-export type RateGroup = "concrete" | "rebar" | "frame" | "purlin" | "cladding" | "masonry";
+export type RateGroup = "concrete" | "rebar" | "frame" | "purlin" | "cladding" | "masonry" | "masonryInsulated";
 export type LaborBasis = "m3" | "ton" | "m2" | "lump";
 export interface LaborRate { price: number; basis: LaborBasis; }
 /** One price for a whole group of lines: every concrete line, every rebar line, the three steel-frame groups, and the two labour lines. */
-export interface Rates { concrete?: number; rebar?: number; frame?: number; purlin?: number; cladding?: number; masonry?: number; laborBone?: LaborRate; laborSteel?: LaborRate; }
+export interface Rates { concrete?: number; rebar?: number; frame?: number; purlin?: number; cladding?: number; masonry?: number; masonryInsulated?: number; laborBone?: LaborRate; laborSteel?: LaborRate; }
 export interface PriceBook { entries: PriceEntry[]; autoFill: boolean; rates?: Rates; }
 export const LABOR_CATEGORY = "أعمال الأجور (شغل اليد)";
 
@@ -98,7 +98,7 @@ export function groupOf(it: TakeoffItem): RateGroup | null {
   if (u === "طن" && /تسليح|rebar/i.test(`${cat} ${d}`) && !steelCat) return "rebar";
   if (u === "طن" && steelCat) return /مداد|purlin|ZZ\d/i.test(d) ? "purlin" : "frame";
   if (u === "م²" && /تكسية|شنكو|clad|sheeting/i.test(`${cat} ${d}`)) return "cladding";
-  if (u === "م²" && /مباني|بلوك|طابوق|block|masonry/i.test(`${cat} ${d}`)) return "masonry";
+  if (u === "م²" && /مباني|بلوك|طابوق|block|masonry/i.test(`${cat} ${d}`)) return /معزول|عازل|insulat|thermal/i.test(d) ? "masonryInsulated" : "masonry";
   if (u === "م³" && !steelCat && (/خرسان/.test(cat) || /خرسانة|قواعد|أعناق|رقاب|ميدة|ميدات|كمرات|بلاطة/.test(d))) return "concrete";
   return null;
 }

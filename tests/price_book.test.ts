@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { groupOf, coreName, keyOf, upsertPrice, emptyBook, applyBook, entriesFromItems } from "../src/utils/priceBook";
+import { coreName, keyOf, upsertPrice, emptyBook, applyBook, entriesFromItems } from "../src/utils/priceBook";
 const it = (description: string, unit: string, unitPrice: number, quantity = 10): any => ({ id: description, description, unit, unitPrice, quantity, totalPrice: 0 });
 assert.equal(keyOf("أعمدة C1 (0.3×0.5×3.2)", "م³"), keyOf("أعمدة C2 (0.4×0.4×3)", "م³"));
 assert.notEqual(keyOf("جدار بلوك 20سم خارجي", "م²"), keyOf("جدار بلوك 10سم خارجي", "م²"));
@@ -45,5 +45,9 @@ console.log("PASS price_book groups");
   assert.equal(groupOf(blk), "masonry");
   const r = applyBook([blk], { entries: [], autoFill: true, rates: { masonry: 55 } } as any, "all");
   assert.equal(r.items[0].unitPrice, 55);
+  const ins = { ...blk, id: "i", description: "جدران طابوق معزول (صافي)" };
+  assert.equal(groupOf(ins), "masonryInsulated");
+  const r2 = applyBook([blk, ins], { entries: [], autoFill: true, rates: { masonry: 55, masonryInsulated: 80 } } as any, "all");
+  assert.equal(r2.items[0].unitPrice, 55); assert.equal(r2.items[1].unitPrice, 80);
   console.log("PASS masonry group");
 }

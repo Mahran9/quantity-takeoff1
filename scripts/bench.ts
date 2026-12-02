@@ -19,6 +19,7 @@ import { join } from "node:path";
 import { loadSheets } from "./lib/loadSheets";
 import { runTakeoff } from "../src/engine/pipeline";
 import { detectStructural } from "../src/engine/structuralNotes";
+import { stagePxPerPt } from "../src/utils/pdfPlan";
 
 const args = process.argv.slice(2);
 const dir = args[0];
@@ -52,8 +53,8 @@ for (const p of projects) {
     const s = sheets.find((x: any) => String(x.pdfPageNumber) === page);
     const v = s?.pdfVector;
     if (!v) continue;
-    const usedW = Math.min(1000, (700 * v.pageWidthPt) / v.pageHeightPt);
-    s.calibration = { metersPerPixel: c.metres / (c.pt * (usedW / v.pageWidthPt)), referenceMeters: c.metres, p1: { x: 0, y: 0 }, p2: { x: 0, y: 0 }, calibratedAt: "bench" };
+    // The person clicks on the page image as drawn (turned by /Rotate), so stage pixels follow the rendered size.
+    s.calibration = { metersPerPixel: c.metres / (c.pt * stagePxPerPt(v, 1000, 700)), referenceMeters: c.metres, p1: { x: 0, y: 0 }, p2: { x: 0, y: 0 }, calibratedAt: "bench" };
   }
   const sheetById = new Map(sheets.map((s: any) => [s.id, s]));
   const kindCount = new Map<string, number>();

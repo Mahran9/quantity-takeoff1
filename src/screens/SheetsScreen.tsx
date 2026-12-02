@@ -3,6 +3,7 @@ import { Plus, FileText, Ruler, Image as ImageIcon, Trash2, ChevronLeft } from "
 import { BlueprintSheet, TakeoffItem } from "../types";
 import { ScreenHeader } from "../components/Nav";
 import { buildMarksTable } from "../engine/marks";
+import { sheetScaleLabel } from "../utils/sheetScale";
 
 interface Props {
   sheets: BlueprintSheet[];
@@ -85,7 +86,7 @@ export const SheetsScreen: React.FC<Props> = ({ sheets, items, currencySymbol, o
                       "لم تُحصر كميات بعد"
                     )}
                   </span>
-                  <span className="mt-0.5 block text-[11px] text-slate-400">{k.label} · مقياس {s.scale || "—"}{s.pdfTotalPages && s.pdfTotalPages > 1 ? ` · صفحة ${s.pdfPageNumber || 1}/${s.pdfTotalPages}` : ""}</span>
+                  <span className="mt-0.5 block text-[11px] text-slate-400">{k.label} · مقياس {sheetScaleLabel(s)}{s.pdfTotalPages && s.pdfTotalPages > 1 ? ` · صفحة ${s.pdfPageNumber || 1}/${s.pdfTotalPages}` : ""}</span>
                 </span>
                 <ChevronLeft className="w-5 h-5 text-slate-300 shrink-0" />
               </button>

@@ -33,7 +33,7 @@ import {
 import { sampleDrawingsSvg } from "../data/sampleBlueprints";
 import { renderDxfToCanvas, dxfMetersPerCanvasPixel, ParsedDxfResult } from "../utils/dxfParser";
 import { onPaperColor } from "../utils/paperColor";
-import { ptToMetres } from "../utils/pdfPlan";
+import { ptToMetres, stagePxPerPt } from "../utils/pdfPlan";
 
 interface BlueprintViewerProps {
   sheet: BlueprintSheet;
@@ -112,6 +112,9 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
 
   const [activePoints, setActivePoints] = useState<{ x: number; y: number }[]>([]);
   const [size, setSize] = useState({ w: STAGE_W, h: STAGE_H });
+  // Aspect of the page image as drawn: tells a rotated page apart on sheets read before the rotation was kept.
+  const [loadedImage, setLoadedImage] = useState<{ url?: string; aspect: number } | null>(null);
+  const imageAspect = loadedImage && loadedImage.url === sheet.imageUrl ? loadedImage.aspect : undefined;
   const [draft, setDraft] = useState<{ type: "length" | "area" | "count"; value: number; unit: string; points: { x: number; y: number }[] } | null>(null);
   const [draftName, setDraftName] = useState("");
   const [draftCat, setDraftCat] = useState("");
@@ -165,9 +168,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
     if (dxfSummary) return dxfMetersPerCanvasPixel(dxfSummary, STAGE_W, STAGE_H);
     const v = sheet.pdfVector;
     if (!v || !v.detectedDenominator || v.scaleConfidence === "low" || !v.pageWidthPt || !v.pageHeightPt) return 0;
-    const usedW = Math.min(STAGE_W, (STAGE_H * v.pageWidthPt) / v.pageHeightPt);
-    const stagePxPerPt = usedW / v.pageWidthPt;
-    return ptToMetres(1, v.detectedDenominator, v.userUnit || 1) / stagePxPerPt;
+    return ptToMetres(1, v.detectedDenominator, v.userUnit || 1) / stagePxPerPt(v, STAGE_W, STAGE_H, imageAspect);
   })();
   const metersPerPixel = sheet.calibration?.metersPerPixel ?? (autoMpp || 0.02);
   const scaleState: "manual" | "auto" | "none" = sheet.calibration ? "manual" : autoMpp ? "auto" : "none";
@@ -500,6 +501,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
               alt={sheet.title}
               className="max-w-none max-h-none pointer-events-none"
               style={{ width: `${STAGE_W}px`, height: `${STAGE_H}px`, objectFit: "contain" }}
+              onLoad={(e) => { const im = e.currentTarget; if (im.naturalWidth && im.naturalHeight) setLoadedImage({ url: sheet.imageUrl, aspect: im.naturalWidth / im.naturalHeight }); }}
             />
           ) : sheet.fileType === "dxf" && sheet.dxfRawSummary ? (
             <canvas

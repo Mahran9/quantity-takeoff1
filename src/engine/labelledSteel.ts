@@ -2,7 +2,7 @@ import { BlueprintSheet } from "../types";
 import { Candidate } from "./candidate";
 import { kgPerMetre } from "../utils/steelWeights";
 import { rebarKgPerM } from "../utils/steelCatalog";
-import { ptToMetres } from "../utils/pdfPlan";
+import { ptToMetres, stagePxPerPt } from "../utils/pdfPlan";
 
 const STEEL_CAT = "أعمال الهياكل المعدنية والهناجر";
 /** The drawing stage the person calibrates on (BlueprintViewer): the page fitted into 1000 × 700 pixels. */
@@ -26,8 +26,7 @@ export function pageMetresPerPt(sheet: BlueprintSheet): { mpp: number; how: stri
   const v = sheet.pdfVector;
   if (!v?.pageWidthPt || !v.pageHeightPt) return null;
   if (sheet.calibration?.metersPerPixel) {
-    const usedW = Math.min(STAGE_W, (STAGE_H * v.pageWidthPt) / v.pageHeightPt);
-    return { mpp: sheet.calibration.metersPerPixel * (usedW / v.pageWidthPt), how: `معايرتك على اللوحة (${sheet.calibration.referenceMeters} م)` };
+    return { mpp: sheet.calibration.metersPerPixel * stagePxPerPt(v, STAGE_W, STAGE_H), how: `معايرتك على اللوحة (${sheet.calibration.referenceMeters} م)` };
   }
   if (v.detectedDenominator && v.scaleConfidence !== "low")
     return { mpp: ptToMetres(1, v.detectedDenominator, v.userUnit || 1), how: `المقياس 1:${v.detectedDenominator} من مطابقة أبعاد اللوحة (${v.scaleConfidence === "high" ? "مؤكد" : "محتمل"})` };

@@ -146,6 +146,9 @@ export interface ScaleCandidate {
   unit: "m" | "cm" | "mm";
   matches: number;
   total: number;
+  /** Long dimensions (whole bays, overall sizes) explained by this scale: short ones match small lines by chance. */
+  longMatches?: number;
+  longTotal?: number;
 }
 
 export interface ScaleResult {
@@ -185,8 +188,38 @@ export function calibrateScale(
   paths: PdfPath[],
   numbers: number[],
   page: { width: number; height: number },
-  textScale?: number
+  textScale?: number,
+  /** Numbers with their position: when given, each is paired with the dimension line drawn beside it. */
+  placed?: PlacedNumber[]
 ): ScaleResult {
+  // Strongest evidence first: a number and the dimension line it sits on. Matching numbers against lines of the same
+  // length anywhere on the sheet found 1:476 on a footing plan whose 29800 bay is drawn 367.7 pt long (1:229.7).
+  const dl = placed && placed.length >= 4 ? scaleFromDimensionLines(paths, placed) : undefined;
+  if (dl && dl.agree >= 6 && dl.agree >= 1.3 * dl.rival) {
+    const vals = placed!.map((p) => p.v);
+    const maxV = Math.max(...vals);
+    const decimals = vals.filter((v) => !Number.isInteger(v)).length > vals.length * 0.3;
+    const denOf = (u: keyof typeof UNIT_TO_M) => (dl.unitsPerPt * UNIT_TO_M[u] * 1000) / PT_TO_MM;
+    const plausible = (u: keyof typeof UNIT_TO_M) => denOf(u) >= 1 && denOf(u) <= 2000;
+    const order: (keyof typeof UNIT_TO_M)[] = decimals && maxV < 1000 ? ["m", "cm", "mm"] : maxV >= 1000 ? ["mm", "cm", "m"] : ["cm", "mm", "m"];
+    const byText = textScale ? order.find((u) => Math.abs(denOf(u) - textScale) <= textScale * 0.01) : undefined;
+    const unit = byText || order.find(plausible);
+    if (unit) {
+      const raw = denOf(unit);
+      const common = COMMON_SCALES.find((d) => Math.abs(raw - d) <= d * 0.006);
+      const den = common ?? Math.round(raw * 10) / 10;
+      const best: ScaleCandidate = { denominator: den, unit, matches: dl.agree, total: dl.paired };
+      const reduced = !common ? " (مقياس غير قياسي: غالباً لوحة صُغّرت عند الطباعة)" : "";
+      const textNote = textScale && Math.abs(textScale - den) > den * 0.01 ? ` المكتوب 1:${textScale} لا يطابق خطوط الأبعاد (غالباً لتفصيلة أو قبل التصغير).` : "";
+      return {
+        textScale,
+        best,
+        candidates: [best],
+        confidence: byText || (dl.agree >= 12 && dl.agree >= 2 * dl.rival) ? "high" : "medium",
+        message: `المقياس 1:${den}${reduced} من ${dl.agree} بُعداً يطابق كلٌّ منها خط البعد المرسوم بجانبه.${textNote} تحقق بقياس بُعد معروف.`,
+      };
+    }
+  }
   // edge lengths (points) bucketed to 0.1 pt
   const edges = new Map<number, number>();
   for (const p of paths) {
@@ -221,6 +254,8 @@ export function calibrateScale(
   const gridLike = smallInts.length >= 10 && smallInts[0] <= 3 && smallInts.length >= 0.6 * (smallInts[smallInts.length - 1] - smallInts[0] + 1);
   const usable = [...new Set(numbers)].filter((v) => v >= 0.2 && !(gridLike && Number.isInteger(v) && v < 100)).slice(0, 400);
   const maxSide = Math.max(page.width, page.height);
+  // A dimension drawn this long on the sheet is rarely matched by coincidence; 1000 / 1005 / 1500 next to footings are.
+  const LONG_PT = Math.max(60, maxSide * 0.05);
   const cands: ScaleCandidate[] = [];
   // length-weighted agreement: a long dimension matching is far stronger evidence than a short one
   const weight = new Map<ScaleCandidate, number>();
@@ -230,19 +265,24 @@ export function calibrateScale(
       let total = 0;
       let wMatch = 0;
       let wTotal = 0;
+      let longMatches = 0;
+      let longTotal = 0;
       for (const v of usable) {
         const metres = v * UNIT_TO_M[unit];
         const lenPt = (metres * 1000) / (PT_TO_MM * d);
         if (lenPt < 8 || lenPt > maxSide) continue;
         total++;
         wTotal += lenPt;
+        const long = lenPt >= LONG_PT;
+        if (long) longTotal++;
         if (has(lenPt)) {
           matches++;
           wMatch += lenPt;
+          if (long) longMatches++;
         }
       }
       if (total >= 3 && matches > 0) {
-        const c: ScaleCandidate = { denominator: d, unit, matches, total };
+        const c: ScaleCandidate = { denominator: d, unit, matches, total, longMatches, longTotal };
         weight.set(c, wMatch / wTotal + wMatch / (maxSide * 40));
         cands.push(c);
       }
@@ -266,11 +306,21 @@ export function calibrateScale(
   // Non-standard scale (sheet shrunk to fit the paper, e.g. 1:157): when no common scale is convincing,
   // search a free pt-per-metre ratio proposed by (dimension value, long edge) pairs and keep it only if
   // it explains most of the dimension numbers (metres only).
+  // Long dimensions decide between scales that both explain the short ones: on a footing plan 1000 / 1005 / 1500 matched
+  // small lines at 1:200 and 1:250 alike, the "ambiguity" sent the sheet to the free search and it read 1:476 where the
+  // 29800 bay, drawn 422 pt long, says 1:200.
+  const ratio = (c: ScaleCandidate) => c.matches / c.total;
+  const longOk = (c: ScaleCandidate) => (c.longMatches || 0) >= 2 && (c.longMatches || 0) >= 0.75 * (c.longTotal || 0);
+  const lead = cands[0];
+  const longLed =
+    !!lead && lead.matches >= 6 && ratio(lead) >= 0.85 && longOk(lead) &&
+    !cands.slice(1).some((c) => ratio(c) >= ratio(lead) - 0.15 && (c.longMatches || 0) >= (lead.longMatches || 0) - 1);
   const convincing =
-    !!cands[0] &&
-    cands[0].matches >= 3 &&
-    cands[0].matches / cands[0].total >= 0.5 &&
-    !cands.slice(1).some((c) => c.matches * 1.5 > cands[0].matches);
+    longLed ||
+    (!!cands[0] &&
+      cands[0].matches >= 3 &&
+      cands[0].matches / cands[0].total >= 0.5 &&
+      !cands.slice(1).some((c) => c.matches * 1.5 > cands[0].matches));
   // A scale written on the sheet often belongs to one detail ("SCALE 1:20" under a footing detail) while the plan
   // itself is drawn — or printed shrunk — at another. Trust the text only when no other scale explains clearly
   // more of the drawing's dimensions (a real villa sheet: "1:20" matched 8 numbers, the plan's scale 40).
@@ -279,7 +329,7 @@ export function calibrateScale(
   const trustText = !!textScale && !rival;
   if (!convincing && !trustText) {
     const longEdges = [...new Set(edgeKeys.filter((k) => k >= 600).map((k) => Math.round(k / 2) / 5))].slice(-200);
-    let top: { r: number; matches: number; total: number; unit: "m" | "cm" | "mm" } | undefined;
+    let top: { r: number; matches: number; total: number; unit: "m" | "cm" | "mm"; lm: number; lt: number } | undefined;
     for (const unit of ["m", "mm", "cm"] as const) {
       // values in metres; bubble numbers (1..9) and tiny values are noise, keep plausible plan dimensions
       const vals = [...new Set(usable.map((v) => Math.round(v * UNIT_TO_M[unit] * 1000) / 1000))].filter((v) => v >= 1 && v <= 200).slice(0, 60);
@@ -295,17 +345,21 @@ export function calibrateScale(
           seen.add(rk);
           let m = 0;
           let t = 0;
+          let lm = 0;
+          let lt = 0;
           for (const w of vals) {
             const l = w * rk;
             if (l < 20 || l > maxSide) continue;
             t++;
-            if (has(l)) m++;
+            if (l >= LONG_PT) lt++;
+            if (has(l)) { m++; if (l >= LONG_PT) lm++; }
           }
-          if (t >= 12 && (!top || m > top.matches || (m === top.matches && t < top.total))) top = { r: rk, matches: m, total: t, unit };
+          if (t >= 12 && (!top || m > top.matches || (m === top.matches && t < top.total))) top = { r: rk, matches: m, total: t, unit, lm, lt };
         }
       }
     }
-    if (top && top.matches >= 9 && top.matches / top.total >= 0.7) {
+    // A ratio found this way must also explain the long dimensions: short ones fit almost any ratio somewhere.
+    if (top && top.matches >= 9 && top.matches / top.total >= 0.7 && top.lm >= 2 && top.lm >= 0.75 * top.lt) {
       const den = Math.round((1000 / (PT_TO_MM * top.r)) * 10) / 10;
       const free: ScaleCandidate = { denominator: den, unit: top.unit, matches: top.matches, total: top.total };
       return {
@@ -320,7 +374,7 @@ export function calibrateScale(
 
   const best = cands[0];
   const second = cands.find((c) => c.denominator !== best?.denominator);
-  const dimsAgree =!!best && best.matches >= 3 && (best.matches / best.total >= 0.3) && (!second || best.matches >= second.matches * 1.5);
+  const dimsAgree = (longLed && best === lead) || (!!best && best.matches >= 3 && (best.matches / best.total >= 0.3) && (!second || best.matches >= second.matches * 1.5));
   const textMatches = textScale ? allCands.find((c) => c.denominator === textScale) : undefined;
 
   if (trustText && textMatches && textMatches.matches >= 3) {
@@ -484,6 +538,25 @@ export function suggestRole(g: PdfVectorGroupSummary, denominator: number): { mo
 }
 
 /** Compact, persistable summary of one page (no raw paths). */
+/**
+ * Stage pixels per PDF point. The page image is fitted (contain) into the stage; a page stored portrait with /Rotate 90
+ * or 270 renders landscape, so its rendered width is the stored height. Without the rotation (sheets read before it was
+ * kept) the rendered image's own aspect tells it. Using the stored size on a rotated page made lengths 16% long.
+ */
+export function stagePxPerPt(
+  v: { pageWidthPt: number; pageHeightPt: number; pageRotate?: number },
+  stageW: number,
+  stageH: number,
+  imageAspect?: number
+): number {
+  let w = v.pageWidthPt, h = v.pageHeightPt;
+  const rotated = v.pageRotate !== undefined
+    ? Math.abs(v.pageRotate) % 180 === 90
+    : !!imageAspect && Math.abs(w - h) > 1 && imageAspect > 1 !== w / h > 1;
+  if (rotated) [w, h] = [h, w];
+  return Math.min(stageW, (stageH * w) / h) / w;
+}
+
 export function summarizePdfPage(args: {
   analysis: PdfAnalysis;
   page: { width: number; height: number };
@@ -531,4 +604,81 @@ export function buildPreview(paths: PdfPath[], page: { width: number; height: nu
     }
   }
   return segs.map((v) => Math.round(v * 1000) / 1000);
+}
+
+/* ------------------------------------------------------------------ */
+/* Scale from dimension lines: each number paired with the line drawn  */
+/* right beside it, not with any line of that length on the sheet.     */
+/* ------------------------------------------------------------------ */
+
+/** A dimension-like number where it is written (PDF user space, same as the vector paths). */
+export interface PlacedNumber { v: number; x: number; y: number; vertical: boolean; size: number }
+
+/** Numbers from pdf.js text items, with their position and direction; `fix` undoes mirrored Arabic digits. */
+export function placedNumbers(items: any[], fix?: (s: string) => string): PlacedNumber[] {
+  const out: PlacedNumber[] = [];
+  for (const it of items || []) {
+    const raw = typeof it?.str === "string" ? it.str.trim() : "";
+    if (!raw || !Array.isArray(it.transform)) continue;
+    const [v] = parseDimensionNumbers([fix ? fix(raw) : raw]);
+    if (!(v >= 0.2)) continue;
+    const [a, b, , , e, f] = it.transform as number[];
+    out.push({ v, x: e, y: f, vertical: Math.abs(b) > Math.abs(a), size: Math.hypot(a, b) || 2 });
+  }
+  return out;
+}
+
+export interface DimLineScale {
+  /** written units per PDF point along the drawing */
+  unitsPerPt: number;
+  /** numbers whose own dimension line agrees with unitsPerPt */
+  agree: number;
+  /** numbers that had a dimension line beside them */
+  paired: number;
+  /** strongest other ratio, as numbers agreeing with it */
+  rival: number;
+}
+
+export function scaleFromDimensionLines(paths: PdfPath[], placed: PlacedNumber[]): DimLineScale | undefined {
+  if (placed.length < 4) return undefined;
+  const segs: { h: boolean; c: number; lo: number; hi: number; len: number }[] = [];
+  for (const p of paths) {
+    if (!p.stroked && !p.filled) continue;
+    const n = p.closed ? p.points.length : p.points.length - 1;
+    for (let i = 0; i < n; i++) {
+      const a = p.points[i];
+      const b = p.points[(i + 1) % p.points.length];
+      const dx = Math.abs(a[0] - b[0]);
+      const dy = Math.abs(a[1] - b[1]);
+      if (dy < 0.3 && dx >= 10) segs.push({ h: true, c: (a[1] + b[1]) / 2, lo: Math.min(a[0], b[0]), hi: Math.max(a[0], b[0]), len: dx });
+      else if (dx < 0.3 && dy >= 10) segs.push({ h: false, c: (a[0] + b[0]) / 2, lo: Math.min(a[1], b[1]), hi: Math.max(a[1], b[1]), len: dy });
+    }
+  }
+  if (!segs.length) return undefined;
+  // Each number: lines parallel to its text, a few text heights from it, running past it on both sides.
+  const per: number[][] = [];
+  for (const t of placed) {
+    const reach = Math.max(10, t.size * 3);
+    const along = t.vertical ? t.y : t.x;
+    const across = t.vertical ? t.x : t.y;
+    const ks = new Set<number>();
+    for (const s of segs) {
+      if (s.h === t.vertical) continue;
+      if (Math.abs(s.c - across) > reach) continue;
+      if (along < s.lo - t.size || along > s.hi + t.size) continue;
+      ks.add(t.v / s.len);
+    }
+    if (ks.size && ks.size <= 12) per.push([...ks]);
+  }
+  if (per.length < 4) return undefined;
+  const agreeing = (k: number) => per.filter((ks) => ks.some((x) => Math.abs(x - k) <= k * 0.015)).length;
+  let best = 0, bestK = 0;
+  for (const ks of per) for (const k of ks) { const n = agreeing(k); if (n > best) { best = n; bestK = k; } }
+  if (best < 4) return undefined;
+  // Refine: median of the agreeing ratios.
+  const close = per.map((ks) => ks.find((x) => Math.abs(x - bestK) <= bestK * 0.015)).filter((x): x is number => x !== undefined).sort((a, b) => a - b);
+  const k = close[Math.floor(close.length / 2)];
+  let rival = 0;
+  for (const ks of per) for (const x of ks) if (Math.abs(x - k) > k * 0.05) rival = Math.max(rival, agreeing(x));
+  return { unitsPerPt: k, agree: best, paired: per.length, rival };
 }

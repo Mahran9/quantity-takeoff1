@@ -173,6 +173,8 @@ export interface PdfVectorGroupSummary {
 export interface PdfVectorSummary {
   pageWidthPt: number;
   pageHeightPt: number;
+  /** /Rotate of the page (0, 90, 180, 270): the rendered image is the page turned by it. */
+  pageRotate?: number;
   userUnit: number;
   groups: PdfVectorGroupSummary[];
   excluded: { frame: number; duplicates: number; background: number; hairline: number };

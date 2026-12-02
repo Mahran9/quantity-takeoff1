@@ -6,7 +6,7 @@ import { extractVectorPaths } from "../../src/utils/pdfVector";
 import { findParallelFamily, findPurlinLines } from "../../src/utils/purlinLines";
 import { findLabelledMembers } from "../../src/utils/labelledMembers";
 import { flipArabicNumbers, unmirrorArabicNumbers } from "../../src/utils/pdfText";
-import { analyzePdfPaths, calibrateScale, extractTextScale, parseDimensionNumbers, summarizePdfPage } from "../../src/utils/pdfPlan";
+import { analyzePdfPaths, calibrateScale, extractTextScale, parseDimensionNumbers, placedNumbers, summarizePdfPage } from "../../src/utils/pdfPlan";
 
 export async function loadPdfSheets(file: string, prefix = "S", maxPages = 40): Promise<any[]> {
   const doc = await (pdfjs as any).getDocument({ data: new Uint8Array(readFileSync(file)), useSystemFonts: true, verbosity: 0 }).promise;
@@ -36,8 +36,9 @@ export async function loadPdfSheets(file: string, prefix = "S", maxPages = 40): 
       const pg = { width: Math.abs(c - a), height: Math.abs(d - b) };
       const analysis = analyzePdfPaths(ext.paths, pg);
       const numbers = parseDimensionNumbers(textParts);
-      const scale = calibrateScale(ext.paths, numbers, pg, extractTextScale(textParts.join(" ")));
+      const scale = calibrateScale(ext.paths, numbers, pg, extractTextScale(textParts.join(" ")), placedNumbers(tc.items, un.fixed ? flipArabicNumbers : undefined));
       vector = summarizePdfPage({ analysis, page: pg, userUnit: page.userUnit || 1, truncated: ext.truncated, scale, numbers });
+      if (vector) vector.pageRotate = Number(page.rotate) || 0;
       if (vector && textParts.some((t) => /\bZZ?\s?\d{3}-\d/i.test(t))) {
         const pl = findPurlinLines(ext.paths);
         if (pl) vector.purlinLines = pl;

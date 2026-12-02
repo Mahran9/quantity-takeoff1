@@ -20,6 +20,7 @@ import { BlueprintSheet, TakeoffItem, ProjectMetadata, CompanyProfile } from "..
 import { exportBoqToExcel, exportBoqToCsv, getExportWarnings } from "../utils/boqExporter";
 import { buildQuotation, sectionName } from "../utils/quotation";
 import { LaborCard } from "./LaborCard";
+import { sheetScaleLabel } from "../utils/sheetScale";
 
 interface BOQViewProps {
   metadata: ProjectMetadata;
@@ -519,7 +520,7 @@ export const BOQView: React.FC<BOQViewProps> = ({
                         {sheet.title}
                       </h3>
                       <span className="text-[11px] text-slate-400">
-                        التخصص: {sheet.discipline} | المقياس: {sheet.scale} | الملف: {sheet.fileName}
+                        التخصص: {sheet.discipline} | المقياس: {sheetScaleLabel(sheet)} | الملف: {sheet.fileName}
                       </span>
                     </div>
                   </div>

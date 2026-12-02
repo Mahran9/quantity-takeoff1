@@ -4,7 +4,7 @@ import { PdfVectorSummary, VisualSearchToken } from "../types";
 import { extractVectorPaths } from "./pdfVector";
 import { findParallelFamily, findPurlinLines } from "./purlinLines";
 import { findLabelledMembers } from "./labelledMembers";
-import { analyzePdfPaths, calibrateScale, extractTextScale, parseDimensionNumbers, summarizePdfPage } from "./pdfPlan";
+import { analyzePdfPaths, calibrateScale, extractTextScale, parseDimensionNumbers, placedNumbers, summarizePdfPage } from "./pdfPlan";
 
 // Bundle the matching PDF.js worker locally.
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
@@ -146,8 +146,9 @@ async function renderLoadedPage(
       const analysis = analyzePdfPaths(ext.paths, pg);
       const numbers = parseDimensionNumbers(textParts);
       const textScale = extractTextScale(textParts.join(" "));
-      const scale = calibrateScale(ext.paths, numbers, pg, textScale);
+      const scale = calibrateScale(ext.paths, numbers, pg, textScale, placedNumbers(textContent.items as any[], un.fixed ? flipArabicNumbers : undefined));
       vector = summarizePdfPage({ analysis, page: pg, userUnit: (page as any).userUnit || 1, truncated: ext.truncated, scale, numbers });
+      if (vector) vector.pageRotate = Number((page as any).rotate) || 0;
       // Purlin family on roof/framing plans (the page names its purlin profile, e.g. ZZ200-2-20-60).
       if (vector && textParts.some((t) => /\bZZ?\s?\d{3}-\d/i.test(t))) {
         const pl = findPurlinLines(ext.paths);

@@ -5,6 +5,7 @@ import { BlueprintSheet, CompanyProfile, EMPTY_COMPANY_PROFILE, ProjectMetadata,
 import { getSiteExecutionRank, sortItemsBySiteExecutionOrder } from "./executionOrder";
 import { buildMarksTable } from "../engine/marks";
 import { buildQuotation, isExportable, QUOTATION_LABELS, QuotationMeta, sectionName } from "./quotation";
+import { sheetScaleLabel } from "./sheetScale";
 
 // Re-exported for existing imports/tests.
 export { getSiteExecutionRank, sortItemsBySiteExecutionOrder };
@@ -572,7 +573,7 @@ export function buildBoqWorkbookBytes(
       dynamicTableSheet(
         uniqueSheetName(`${sheet.code} ${sheet.discipline}`, used),
         `${sheet.code} - ${sheet.title}`,
-        [`التخصص: ${sheet.discipline}`, sheet.scale && `المقياس: ${sheet.scale}`, sheet.fileName && `الملف: ${sheet.fileName}`].filter(Boolean).join("   |   "),
+        [`التخصص: ${sheet.discipline}`, `المقياس: ${sheetScaleLabel(sheet)}`, sheet.fileName && `الملف: ${sheet.fileName}`].filter(Boolean).join("   |   "),
         per,
         sheetItems,
         { sym, label: "إجمالي اللوحة" }

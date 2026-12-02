@@ -1661,8 +1661,7 @@ export function extractEngineeringQuantitiesFromDxf(
       description: desc,
       // A layer nothing recognised (no rule, no known trade word) is offered but not ticked,
       // so one drawing with 300 layers cannot flood the table with 300 lines.
-      // Walls with a known height are taken by area; their running length stays listed for reference, not ticked.
-      selected: !(desc.startsWith("طول مسار عناصر طبقة") && !rule) && !(isWall && defaultWallHeight > 0),
+      selected: !(desc.startsWith("طول مسار عناصر طبقة") && !rule),
     });
   });
 

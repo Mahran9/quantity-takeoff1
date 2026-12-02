@@ -583,7 +583,12 @@ export default function App() {
     for (const sh of scope) {
       let cands: ReturnType<typeof readMarks> = [];
       try {
-        if (sh.dxfData) cands = readCad(sh, eff);
+        if (sh.dxfData) {
+          cands = readCad(sh, eff);
+          // Block walls are measured and priced by area: when a wall layer has its area line, its running length is not ticked.
+          const areaLayers = new Set(cands.filter((c) => c.unit === "م²" && /مباني|بلوك/.test(c.category || "")).map((c) => c.layer));
+          cands = cands.map((c) => (c.unit === "م.ط" && /مباني|بلوك/.test(c.category || "") && areaLayers.has(c.layer) ? { ...c, selected: false } : c));
+        }
         else {
           cands = [...(sh.pdfVector ? readPdf(sh) : []), ...readMarks(sh)];
           // OCR only where the page has (almost) no text layer — scans or text exported as outlines. A page that

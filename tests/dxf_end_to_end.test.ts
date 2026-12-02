@@ -152,12 +152,13 @@ for (const f of ["warehouse_arabic_utf8.dxf", "warehouse_arabic_cp1256.dxf"]) {
   assert.ok(c.ids.includes("insunits_missing"));
 }
 
-// Deliberately broken #2: header says metres, coordinates are mm → 30 000 m span → ERROR
+// Deliberately broken #2: header says metres, coordinates are mm → 30 000 m span. Since 8.51 the header is not believed:
+// the drawing is read in mm (span 30 m) and the unit is flagged as guessed, instead of 1000× quantities with an error.
 {
   const r = run("broken_wrong_unit.dxf");
-  assert.ok(r.ids.includes("implausible_span"));
-  assert.equal(r.audit.level, "error");
-  assert.equal(r.audit.confidence, "low");
+  assert.equal(r.ids.includes("implausible_span"), false, r.ids.join(","));
+  assert.ok(r.ids.includes("unit_guessed"));
+  assert.notEqual(r.audit.confidence, "high");
 }
 
 // ---------------------------------------------------------------------------

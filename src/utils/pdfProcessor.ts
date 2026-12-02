@@ -26,7 +26,7 @@ export interface PdfPageRenderResult {
  * Render a specific page of a PDF file to a high-resolution data URL
  * and extract positioned text tokens for the local visual search engine.
  */
-import { computeSafeRenderScale } from "./pdfText";
+import { computeSafeRenderScale, flipArabicNumbers, unmirrorArabicNumbers } from "./pdfText";
 export { computeSafeRenderScale };
 
 export async function renderPdfPage(
@@ -95,6 +95,12 @@ async function renderLoadedPage(
     }
   });
 
+  // Arabic text from generators that store it in reading order comes back with mirrored numbers: turn them back.
+  const un = unmirrorArabicNumbers(textParts);
+  if (un.fixed) {
+    un.texts.forEach((t, i) => { textParts[i] = t; });
+    visualTokens.forEach((v) => { v.text = flipArabicNumbers(v.text); });
+  }
   const extractedText = textParts.join(" ");
 
   const canvas = document.createElement("canvas");

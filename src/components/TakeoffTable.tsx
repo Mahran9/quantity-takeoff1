@@ -1,4 +1,5 @@
 import React, { useState, useRef } from "react";
+import { SteelWeightHelper } from "./SteelWeightHelper";
 import {
   Plus,
   Trash2,
@@ -187,8 +188,11 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
     if (!newItem.description?.trim()) return;
 
     let qty = Number(newItem.quantity) || 0;
-    // Auto calculate if dimensions are given
-    if (newItem.length && newItem.width && newItem.height && newItem.count) {
+    // Auto calculate if dimensions are given (weights come ready from the steel helper: L × W is not their quantity)
+    const isWeight = newItem.unit === "طن" || newItem.unit === "كجم";
+    if (isWeight) {
+      // keep the quantity as entered / computed
+    } else if (newItem.length && newItem.width && newItem.height && newItem.count) {
       qty =
         newItem.count * newItem.length * newItem.width * newItem.height -
         (newItem.deduction || 0);
@@ -715,6 +719,13 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
                 </select>
               </div>
             </div>
+
+            {(newItem.category === "أعمال حديد التسليح" || newItem.unit === "طن" || newItem.unit === "كجم") && (
+              <SteelWeightHelper
+                unit={newItem.unit || "طن"}
+                onUse={(r) => setNewItem((p) => ({ ...p, quantity: r.quantity, unit: r.unit, count: r.count, length: r.length, width: r.width, height: 0, formula: r.formula, dimensionType: "count", description: p.description?.trim() ? p.description : r.description }))}
+              />
+            )}
 
             <div>
               <label className="text-slate-600 block mb-1">سعر الوحدة التقديري ({currencySymbol}):</label>

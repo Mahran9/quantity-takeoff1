@@ -45,3 +45,31 @@ export function computeSafeRenderScale(pageWidth: number, pageHeight: number, re
   const byPixels = Math.sqrt(MAX_CANVAS_PIXELS / Math.max(pageWidth * pageHeight, 1));
   return Math.max(0.4, Math.min(requested, bySide, byPixels));
 }
+
+const ARABIC = /[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿]/;
+const NUM_RUN = /\d+(?:[.,]\d+)*/g;
+
+/**
+ * PDF.js assumes Arabic glyphs are stored in visual order and reverses them back. Files written by simple generators
+ * store them in reading order, so the numbers inside Arabic text come out mirrored: "4.00" → "00.4", "20" → "02",
+ * "3.2" → "2.3". The mirrored form shows itself by leading zeros ("00.4", "02"); a page where Arabic text carries
+ * such numbers more often than normal ones ending in zero ("4.00", "20") is read with its numbers turned back.
+ * Returns the token texts unchanged when there is no such evidence.
+ */
+export function unmirrorArabicNumbers(texts: string[]): { texts: string[]; fixed: boolean } {
+  let mirrored = 0, normal = 0;
+  for (const t of texts) {
+    if (!ARABIC.test(t)) continue;
+    for (const m of t.match(NUM_RUN) || []) {
+      if (/^0\d/.test(m)) mirrored++;
+      else if (/[1-9]\d*[.,]?\d*0$/.test(m) && !/^0/.test(m)) normal++;
+    }
+  }
+  if (mirrored === 0 || mirrored <= normal) return { texts, fixed: false };
+  return { texts: texts.map(flipArabicNumbers), fixed: true };
+}
+
+/** Turns the numbers inside an Arabic text back (see unmirrorArabicNumbers); other text is returned as is. */
+export function flipArabicNumbers(t: string): string {
+  return ARABIC.test(t) ? t.replace(NUM_RUN, (m) => [...m].reverse().join("")) : t;
+}

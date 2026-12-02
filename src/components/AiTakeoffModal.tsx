@@ -62,7 +62,7 @@ export const AiTakeoffModal: React.FC<Props> = ({ isOpen, onClose, sheet, existi
         <div className="flex-1 overflow-y-auto p-4 space-y-3">
           <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 leading-relaxed">
             <ShieldAlert className="w-4 h-4 mt-0.5 shrink-0" />
-            <span>ميزة اختيارية: عند الضغط على «اقرأ اللوحة» تُرسل صورة هذه اللوحة إلى خدمة Claude باستخدام مفتاحك أنت (تكلفة الاستخدام على حسابك). بدون الضغط لا يُرسل شيء. كل بند يأتي مع الأساس الذي اعتمد عليه ويحتاج مراجعتك.</span>
+            <span>ميزة اختيارية تحتاج إنترنت: عند الضغط على «اقرأ اللوحة» تُرسل صورة هذه اللوحة إلى خدمة Claude لدى شركة Anthropic باستخدام مفتاحك أنت (تكلفة الاستخدام على حسابك). بدون الضغط لا يُرسل شيء، وبقية التطبيق (قراءة الملفات والحساب والتصدير) يعمل على جهازك بلا إنترنت. كل بند يأتي مع الأساس الذي اعتمد عليه ويحتاج مراجعتك.</span>
           </div>
 
           <label className="block text-xs font-bold text-slate-700">

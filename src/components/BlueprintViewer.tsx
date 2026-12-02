@@ -43,7 +43,6 @@ interface BlueprintViewerProps {
   onCalibrateSheet: (calibration: SheetCalibration) => void;
   onOpenVisualSearch: () => void;
   onOpenExtractionModal?: () => void;
-  onOpenSteelCalc?: () => void;
   highlightedTokens?: VisualSearchToken[];
   highlightLabel?: string;
   onClearHighlights?: () => void;
@@ -95,7 +94,6 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
   onCalibrateSheet,
   onOpenVisualSearch,
   onOpenExtractionModal,
-  onOpenSteelCalc,
   highlightedTokens = [],
   highlightLabel = "",
   onClearHighlights,

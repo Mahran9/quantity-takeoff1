@@ -11,7 +11,8 @@ export function detectStructural(sheets: BlueprintSheet[]): DetectedStructural {
   const levels: number[] = [];
   const slabVotes: [number, string, string][] = [];
   for (const s of sheets) {
-    const tokens = (s.visualTokens || []).map((t) => (t.text || "").trim()).filter(Boolean);
+    // PDF text tokens, and for CAD files the TEXT / MTEXT notes of the drawing.
+    const tokens = [...(s.visualTokens || []).map((t) => t.text || ""), ...(((s as any).dxfData?.textNotes as string[] | undefined) || [])].map((t) => t.trim()).filter(Boolean);
     const text = tokens.join("\n");
     // Slab thickness: only an explicit "thick 200mm" / "SLAB THK 20 cm" / "سمك البلاطة 20 سم" counts (a bare number after the word
     // "slab" is often a span ratio such as "depth = L/15"). The value written most often across the sheets wins.

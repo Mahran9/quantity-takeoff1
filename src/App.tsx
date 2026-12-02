@@ -18,7 +18,6 @@ import { QuotationModal } from "./components/QuotationModal";
 import { SaveStatusBar, StorageNotice } from "./components/SaveStatusBar";
 import { ProjectManagerModal } from "./components/ProjectManagerModal";
 import { ExportPickerModal } from "./components/ExportPickerModal";
-import { SteelCalculatorModal } from "./components/SteelCalculatorModal";
 import { OfflineIndicator } from "./components/OfflineIndicator";
 import {
   BlueprintSheet,
@@ -171,7 +170,6 @@ export default function App() {
   const [isAnalyzeOpen, setIsAnalyzeOpen] = useState(false);
   const [isExtractionModalOpen, setIsExtractionModalOpen] = useState(false);
   const [isProjectsOpen, setIsProjectsOpen] = useState(false);
-  const [isSteelCalcOpen, setIsSteelCalcOpen] = useState(false);
   const [exportPickerOpen, setExportPickerOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   /** Quantities screen: one table for every sheet (default) or a single sheet the person picked. */
@@ -403,7 +401,6 @@ export default function App() {
   };
   const openExtraction = needSheet(() => setIsExtractionModalOpen(true), "حصر الكميات");
   const openAnalyze = needSheet(() => setIsAnalyzeOpen(true), "تحليل اللوحة");
-  const openSteelCalc = needSheet(() => setIsSteelCalcOpen(true), "حاسبة الحديد");
   const openVisualSearch = needSheet(() => setIsVisualSearchOpen(true), "البحث البصري");
   const currentSheetItems = takeoffItems.filter((item) => item.sheetId === currentSheet?.id);
 
@@ -598,9 +595,12 @@ export default function App() {
     // From the drawing screen the button reads only the open sheet: say so, and where the whole file is read.
     if (!fresh.length && onlySheetId && sheetList.length > 1)
       return "هذه اللوحة وحدها لا تحوي كمية مؤكدة (الكميات تأتي من جمع علامات المخططات مع جداول المقاسات في لوحات أخرى). لقراءة الملف كله اضغط «اقرأ واحصر» في شاشة «الكميات» مع اختيار «كل اللوحات».";
-    if (!fresh.length) return toReview
+    // Say what WAS read, so "no quantities" is not mistaken for "the file was not read".
+    const readChars = scope.reduce((n, x) => n + (x.pdfTextContent?.length || ((x.dxfData as any)?.textNotes || []).join(" ").length || 0), 0);
+    const readNote = `${det.source.length ? ` قرأت من المخطط: ${det.source.join(" و ")}، ووضعته في خانتي الارتفاع والسمك.` : ""}${readChars ? ` قُرئ ${readChars.toLocaleString("en-US")} حرف من نص اللوحة؛ تراه في «راجع».` : ""}`;
+    if (!fresh.length) return (toReview
       ? `لم أجد كمية مؤكدة أضيفها وحدي. في «راجع» قراءات غير مؤكدة (أطوال خطوط وعلامات) يمكنك أن تختار منها ما تعرف أنه صحيح.${ocrFailures ? ` تعذرت قراءة النص آلياً في ${ocrFailures} لوحة.` : ""}`
-      : `لم أجد كميات يمكن قراءتها آلياً في هذا الملف (غالباً صورة أو بلا أبعاد مكتوبة). ${ocrLabels ? `قُرئ ${ocrLabels} رقم، لكن لم ينتج بنداً صالحاً. ` : ""}يمكنك إضافة بند يدوياً، أو فتح اللوحة من «اللوحات» والقياس عليها.${ocrFailures ? ` تعذرت قراءة النص آلياً في ${ocrFailures} لوحة.` : ""}`;
+      : `لم أجد كميات يمكن قراءتها آلياً في هذا الملف (لا أبعاد أو جداول مكتوبة يمكن تحويلها لبنود). ${ocrLabels ? `قُرئ ${ocrLabels} رقم، لكن لم ينتج بنداً صالحاً. ` : ""}يمكنك إضافة بند يدوياً، أو فتح اللوحة من «اللوحات» والقياس عليها.${ocrFailures ? ` تعذرت قراءة النص آلياً في ${ocrFailures} لوحة.` : ""}`) + readNote;
     pushUndoSnapshot();
     const now = new Date().toISOString();
     const stamped = fresh.map((it, i) => {
@@ -901,7 +901,6 @@ export default function App() {
               onAutoAll={autoTakeoffAll}
               onProjects={() => setIsProjectsOpen(true)}
               onVisualSearch={openVisualSearch}
-              onSteelCalc={openSteelCalc}
               onSettings={() => setIsSettingsOpen(true)}
               onPriceBook={() => setPriceBookOpen(true)}
             />
@@ -1015,7 +1014,6 @@ export default function App() {
             onCalibrateSheet={handleCalibrateSheet}
             onOpenVisualSearch={openVisualSearch}
             onOpenExtractionModal={openExtraction}
-            onOpenSteelCalc={openSteelCalc}
             highlightedTokens={highlightedTokens}
             highlightLabel={highlightLabel}
             onClearHighlights={() => {
@@ -1036,6 +1034,7 @@ export default function App() {
         onMultipleSheetsCreated={handleMultipleSheetsCreated}
         onModelImported={handleModelImported}
         existingItemCount={takeoffItems.length}
+        existingCodes={sheets.map((s) => s.code)}
       />
 
       {currentSheet && (
@@ -1062,6 +1061,7 @@ export default function App() {
 
       {currentSheet && (
         <AnalyzeSheetModal
+          key={currentSheet.id}
           isOpen={isAnalyzeOpen}
           onClose={() => setIsAnalyzeOpen(false)}
           sheet={currentSheet}
@@ -1101,14 +1101,6 @@ export default function App() {
         />
       )}
 
-      {currentSheet && (
-        <SteelCalculatorModal
-          isOpen={isSteelCalcOpen}
-          onClose={() => setIsSteelCalcOpen(false)}
-          activeSheet={currentSheet}
-          onAddItem={handleAddItem}
-        />
-      )}
 
       {notice && (
         <div className="fixed inset-x-3 bottom-24 sm:bottom-6 z-[60] mx-auto max-w-sm rounded-xl bg-slate-900 text-white text-sm font-semibold px-4 py-3 shadow-2xl text-center qto-fade-in print:hidden" role="status">

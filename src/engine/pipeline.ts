@@ -7,6 +7,7 @@ import { Candidate, mergeRepeatedMarks } from "./candidate";
 import { scheduleVolumes } from "./schedules";
 import { steelTonnage } from "./steelTonnage";
 import { applyTrustGates } from "./trustGates";
+import { readWrittenSizes } from "./writtenSizes";
 import { LabelledQty } from "../utils/ocrLabels";
 
 export interface TakeoffRun {
@@ -42,7 +43,7 @@ export async function runTakeoff(
         const areaLayers = new Set(cands.filter((c) => c.unit === "م²" && /مباني|بلوك/.test(c.category || "")).map((c) => c.layer));
         cands = cands.map((c) => (c.unit === "م.ط" && /مباني|بلوك/.test(c.category || "") && areaLayers.has(c.layer) ? { ...c, selected: false } : c));
       } else {
-        cands = [...(sh.pdfVector ? readPdf(sh) : []), ...readMarks(sh), ...readOpeningSets(sh)];
+        cands = [...(sh.pdfVector ? readPdf(sh) : []), ...readMarks(sh), ...readOpeningSets(sh), ...readWrittenSizes(sh)];
         // OCR only where the page has (almost) no text layer — scans or text exported as outlines.
         if (ocr && sh.imageUrl && (sh.visualTokens?.length ?? 0) < 20) {
           try {

@@ -5,6 +5,7 @@ import { Candidate, SOURCE_LABEL, candidatesToTakeoff } from "../engine/candidat
 import { reconcile, rank } from "../engine/reconcile";
 import { fromAi, fromOcr, readCad, readPdf, CadAssumptions } from "../engine/readers";
 import { readMarks } from "../engine/marks";
+import { readWrittenSizes } from "../engine/writtenSizes";
 import { readPrintedLabels } from "../utils/ocrLabels";
 import { buildPrompt, loadAiKey, prepareImages, runAiTakeoff } from "../utils/aiTakeoff";
 import { importWithRecovery } from "../utils/lazyImport";
@@ -59,7 +60,7 @@ export const AnalyzeSheetModal: React.FC<Props> = ({ isOpen, onClose, sheet, exi
     (async () => {
       try {
         if (sheet.dxfData) { raw.current.cad = readCad(sheet, assumptions()); apply(); }
-        else if (sheet.pdfVector || sheet.visualTokens?.length) { raw.current.cad = [...(sheet.pdfVector ? readPdf(sheet) : []), ...readMarks(sheet)]; apply(); }
+        else if (sheet.pdfVector || sheet.visualTokens?.length) { raw.current.cad = [...(sheet.pdfVector ? readPdf(sheet) : []), ...readMarks(sheet), ...readWrittenSizes(sheet)]; apply(); }
         if (sheet.imageUrl) {
           setBusy("قراءة الأرقام المدوّنة على اللوحة…");
           const r = await readPrintedLabels(sheet.imageUrl, () => importWithRecovery(() => import("tesseract.js")), (m, p) => { setBusy(m); setPct(p); });
@@ -87,6 +88,8 @@ export const AnalyzeSheetModal: React.FC<Props> = ({ isOpen, onClose, sheet, exi
   }, [assume]);
 
   const runAi = async () => {
+    // The only step that leaves the device: say so every time, before anything is sent.
+    if (!window.confirm("سترسَل صورة هذه اللوحة عبر الإنترنت إلى خدمة Claude لدى شركة Anthropic، بمفتاحك وعلى حسابك.\n\nكل ما عدا ذلك (قراءة PDF وDXF وDWG والأرقام المطبوعة والحساب والتصدير) يعمل على جهازك بلا إنترنت.\n\nإرسال الصورة الآن؟")) return;
     setError("");
     setBusy("قراءة اللوحة بـ Claude…"); setPct(50);
     try {
@@ -151,6 +154,23 @@ export const AnalyzeSheetModal: React.FC<Props> = ({ isOpen, onClose, sheet, exi
             </div>
           )}
 
+          {!busy && (() => {
+            // What was actually read from this sheet, so the person can tell "nothing written" from "nothing read".
+            const text: string = sheet.dxfData ? ((sheet.dxfData as any).textNotes || []).join(" · ") : sheet.pdfTextContent || (sheet.visualTokens || []).map((t) => t.text).join(" ");
+            const unit = sheet.dxfData?.unitInfo;
+            return (
+              <details open={cands.length === 0} className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <summary className="cursor-pointer text-xs font-bold text-slate-700">
+                  النص المقروء من اللوحة ({text.length ? `${text.length.toLocaleString("en-US")} حرف` : "لا يوجد نص"})
+                </summary>
+                {unit && <p className="mt-2 text-[11px] text-slate-600">وحدة الرسم: {unit.name} — معامل التحويل إلى المتر {unit.toMeters}</p>}
+                <p className="mt-2 text-[11px] leading-6 text-slate-700 break-words whitespace-pre-wrap" dir="auto">
+                  {text.length ? text.slice(0, 500) + (text.length > 500 ? " …" : "") : "لم أجد نصاً قابلاً للنسخ في هذه اللوحة (غالباً صورة أو نص محوّل لخطوط). القراءة الضوئية تعمل على الأرقام المطبوعة فقط."}
+                </p>
+              </details>
+            );
+          })()}
+
           {GROUPS.map((g) => {
             const rows = cands.filter((c) => c.confidence === g.key);
             if (!rows.length) return null;
@@ -190,8 +210,8 @@ export const AnalyzeSheetModal: React.FC<Props> = ({ isOpen, onClose, sheet, exi
         <div className="border-t border-slate-200 p-3 space-y-2">
           <div className="flex flex-wrap gap-2">
             {sheet.imageUrl && !cands.some((c) => c.sources.includes("ai")) && (
-              <button disabled={!!busy} onClick={hasAiKey ? runAi : () => { onClose(); onOpenAi(); }} className="flex items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold text-slate-800 disabled:opacity-50">
-                <Sparkles className="w-4 h-4" /> أضف قراءة Claude
+              <button disabled={!!busy} onClick={hasAiKey ? runAi : () => { onClose(); onOpenAi(); }} title="قراءة إضافية للوحة بالذكاء الاصطناعي: تُرسل صورة اللوحة إلى Claude بمفتاحك، وتظهر قراءته بجانب القراءة المحلية لتقارن بينهما" className="flex items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold text-slate-800 disabled:opacity-50">
+                <Sparkles className="w-4 h-4" /> {hasAiKey ? "قارن بقراءة Claude (ترسل صورة اللوحة)" : "قراءة Claude (تحتاج مفتاحاً)"}
               </button>
             )}
             <button onClick={() => { onClose(); onOpenAdvanced(); }} className="flex items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold text-slate-800">

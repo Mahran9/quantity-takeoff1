@@ -4,6 +4,7 @@ import { basename, extname } from "node:path";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 import { extractVectorPaths } from "../../src/utils/pdfVector";
 import { findPurlinLines } from "../../src/utils/purlinLines";
+import { flipArabicNumbers, unmirrorArabicNumbers } from "../../src/utils/pdfText";
 import { analyzePdfPaths, calibrateScale, extractTextScale, parseDimensionNumbers, summarizePdfPage } from "../../src/utils/pdfPlan";
 
 export async function loadPdfSheets(file: string, prefix = "S", maxPages = 40): Promise<any[]> {
@@ -22,6 +23,8 @@ export async function loadPdfSheets(file: string, prefix = "S", maxPages = 40): 
       const x = Math.max(0, Math.min(1, tx[4] / vp.width)), y = Math.max(0, Math.min(1, (tx[5] - fh) / vp.height));
       return { id: `pdf-tok-${p}-${k}`, text: s, x, y, w: Math.max(0.015, Math.min(1 - x, Math.abs(i.width) / vp.width)), h: Math.max(0.015, Math.min(1 - y, fh / vp.height)), source: "pdf_text" };
     });
+    const un = unmirrorArabicNumbers(textParts);
+    if (un.fixed) { un.texts.forEach((t, i) => { textParts[i] = t; }); visualTokens.forEach((v: any) => { v.text = flipArabicNumbers(v.text); }); }
     let vector: any;
     try {
       const opList = await page.getOperatorList();

@@ -85,6 +85,9 @@ export const BOQView: React.FC<BOQViewProps> = ({
   const taxAmount = quotation.tax;
   const grandTotal = quotation.grandTotal;
   const approvedGrandTotal = approvedSubtotal + (approvedSubtotal * metadata.taxRate) / 100;
+  // While some lines are not approved, the headline is the approved total; the all-lines figure is shown as provisional.
+  const hasPending = pendingReviewItems.length > 0;
+  const headline = hasPending ? approvedGrandTotal : grandTotal;
 
   // Filter items (rejected lines are hidden here exactly as they are excluded from totals/exports)
   const filteredItems = takeoffItems.filter((item) => {
@@ -172,13 +175,15 @@ export const BOQView: React.FC<BOQViewProps> = ({
 
         {/* Financial KPI Dashboard Cards */}
         <div className="sm:hidden rounded-xl bg-slate-50 border border-slate-200/80 p-4">
-          <span className="text-xs text-slate-500">الإجمالي شامل الضريبة</span>
-          <div key={grandTotal} className="qto-tick mt-0.5 text-2xl font-black font-mono text-slate-900">
-            {grandTotal.toLocaleString("en-US", { maximumFractionDigits: 1 })}{" "}
+          <span className="text-xs text-slate-500">{hasPending ? "الإجمالي المعتمد شامل الضريبة" : "الإجمالي شامل الضريبة"}</span>
+          <div key={headline} className="qto-tick mt-0.5 text-2xl font-black font-mono text-slate-900">
+            {headline.toLocaleString("en-US", { maximumFractionDigits: 1 })}{" "}
             <span className="text-xs font-normal text-slate-500">{metadata.currencySymbol}</span>
           </div>
           <div className="mt-1.5 text-[12px] text-slate-500 font-mono">
-            قبل الضريبة {totalCostBeforeTax.toLocaleString("en-US", { maximumFractionDigits: 1 })} · الضريبة {taxAmount.toLocaleString("en-US", { maximumFractionDigits: 1 })}
+            {hasPending
+              ? <>مع {pendingReviewItems.length} بند غير معتمد: {grandTotal.toLocaleString("en-US", { maximumFractionDigits: 1 })} — رقم غير نهائي</>
+              : <>قبل الضريبة {totalCostBeforeTax.toLocaleString("en-US", { maximumFractionDigits: 1 })} · الضريبة {taxAmount.toLocaleString("en-US", { maximumFractionDigits: 1 })}</>}
           </div>
         </div>
         <div className="hidden sm:grid grid-cols-4 gap-4 qto-stagger">
@@ -202,12 +207,15 @@ export const BOQView: React.FC<BOQViewProps> = ({
 
           <div className="p-4 rounded-lg bg-amber-50">
             <span className="text-xs text-amber-800 font-medium block">
-              الإجمالي العام شامل الضريبة
+              {hasPending ? "الإجمالي المعتمد شامل الضريبة" : "الإجمالي العام شامل الضريبة"}
             </span>
-            <span key={grandTotal} className="qto-tick text-lg sm:text-xl font-black font-mono text-amber-900 mt-1 block">
-              {grandTotal.toLocaleString("en-US", { maximumFractionDigits: 1 })}{" "}
+            <span key={headline} className="qto-tick text-lg sm:text-xl font-black font-mono text-amber-900 mt-1 block">
+              {headline.toLocaleString("en-US", { maximumFractionDigits: 1 })}{" "}
               <span className="text-xs font-normal text-amber-700">{metadata.currencySymbol}</span>
             </span>
+            {hasPending && (
+              <span className="text-[11px] text-amber-800 block mt-0.5">مع غير المعتمد: {grandTotal.toLocaleString("en-US", { maximumFractionDigits: 1 })} (غير نهائي)</span>
+            )}
           </div>
 
           <div className="p-4 rounded-lg bg-slate-100">

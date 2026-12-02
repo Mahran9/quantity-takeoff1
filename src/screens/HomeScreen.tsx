@@ -10,7 +10,6 @@ import {
   ChevronLeft,
   FolderKanban,
   ScanSearch,
-  Calculator,
   Settings,
   RefreshCw,
   Loader2,
@@ -32,7 +31,6 @@ interface Props {
   onAutoAll: () => Promise<string>;
   onProjects: () => void;
   onVisualSearch: () => void;
-  onSteelCalc: () => void;
   onSettings: () => void;
   onPriceBook: () => void;
 }
@@ -69,10 +67,13 @@ const CountUp: React.FC<{ value: number }> = ({ value }) => {
 
 const money = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
 
-export const HomeScreen: React.FC<Props> = ({ metadata, setMetadata, sheets, items, onTab, onUpload, onQuotation, onExcel, onAutoAll, onProjects, onVisualSearch, onSteelCalc, onSettings, onPriceBook }) => {
+export const HomeScreen: React.FC<Props> = ({ metadata, setMetadata, sheets, items, onTab, onUpload, onQuotation, onExcel, onAutoAll, onProjects, onVisualSearch, onSettings, onPriceBook }) => {
   const q = buildQuotation(items, metadata.taxRate);
   const live = items.filter((i) => i.reviewStatus !== "rejected");
   const approved = live.filter((i) => i.reviewStatus === "approved" || i.isVerified).length;
+  // Lines not approved yet do not make the headline: it is the approved total, the rest is shown as provisional.
+  const pending = live.length - approved;
+  const qa = pending ? buildQuotation(live.filter((i) => i.reviewStatus === "approved" || i.isVerified), metadata.taxRate) : q;
   const priced = live.filter((i) => i.unitPrice > 0).length;
   const [refreshing, setRefreshing] = useState(false);
 
@@ -145,13 +146,15 @@ export const HomeScreen: React.FC<Props> = ({ metadata, setMetadata, sheets, ite
           <span className="truncate text-[15px] font-bold">{metadata.projectName}</span>
           <ChevronLeft className="w-4 h-4 text-slate-400 shrink-0" />
         </button>
-        <div className="mt-5 text-[13px] text-slate-300 font-semibold">الإجمالي شامل الضريبة {metadata.taxRate}%</div>
+        <div className="mt-5 text-[13px] text-slate-300 font-semibold">{pending ? "الإجمالي المعتمد" : "الإجمالي"} شامل الضريبة {metadata.taxRate}%</div>
         <div className="mt-1 flex items-baseline gap-2" dir="rtl">
-          <span className="text-[40px] sm:text-5xl leading-none font-extrabold tracking-tight font-mono"><CountUp value={q.grandTotal} /></span>
+          <span className="text-[40px] sm:text-5xl leading-none font-extrabold tracking-tight font-mono"><CountUp value={qa.grandTotal} /></span>
           <span className="text-base font-bold text-teal-300">{metadata.currencySymbol}</span>
         </div>
         <div className="mt-2 text-[12px] text-slate-400">
-          الصافي {money(q.subtotal)} · {q.itemCount} بند
+          {pending
+            ? <>مع {pending} بند غير معتمد: {money(q.grandTotal)} (غير نهائي)</>
+            : <>الصافي {money(q.subtotal)} · {q.itemCount} بند</>}
         </div>
         <div className="mt-5 grid grid-cols-2 gap-2.5">
           <button onClick={onQuotation} className="qto-cta flex h-11 items-center justify-center gap-2 rounded-xl text-sm">
@@ -233,11 +236,6 @@ export const HomeScreen: React.FC<Props> = ({ metadata, setMetadata, sheets, ite
           <button className={tool} onClick={onVisualSearch}>
             <span className={tile}><ScanSearch className="w-[18px] h-[18px]" /></span>
             <span className="flex-1">بحث بصري في اللوحة</span>
-            <ChevronLeft className="w-4 h-4 text-slate-300" />
-          </button>
-          <button className={tool} onClick={onSteelCalc}>
-            <span className={tile}><Calculator className="w-[18px] h-[18px]" /></span>
-            <span className="flex-1">حاسبة الحديد</span>
             <ChevronLeft className="w-4 h-4 text-slate-300" />
           </button>
           <button className={tool} onClick={onPriceBook}>

@@ -1106,17 +1106,26 @@ export function analyzeParsedDxfObject(parsed: any, options: AnalyzeOptions = {}
   const main = mainClusterBounds(entities, { minX, minY, maxX, maxY });
   const viewBounds = main.bounds;
 
-  // Smart unit inference when $INSUNITS is 0 (Unitless) based on drawing span
+  // Smart unit inference when $INSUNITS is 0 (Unitless) based on drawing span — and when the stated unit is impossible:
+  // simple exporters write "metres" in the header of a drawing drawn in millimetres, so 45 m² became 45,000,000 m².
+  // A header is not believed when it makes the drawing wider than 20 km, or wider than 2 km with closed shapes averaging
+  // over 5 ha each (a 2–20 km file with normal-sized rooms is many sheets laid side by side, and its unit stays).
   let resolvedUnitInfo = unitInfo;
-  if (unitInfo.code === 0) {
-    const maxSpan = Math.max(Math.abs(viewBounds.maxX - viewBounds.minX), Math.abs(viewBounds.maxY - viewBounds.minY));
+  const maxSpan = Math.max(Math.abs(viewBounds.maxX - viewBounds.minX), Math.abs(viewBounds.maxY - viewBounds.minY));
+  const statedSpanM = maxSpan * (unitInfo.toMeters || 1);
+  const closedN = Object.values(layersMap).reduce((n: number, l: any) => n + (l.closedPolylinesCount || 0), 0);
+  const meanClosedM2 = closedN ? (Object.values(layersMap).reduce((n: number, l: any) => n + (l.areaSum || 0), 0) / closedN) * (unitInfo.toMeters || 1) ** 2 : 0;
+  const headerImplausible = unitInfo.code !== 0 && (statedSpanM > 20000 || (statedSpanM > 2000 && meanClosedM2 > 50000));
+  if (unitInfo.code === 0 || headerImplausible) {
+    const stated = headerImplausible ? `؛ الملف يقول ${unitInfo.name} لكن الرسم يصير ${statedSpanM >= 1000 ? `${(statedSpanM / 1000).toFixed(1)} كم` : `${statedSpanM.toFixed(2)} م`}` : "";
     if (maxSpan >= 5000) {
-      resolvedUnitInfo = { code: 4, name: "مليمتر (مستنتج من أبعاد اللوحة)", toMeters: 0.001, guessed: true };
+      resolvedUnitInfo = { code: 4, name: `مليمتر (مستنتج من أبعاد اللوحة${stated})`, toMeters: 0.001, guessed: true };
     } else if (maxSpan >= 500) {
-      resolvedUnitInfo = { code: 5, name: "سنتيمتر (مستنتج من أبعاد اللوحة)", toMeters: 0.01, guessed: true };
+      resolvedUnitInfo = { code: 5, name: `سنتيمتر (مستنتج من أبعاد اللوحة${stated})`, toMeters: 0.01, guessed: true };
     } else {
-      resolvedUnitInfo = { code: 6, name: "متر (مستنتج من أبعاد اللوحة)", toMeters: 1.0, guessed: true };
+      resolvedUnitInfo = { code: 6, name: `متر (مستنتج من أبعاد اللوحة${stated})`, toMeters: 1.0, guessed: true };
     }
+    if (headerImplausible && resolvedUnitInfo.toMeters === unitInfo.toMeters) resolvedUnitInfo = unitInfo;
   }
 
   // Double-line walls: how much of each layer's line length has a parallel partner 6–60 cm away.
@@ -1289,6 +1298,8 @@ export function extractEngineeringQuantitiesFromDxf(
 
   const effectiveScale = typeof unitScaleFactor === "number" && unitScaleFactor > 0 ? unitScaleFactor : (parsedDxf.unitInfo?.toMeters ?? 1);
   const results: ExtractedCadQuantity[] = [];
+  // Every quantity says which drawing unit it was converted from, so a wrong unit is visible on the line itself.
+  const unitNote = ` (وحدة الرسم: ${typeof unitScaleFactor === "number" && unitScaleFactor > 0 ? `معامل ${unitScaleFactor} م` : parsedDxf.unitInfo?.name || "متر"}، الطول × ${effectiveScale}، المساحة × ${effectiveScale}²)`;
 
   // Read only explicit thickness annotations from CAD text. Do not infer missing
   // dimensions from drawing appearance or use generic construction defaults.
@@ -1493,7 +1504,7 @@ export function extractEngineeringQuantitiesFromDxf(
           name: `${layer.name} (مسطح)`,
           value: Number(area.toFixed(2)),
           unit: "م²",
-          formula: `مجموع مساحات الأشكال المغلقة في الطبقة = ${area.toFixed(2)} م²`,
+          formula: `مجموع مساحات الأشكال المغلقة في الطبقة = ${area.toFixed(2)} م²${unitNote}`,
           count: layer.closedPolylinesCount || 1,
           length: Number(Math.sqrt(area).toFixed(2)),
           width: Number(Math.sqrt(area).toFixed(2)),
@@ -1653,7 +1664,7 @@ export function extractEngineeringQuantitiesFromDxf(
       name: `${layer.name} (طول خطي)`,
       value: Number(rawLen.toFixed(2)),
       unit: "م.ط",
-      formula: `إجمالي الأطوال الخطية لخطوط وبولي لاين الطبقة${divisorNote}${closedNote} = ${rawLen.toFixed(2)} م.ط`,
+      formula: `إجمالي الأطوال الخطية لخطوط وبولي لاين الطبقة${divisorNote}${closedNote} = ${rawLen.toFixed(2)} م.ط${unitNote}`,
       count: 1,
       length: Number(rawLen.toFixed(2)),
       suggestedCategory: category,

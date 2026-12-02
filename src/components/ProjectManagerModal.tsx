@@ -1,4 +1,4 @@
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { saveBlob } from "../utils/saveFile";
 import { X, Plus, Trash2, Copy, Download, Upload, Check, AlertCircle } from "lucide-react";
 import { ProjectRecord, PROJECT_SCHEMA_VERSION } from "../types";
@@ -25,6 +25,8 @@ export const ProjectManagerModal: React.FC<ProjectManagerModalProps> = ({
   const [importError, setImportError] = useState<string | null>(null);
   const [confirmDel, setConfirmDel] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // The window stays mounted while closed: a failed import must not greet the person again next time.
+  useEffect(() => { if (!isOpen) { setImportError(null); setConfirmDel(""); } }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -70,7 +72,11 @@ export const ProjectManagerModal: React.FC<ProjectManagerModalProps> = ({
       if (file.size > 200 * 1024 * 1024) throw new Error("الملف كبير جداً.");
       const text = await file.text();
       let parsed: unknown;
-      try { parsed = JSON.parse(text); } catch { throw new Error("الملف ليس نسخة احتياطية صالحة."); }
+      try { parsed = JSON.parse(text); } catch {
+        throw new Error(/\.(pdf|dxf|dwg|png|jpe?g|webp)$/i.test(file.name)
+          ? `«${file.name}» مخطط وليس نسخة احتياطية. المخططات تُضاف من زر «إضافة مخطط» في المشروع.`
+          : "الملف ليس نسخة احتياطية صالحة (ملف .json حفظه التطبيق).");
+      }
       onImportProject(normalizeProjectRecord(parsed, `prj-imp-${Date.now()}`));
       onClose();
     } catch (err: any) {
@@ -141,7 +147,7 @@ export const ProjectManagerModal: React.FC<ProjectManagerModalProps> = ({
           </div>
 
           <div className="border-t border-slate-100 pt-4">
-            <input ref={fileInputRef} type="file" onChange={handleImportFile} className="hidden" />
+            <input ref={fileInputRef} type="file" accept=".json,application/json" onChange={handleImportFile} className="hidden" />
             <button onClick={() => fileInputRef.current?.click()} className={link}><Upload className="w-4 h-4" /> استرجاع مشروع من نسخة احتياطية</button>
             {importError && <p className="mt-2 flex items-center gap-2 text-[13px] text-rose-700"><AlertCircle className="w-4 h-4 shrink-0" />{importError}</p>}
           </div>

@@ -41,6 +41,7 @@ import { PriceBook, loadBook, saveBook, applyBook, syncLabor } from "./utils/pri
 import { PriceBookModal } from "./components/PriceBookModal";
 import { fromOcr, readCad, readPdf } from "./engine/readers";
 import { readMarks } from "./engine/marks";
+import { readOpeningSets } from "./engine/openingSets";
 import { readPrintedLabels } from "./utils/ocrLabels";
 import { importWithRecovery } from "./utils/lazyImport";
 import { reconcile } from "./engine/reconcile";
@@ -62,7 +63,7 @@ import {
   markBackupDone,
 } from "./utils/projectStorage";
 
-export const APP_VERSION = "8.48.0";
+export const APP_VERSION = "8.49.0";
 
 // Persistent high-capacity storage powered by IndexedDB (src/utils/projectStorage.ts)
 
@@ -590,7 +591,7 @@ export default function App() {
           cands = cands.map((c) => (c.unit === "م.ط" && /مباني|بلوك/.test(c.category || "") && areaLayers.has(c.layer) ? { ...c, selected: false } : c));
         }
         else {
-          cands = [...(sh.pdfVector ? readPdf(sh) : []), ...readMarks(sh)];
+          cands = [...(sh.pdfVector ? readPdf(sh) : []), ...readMarks(sh), ...readOpeningSets(sh)];
           // OCR only where the page has (almost) no text layer — scans or text exported as outlines. A page that
           // already carries its text is read directly; running OCR on it only costs time (16 pages ≈ minutes).
           if (sh.imageUrl && (sh.visualTokens?.length ?? 0) < 20) {

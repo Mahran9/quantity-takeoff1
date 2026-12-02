@@ -5,6 +5,7 @@
  * `match` is a regex on the line description; `file` limits the item to lines read from that file name.
  * Optional `calibrate`: { "<pdf page>": { pt, metres } } stands for the one calibration the person makes in the app on a
  * sheet whose scale cannot be read (a known dimension of `metres` spanning `pt` PDF points).
+ * Optional `steelBaseMark`: the mark the person says stands for one steel column base (the app's structural input).
  * Real client drawings stay OUTSIDE this public repo; only the scorer lives here.
  *
  * Grades per truth item: ✓ within 5%, ≈ within 15%, ✗ wrong, — not produced. A wrong item whose lines arrive without
@@ -59,7 +60,7 @@ for (const p of projects) {
   for (const s of sheets) kindCount.set(fileKind(s), (kindCount.get(fileKind(s)) || 0) + 1);
   const majorityKind = [...kindCount.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || "؟";
   const det = detectStructural(sheets);
-  const run = await runTakeoff(sheets, sheets, { storeyHeight: truth.storeyHeight ?? det.storeyHeight, slabThickness: truth.slabThickness ?? det.slabThickness, footingDepth: truth.footingDepth });
+  const run = await runTakeoff(sheets, sheets, { storeyHeight: truth.storeyHeight ?? det.storeyHeight, slabThickness: truth.slabThickness ?? det.slabThickness, footingDepth: truth.footingDepth, steelBaseMark: truth.steelBaseMark });
   const lines = run.perSheet.flatMap((f) => f.cands.map((c) => ({ ...c, sheetId: f.sheetId })));
   const used = new Set<any>();
   let exact = 0, close = 0, wrong = 0, missing = 0, confWrong = 0, reviewLines = 0;

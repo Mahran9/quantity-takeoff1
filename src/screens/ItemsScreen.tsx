@@ -23,27 +23,28 @@ interface Props {
   /** Undo the last change (absent when there is nothing to undo). */
   onUndo?: () => void;
   /** Storey height / slab thickness (m) for CAD files; absent when the project has none. */
-  structural?: { storeyHeight?: number; slabThickness?: number; footingDepth?: number };
+  structural?: { storeyHeight?: number; slabThickness?: number; footingDepth?: number; steelBaseMark?: string };
   /** Save the values and read the drawings again with them. */
-  onStructural?: (v: { storeyHeight?: number; slabThickness?: number; footingDepth?: number }) => Promise<string>;
+  onStructural?: (v: { storeyHeight?: number; slabThickness?: number; footingDepth?: number; steelBaseMark?: string }) => Promise<string>;
   children: React.ReactNode; // the table for the active sheet
 }
 
 /** Numbers drawings often leave out (storey height, slab thickness, footing depth), one row under the header. */
 const StructuralRow: React.FC<{
-  value: { storeyHeight?: number; slabThickness?: number; footingDepth?: number };
+  value: { storeyHeight?: number; slabThickness?: number; footingDepth?: number; steelBaseMark?: string };
   busy: boolean;
-  onApply: (v: { storeyHeight?: number; slabThickness?: number; footingDepth?: number }) => void;
+  onApply: (v: { storeyHeight?: number; slabThickness?: number; footingDepth?: number; steelBaseMark?: string }) => void;
 }> = ({ value, busy, onApply }) => {
   const [h, setH] = React.useState(value.storeyHeight ? String(value.storeyHeight) : "");
   const [t, setT] = React.useState(value.slabThickness ? String(Math.round(value.slabThickness * 100)) : "");
   const num = (s: string) => { const v = Number(s.replace(",", ".")); return Number.isFinite(v) && v > 0 ? v : undefined; };
   const [d, setD] = React.useState(value.footingDepth ? String(Math.round(value.footingDepth * 100)) : "");
+  const [bm, setBm] = React.useState(value.steelBaseMark || "");
   const cm = num(t);
   const dcm = num(d);
   return (
     <form
-      onSubmit={(e) => { e.preventDefault(); onApply({ storeyHeight: num(h), slabThickness: cm ? cm / 100 : undefined, footingDepth: dcm ? dcm / 100 : undefined }); }}
+      onSubmit={(e) => { e.preventDefault(); onApply({ storeyHeight: num(h), slabThickness: cm ? cm / 100 : undefined, footingDepth: dcm ? dcm / 100 : undefined, steelBaseMark: bm.trim() || undefined }); }}
       className="flex flex-wrap items-end gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5"
     >
       <label className="flex flex-col gap-1 text-[12px] font-bold text-slate-600">
@@ -61,11 +62,16 @@ const StructuralRow: React.FC<{
         <input value={d} onChange={(e) => setD(e.target.value)} inputMode="decimal" placeholder="—"
           className="h-9 w-24 rounded-lg border border-slate-300 bg-white px-2 text-sm font-mono text-slate-900" />
       </label>
+      <label className="flex flex-col gap-1 text-[12px] font-bold text-slate-600">
+        علامة قاعدة عمود الحديد
+        <input value={bm} onChange={(e) => setBm(e.target.value)} placeholder="C2" dir="ltr"
+          className="h-9 w-24 rounded-lg border border-slate-300 bg-white px-2 text-sm font-mono text-slate-900" />
+      </label>
       <button type="submit" disabled={busy} className="h-9 rounded-lg border border-slate-300 px-3 text-sm font-bold text-slate-800 disabled:opacity-50">
         أعد الحساب
       </button>
       <p className="basis-full text-[12px] leading-5 text-slate-500">
-        يقرأ التطبيق الارتفاع والسمك من ملاحظات المخطط ومناسيبه تلقائياً؛ اكتب رقماً هنا ليعتمده بدلاً منه. الارتفاع × مقاطع الأعمدة، والسمك × مساحة البلاطة، والعمق × مساحة القواعد حين لا يُقرأ عمقها من جدول القواعد.
+        يقرأ التطبيق الارتفاع والسمك من ملاحظات المخطط ومناسيبه تلقائياً؛ اكتب رقماً هنا ليعتمده بدلاً منه. الارتفاع × مقاطع الأعمدة، والسمك × مساحة البلاطة، والعمق × مساحة القواعد حين لا يُقرأ عمقها من جدول القواعد. علامة قاعدة عمود الحديد (مثل C2): عددها على اللوحات × جدول البليتات والمسامير.
       </p>
     </form>
   );
@@ -124,7 +130,7 @@ export const ItemsScreen: React.FC<Props> = ({ sheets, items, activeSheetId, onS
       />
       {structural && onStructural && (
         <StructuralRow
-          key={`${structural.storeyHeight ?? ""}-${structural.slabThickness ?? ""}-${structural.footingDepth ?? ""}`}
+          key={`${structural.storeyHeight ?? ""}-${structural.slabThickness ?? ""}-${structural.footingDepth ?? ""}-${structural.steelBaseMark ?? ""}`}
           value={structural}
           busy={reading}
           onApply={async (v) => {

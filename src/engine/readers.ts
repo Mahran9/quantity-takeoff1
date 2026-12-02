@@ -7,7 +7,9 @@ import { readCadMembers } from "./cadMembers";
 import { measureGroup, ptToMetres, suggestRole } from "../utils/pdfPlan";
 
 /** CAD geometry reader: layers, closed shapes, blocks (already parsed when the file was uploaded). */
-export interface CadAssumptions { wallHeight?: number; footingDepth?: number; slabThickness?: number; floorSlabThickness?: number; storeyHeight?: number }
+export interface CadAssumptions { wallHeight?: number; footingDepth?: number; slabThickness?: number; floorSlabThickness?: number; storeyHeight?: number;
+  /** The mark the person said stands for one steel column base (e.g. C2): counts base plates and anchors. */
+  steelBaseMark?: string }
 
 export function readCad(sheet: BlueprintSheet, a: CadAssumptions = {}): Candidate[] {
   const dxf = sheet.dxfData;

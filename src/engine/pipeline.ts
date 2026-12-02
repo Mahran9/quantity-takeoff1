@@ -10,6 +10,7 @@ import { applyTrustGates } from "./trustGates";
 import { readWrittenSizes } from "./writtenSizes";
 import { crossCheckLabelledSteel, readLabelledSteel, readPurlinFamily } from "./labelledSteel";
 import { LabelledQty } from "../utils/ocrLabels";
+import { readBasePlates } from "./basePlates";
 
 export interface TakeoffRun {
   perSheet: { sheetId: string; cands: Candidate[] }[];
@@ -91,6 +92,11 @@ export async function runTakeoff(
         c.checks = [...c.checks, "نفس المقطع محسوب في بند حديد آخر من مخطط التثبيت والمناسيب؛ لا يُجمع معه"];
       }
   crossCheckLabelledSteel(final.map((f) => ({ ...f, code: sheetList.find((s) => s.id === f.sheetId)?.code || f.sheetId })));
+  // Base plates and anchors: the plate table × the count of the mark the person named as one steel column base.
+  for (const { sheetId, cand } of readBasePlates(sheetList, eff.steelBaseMark)) {
+    const f = final.find((x) => x.sheetId === sheetId) || (final.push({ sheetId, cands: [] }), final[final.length - 1]);
+    f.cands.push(cand);
+  }
   for (const f of final) f.cands = f.cands.map((c) => applyTrustGates(c, eff));
   return { perSheet: final, toReview, ocrLabels, ocrFailures, touched };
 }

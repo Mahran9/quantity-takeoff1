@@ -53,6 +53,14 @@ export const UploadModal: React.FC<UploadModalProps> = ({
   const [pageRangeEnd, setPageRangeEnd] = useState<number>(1);
   const [pdfArrayBuffer, setPdfArrayBuffer] = useState<ArrayBuffer | null>(null);
 
+  // The modal stays mounted between uses: without this reset the previous file (and its PDF buffer) is still selected
+  // when the next upload starts, and pressing «إضافة» adds the old file again.
+  React.useEffect(() => {
+    if (isOpen) return;
+    setFile(null); setBatch([]); setProgress(""); setError(null); setFileType("pdf"); setSheetCode("S-01"); setSheetTitle("");
+    setScale("1:100"); setPdfTotalPages(1); setSelectedPage(1); setImportAllPages(false); setPageRangeEnd(1); setPdfArrayBuffer(null); setIsLoading(false);
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -72,7 +80,9 @@ export const UploadModal: React.FC<UploadModalProps> = ({
 
     const ext = selected.name.split(".").pop()?.toLowerCase() || "";
     const cleanName = selected.name.replace(/\.[^/.]+$/, "");
-    if (!sheetTitle) setSheetTitle(cleanName);
+    setSheetTitle(cleanName);
+    setPdfArrayBuffer(null);
+    setImportAllPages(false);
 
     if (isModelFile(selected.name)) {
       setFileType("model");

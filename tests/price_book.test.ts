@@ -51,3 +51,13 @@ console.log("PASS price_book groups");
   assert.equal(r2.items[0].unitPrice, 55); assert.equal(r2.items[1].unitPrice, 80);
   console.log("PASS masonry group");
 }
+
+// masonry labour line follows block area (regular + insulated)
+{
+  const mk = (id: string, d: string, q: number) => ({ id, category: "أعمال المباني والبلوك", description: d, unit: "م²", quantity: q, unitPrice: 0, reviewStatus: "approved" }) as any;
+  const book = { entries: [], autoFill: true, rates: { laborMasonry: { price: 12, basis: "m2" } } } as any;
+  const r = syncLabor([mk("a", "جدران بلوك عادي", 100), mk("b", "جدران طابوق معزول", 50)], book, "s1");
+  const l = r.items.find((i: any) => i.id === "auto-labor-masonry") as any;
+  assert.equal(l.quantity, 150); assert.equal(l.totalPrice, 1800);
+  console.log("PASS masonry labour");
+}

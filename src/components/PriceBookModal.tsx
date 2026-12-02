@@ -41,8 +41,8 @@ export const PriceBookModal: React.FC<Props> = ({ book, onChange, projects, acti
     onChange({ ...book, rates: { ...rates, [k]: v.trim() === "" || n === 0 ? undefined : n } });
     setMsg(n > 0 ? "حُفظ السعر وطُبّق على كل العروض" : "أُلغي السعر الموحّد لهذه المجموعة");
   };
-  const setLabor = (k: "laborBone" | "laborSteel", patch: { price?: number; basis?: LaborBasis }) => {
-    const kind = k === "laborBone" ? "bone" : "steel";
+  const setLabor = (k: "laborBone" | "laborSteel" | "laborMasonry", patch: { price?: number; basis?: LaborBasis }) => {
+    const kind = k === "laborBone" ? "bone" : k === "laborMasonry" ? "masonry" : "steel";
     const cur = rates[k] || { price: 0, basis: LABOR_BASES[kind][0].id };
     onChange({ ...book, rates: { ...rates, [k]: { ...cur, ...patch } } });
     setMsg("حُفظ بند شغل اليد وطُبّق على كل العروض");

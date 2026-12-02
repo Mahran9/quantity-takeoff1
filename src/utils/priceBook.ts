@@ -13,7 +13,7 @@ export type RateGroup = "concrete" | "rebar" | "frame" | "purlin" | "cladding" |
 export type LaborBasis = "m3" | "ton" | "m2" | "lump";
 export interface LaborRate { price: number; basis: LaborBasis; }
 /** One price for a whole group of lines: every concrete line, every rebar line, the three steel-frame groups, and the two labour lines. */
-export interface Rates { concrete?: number; rebar?: number; frame?: number; purlin?: number; cladding?: number; masonry?: number; masonryInsulated?: number; laborBone?: LaborRate; laborSteel?: LaborRate; }
+export interface Rates { concrete?: number; rebar?: number; frame?: number; purlin?: number; cladding?: number; masonry?: number; masonryInsulated?: number; laborBone?: LaborRate; laborMasonry?: LaborRate; laborSteel?: LaborRate; }
 export interface PriceBook { entries: PriceEntry[]; autoFill: boolean; rates?: Rates; }
 export const LABOR_CATEGORY = "أعمال الأجور (شغل اليد)";
 
@@ -106,16 +106,18 @@ export function groupOf(it: TakeoffItem): RateGroup | null {
 const sumBy = (items: TakeoffItem[], g: RateGroup[]) =>
   r2(items.filter((i) => i.reviewStatus !== "rejected" && g.includes(groupOf(i) as RateGroup)).reduce((a, i) => a + (Number(i.quantity) || 0), 0));
 
-export const LABOR_BASES: Record<"bone" | "steel", { id: LaborBasis; label: string; unit: string }[]> = {
+export const LABOR_BASES: Record<"bone" | "steel" | "masonry", { id: LaborBasis; label: string; unit: string }[]> = {
   bone: [{ id: "m3", label: "لكل م³ خرسانة", unit: "م³" }, { id: "ton", label: "لكل طن حديد تسليح", unit: "طن" }, { id: "lump", label: "مقطوعية", unit: "مقطوعية" }],
+  masonry: [{ id: "m2", label: "لكل م² بلوك (عادي ومعزول)", unit: "م²" }, { id: "lump", label: "مقطوعية", unit: "مقطوعية" }],
   steel: [{ id: "ton", label: "لكل طن حديد الهيكل", unit: "طن" }, { id: "m2", label: "لكل م² شنكو", unit: "م²" }, { id: "lump", label: "مقطوعية", unit: "مقطوعية" }],
 };
 
 /** Keep the two workmanship lines (عظم, هيكل معدني) in step with the project's quantities and the saved labour rates. */
 export function syncLabor(items: TakeoffItem[], book: PriceBook, sheetId: string): { items: TakeoffItem[]; changed: boolean } {
   const rates = book.rates || {};
-  const defs: { id: string; desc: string; rate?: LaborRate; kind: "bone" | "steel" }[] = [
+  const defs: { id: string; desc: string; rate?: LaborRate; kind: "bone" | "steel" | "masonry" }[] = [
     { id: "auto-labor-bone", desc: "أجور شغل اليد - أعمال العظم (خرسانة وتسليح)", rate: rates.laborBone, kind: "bone" },
+    { id: "auto-labor-masonry", desc: "أجور شغل اليد - أعمال الطابوق والبلوك", rate: rates.laborMasonry, kind: "masonry" },
     { id: "auto-labor-steel", desc: "أجور شغل اليد - الهيكل المعدني", rate: rates.laborSteel, kind: "steel" },
   ];
   let out = items.slice(), changed = false;
@@ -124,7 +126,7 @@ export function syncLabor(items: TakeoffItem[], book: PriceBook, sheetId: string
     const base = out.filter((i) => i.category !== LABOR_CATEGORY);
     const b = d.rate ? LABOR_BASES[d.kind].find((x) => x.id === d.rate!.basis) : undefined;
     let qty = 0;
-    if (b) qty = b.id === "lump" ? 1 : d.kind === "bone" ? sumBy(base, [b.id === "m3" ? "concrete" : "rebar"]) : sumBy(base, b.id === "ton" ? ["frame", "purlin"] : ["cladding"]);
+    if (b) qty = b.id === "lump" ? 1 : d.kind === "masonry" ? sumBy(base, ["masonry", "masonryInsulated"]) : d.kind === "bone" ? sumBy(base, [b.id === "m3" ? "concrete" : "rebar"]) : sumBy(base, b.id === "ton" ? ["frame", "purlin"] : ["cladding"]);
     const price = d.rate?.price || 0;
     if (!b || !(price > 0) || !(qty > 0)) { if (idx >= 0) { out.splice(idx, 1); changed = true; } continue; }
     const line = { quantity: qty, unit: b.unit, unitPrice: price, totalPrice: r2(qty * price) };

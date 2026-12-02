@@ -11,7 +11,27 @@ function toBase64(blob: Blob): Promise<string> {
   });
 }
 
+/** A small message at the bottom of the screen, so a save never looks like "nothing happened". */
+export function notify(text: string, bad = false) {
+  try {
+    let el = document.getElementById("qto-save-note");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "qto-save-note";
+      el.setAttribute("dir", "rtl");
+      el.style.cssText = "position:fixed;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:99999;padding:12px 14px;border-radius:12px;font:600 14px/1.6 system-ui,sans-serif;color:#fff;text-align:center;box-shadow:0 6px 24px rgba(0,0,0,.35)";
+      document.body.appendChild(el);
+    }
+    el.textContent = text;
+    el.style.background = bad ? "#b3261e" : "#0f766e";
+    el.style.display = "block";
+    const node = el;
+    window.setTimeout(() => { if (node.textContent === text) node.style.display = "none"; }, bad ? 12000 : 3500);
+  } catch { /* no DOM */ }
+}
+
 export async function saveBlob(blob: Blob, fileName: string): Promise<void> {
+  notify("جارٍ تجهيز الملف…");
   const cap = (globalThis as unknown as { Capacitor?: CapacitorGlobal }).Capacitor;
   if (cap?.isNativePlatform?.() && cap.registerPlugin) {
     const Filesystem = cap.registerPlugin("Filesystem");
@@ -23,10 +43,13 @@ export async function saveBlob(blob: Blob, fileName: string): Promise<void> {
     } catch (e) {
       const msg = String((e as { message?: string })?.message || e);
       if (/cancel/i.test(msg)) return;
-      globalThis.alert?.("تعذّر حفظ الملف: " + msg);
+      notify("تعذّر حفظ الملف: " + msg, true);
+      return;
     }
+    notify("تم تجهيز الملف");
     return;
   }
+  notify("تم تجهيز الملف");
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

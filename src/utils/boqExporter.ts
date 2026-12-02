@@ -1,5 +1,5 @@
 import * as XLSX from "xlsx";
-import { saveBlob } from "./saveFile";
+import { saveBlob, notify } from "./saveFile";
 import { buildXlsx, CellInput, CellStyle, colLetter, downloadXlsx, SheetSpec } from "./xlsxWriter";
 import { BlueprintSheet, CompanyProfile, EMPTY_COMPANY_PROFILE, ProjectMetadata, TakeoffItem } from "../types";
 import { getSiteExecutionRank, sortItemsBySiteExecutionOrder } from "./executionOrder";
@@ -574,10 +574,14 @@ export function exportBoqToExcel(
     window.alert("لا توجد بنود حصر لتصديرها. أضف الكميات أو اقرأ اللوحات أولاً، ثم أعد تصدير Excel.");
     return;
   }
-  downloadXlsx(
-    buildBoqWorkbookBytes(metadata, sheets, allItems, company),
-    `${safeFileName(`BOQ_${metadata.projectCode || metadata.projectName}`)}_${new Date().toISOString().slice(0, 10)}.xlsx`
-  );
+  try {
+    downloadXlsx(
+      buildBoqWorkbookBytes(metadata, sheets, allItems, company),
+      `${safeFileName(`BOQ_${metadata.projectCode || metadata.projectName}`)}_${new Date().toISOString().slice(0, 10)}.xlsx`
+    );
+  } catch (e) {
+    notify("تعذّر إنشاء ملف Excel: " + String((e as { message?: string })?.message || e), true);
+  }
 }
 
 /* ------------------------------------------------------------------ */

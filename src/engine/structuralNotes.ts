@@ -9,21 +9,16 @@ const num = (s: string) => Number(s.replace(",", "."));
 export function detectStructural(sheets: BlueprintSheet[]): DetectedStructural {
   const out: DetectedStructural = { source: [] };
   const levels: number[] = [];
+  const slabVotes: [number, string, string][] = [];
   for (const s of sheets) {
     const tokens = (s.visualTokens || []).map((t) => (t.text || "").trim()).filter(Boolean);
     const text = tokens.join("\n");
-    if (out.slabThickness == null) {
-      const m =
-        /(?:slab|بلاطة|البلاطة|سقف)[^\d\n]{0,25}?(?:thk\.?|thickness|سمك)?[^\d\n]{0,6}?(\d{2,3}(?:[.,]\d)?)\s*(mm|cm|مم|سم)?/i.exec(text) ||
-        /(?:thk\.?|thickness|سمك)[^\d\n]{0,8}(\d{2,3}(?:[.,]\d)?)\s*(mm|cm|مم|سم)?/i.exec(text) ||
-        /\bT\s*=\s*(\d{2,3})\s*(mm|cm|مم|سم)?/.exec(text);
-      if (m) {
-        let v = num(m[1]);
-        const unit = (m[2] || "").toLowerCase();
-        if (unit === "mm" || unit === "مم" || (!unit && v >= 100)) v /= 10;
-        if (v >= 10 && v <= 60) { out.slabThickness = Math.round(v) / 100; out.source.push(`سمك البلاطة ${Math.round(v)} سم (${s.code || "لوحة"})`); }
-      }
-    }
+    // Slab thickness: only an explicit "thick 200mm" / "SLAB THK 20 cm" / "سمك البلاطة 20 سم" counts (a bare number after the word
+    // "slab" is often a span ratio such as "depth = L/15"). The value written most often across the sheets wins.
+    for (const m of text.matchAll(/\bthick(?:ness)?\.?\s*[:=]?\s*(\d{2,3}(?:[.,]\d)?)\s*(mm|cm|مم|سم)\b/gi)) slabVotes.push([num(m[1]), (m[2] || "").toLowerCase(), s.code || "لوحة"]);
+    for (const m of text.matchAll(/(?:slab|بلاطة|البلاطة)[^\d\n/]{0,12}(?:thk\.?|thick(?:ness)?|سمك)[^\d\n/]{0,6}(\d{2,3}(?:[.,]\d)?)\s*(mm|cm|مم|سم)?/gi)) slabVotes.push([num(m[1]), (m[2] || "").toLowerCase(), s.code || "لوحة"]);
+    for (const m of text.matchAll(/(?:سمك)[^\d\n]{0,14}(\d{2,3}(?:[.,]\d)?)\s*(mm|cm|مم|سم)?/g)) slabVotes.push([num(m[1]), (m[2] || "").toLowerCase(), s.code || "لوحة"]);
+    for (const m of text.matchAll(/\bT\s*=\s*(\d{2,3})\s*(mm|cm|مم|سم)/g)) slabVotes.push([num(m[1]), (m[2] || "").toLowerCase(), s.code || "لوحة"]);
     if (out.storeyHeight == null) {
       const m = /(?:(?:storey|story|floor|typical)\s*(?:to\s*(?:storey|floor)\s*)?height|ارتفاع\s*(?:الدور|الطابق))[^\d\n]{0,6}(\d+(?:[.,]\d+)?)\s*(mm|cm|m|مم|سم|م)?/i.exec(text);
       if (m) {
@@ -39,6 +34,18 @@ export function detectStructural(sheets: BlueprintSheet[]): DetectedStructural {
       if (m) levels.push(m[1] === "-" ? -num(m[2]) : num(m[2]));
     }
   }
+  const tally = new Map<number, { n: number; code: string }>();
+  for (const [raw, unit, code] of slabVotes) {
+    let v = raw;
+    if (unit === "mm" || unit === "مم" || (!unit && v >= 100)) v /= 10;
+    if (v < 10 || v > 60) continue;
+    const k = Math.round(v);
+    const cur = tally.get(k) || { n: 0, code };
+    cur.n++; tally.set(k, cur);
+  }
+  let bestK = 0, bestN = 0;
+  tally.forEach((t, k) => { if (t.n > bestN) { bestN = t.n; bestK = k; } });
+  if (bestK) { out.slabThickness = bestK / 100; out.source.push(`سمك البلاطة ${bestK} سم (${tally.get(bestK)!.code})`); }
   if (out.storeyHeight == null && levels.length >= 3) {
     const u = [...new Set(levels.map((l) => Math.round(l * 100) / 100))].sort((a, b) => a - b);
     const counts = new Map<number, number>();

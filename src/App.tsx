@@ -63,7 +63,7 @@ import {
   markBackupDone,
 } from "./utils/projectStorage";
 
-export const APP_VERSION = "8.49.1";
+export const APP_VERSION = "8.49.2";
 
 // Persistent high-capacity storage powered by IndexedDB (src/utils/projectStorage.ts)
 

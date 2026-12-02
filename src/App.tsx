@@ -13,6 +13,7 @@ import { QuantityExtractionModal } from "./components/QuantityExtractionModal";
 import { PdfVectorModal } from "./components/PdfVectorModal";
 import { AiTakeoffModal } from "./components/AiTakeoffModal";
 import { AnalyzeSheetModal } from "./components/AnalyzeSheetModal";
+import { ItemHistoryModal } from "./components/ItemHistoryModal";
 import { CompanySettingsModal } from "./components/CompanySettingsModal";
 import { QuotationModal } from "./components/QuotationModal";
 import { SaveStatusBar, StorageNotice } from "./components/SaveStatusBar";
@@ -49,6 +50,7 @@ import { scheduleVolumes } from "./engine/schedules";
 import { steelTonnage } from "./engine/steelTonnage";
 import { runTakeoff } from "./engine/pipeline";
 import { detectStructural } from "./engine/structuralNotes";
+import { appendAuditEvents, createdEvent, deletedEvent, newEventId, planItemEdit, planUndo, projectEventsForBackup, ACTION_LABEL, type AuditEvent } from "./utils/auditLog";
 import { getSheetVisualTokens, searchSheetTokens } from "./utils/visualSearchEngine";
 import {
   loadProjectsFromStorage,
@@ -168,6 +170,7 @@ export default function App() {
   const [isVisualSearchOpen, setIsVisualSearchOpen] = useState(false);
   const [isAiOpen, setIsAiOpen] = useState(false);
   const [isAnalyzeOpen, setIsAnalyzeOpen] = useState(false);
+  const [historyItem, setHistoryItem] = useState<TakeoffItem | null>(null);
   const [isExtractionModalOpen, setIsExtractionModalOpen] = useState(false);
   const [isProjectsOpen, setIsProjectsOpen] = useState(false);
   const [exportPickerOpen, setExportPickerOpen] = useState(false);
@@ -327,10 +330,13 @@ export default function App() {
     const last = historyStack[historyStack.length - 1];
     setHistoryStack((prev) => prev.slice(0, -1));
     lastCoalesceRef.current = { key: "", at: 0 };
+    void flushAudit();
+    const undone = planUndo(activeProject.id, takeoffItems, last.takeoffItems);
+    void appendAuditEvents(undone.events);
     updateActiveProject((p) => ({
       ...p,
       sheets: last.sheets,
-      takeoffItems: last.takeoffItems,
+      takeoffItems: undone.items,
       metadata: last.metadata,
     }));
     setFocusedItem(null);
@@ -360,9 +366,10 @@ export default function App() {
     });
   };
 
-  const handleBackupActive = () => {
+  const handleBackupActive = async () => {
     try {
-      const blob = new Blob([serializeProjectForBackup(activeProject)], { type: "application/json" });
+      await flushAudit(); // the last edit belongs in the backup too
+      const blob = new Blob([serializeProjectForBackup(activeProject, await projectEventsForBackup(activeProject.id))], { type: "application/json" });
       const safe = (activeProject.metadata.projectCode || "project").replace(/[^a-zA-Z0-9_-]/g, "_");
       void saveBlob(blob, `QTO_${safe}_${new Date().toISOString().slice(0, 10)}.json`);
       markBackupDone(activeProject.id);
@@ -378,6 +385,21 @@ export default function App() {
         p.id === activeProject.id ? { ...updater(p), updatedAt: new Date().toISOString() } : p
       )
     );
+  };
+
+  /** Audit trail: events are written to the append-only log first, then the item is saved. A rejection needs a reason. */
+  const askRejectReason = (it: TakeoffItem): string | null => {
+    const r = window.prompt(`سبب رفض البند «${it.description.slice(0, 60)}»؟ (يُحفظ في سجل التعديلات)`, "");
+    return r && r.trim() ? r.trim() : null;
+  };
+  const summarize = (events: ReturnType<typeof planItemEdit>["events"]) =>
+    events.map((e) => ({ timestamp: e.at, action: ACTION_LABEL[e.action], reason: e.reason, by: e.actor.label,
+      previousQty: e.before?.quantity as number | undefined, newQty: e.after?.quantity as number | undefined, status: e.after?.reviewStatus as ReviewStatus | undefined }));
+  /** Created / removed in bulk (auto takeoff, imports): one correlation id ties the events of one run together. */
+  const logBulk = (created: TakeoffItem[], removed: TakeoffItem[], action: "items.extracted" | "item.created" = "items.extracted", reason?: string) => {
+    void flushAudit();
+    const corr = newEventId();
+    void appendAuditEvents([...removed.map((it) => deletedEvent(activeProject.id, it, reason, corr)), ...created.map((it) => createdEvent(activeProject.id, it, action, corr))]);
   };
 
   const setMetadata: React.Dispatch<React.SetStateAction<ProjectMetadata>> = (val) => {
@@ -430,32 +452,61 @@ export default function App() {
         },
       ],
     };
+    void appendAuditEvents([createdEvent(activeProject.id, guaranteedItem, newItem.extractionSource && newItem.extractionSource !== "manual_input" ? "items.extracted" : "item.created")]);
     updateActiveProject((p) => ({
       ...p,
       takeoffItems: [guaranteedItem, ...p.takeoffItems],
     }));
   };
 
+  /** Typing a number fires one edit per keystroke: edits of the same item within a few seconds become ONE event
+   *  (first value → last value) and one version, written when the person pauses or does anything else. */
+  const auditDraft = useRef<{ itemId: string; base: TakeoffItem; events: AuditEvent[]; timer?: number } | null>(null);
+  const flushAudit = (): Promise<void> => {
+    const d = auditDraft.current;
+    if (!d) return Promise.resolve();
+    auditDraft.current = null;
+    window.clearTimeout(d.timer);
+    return appendAuditEvents(d.events);
+  };
+  useEffect(() => {
+    const onHide = () => { void flushAudit(); };
+    window.addEventListener("pagehide", onHide);
+    document.addEventListener("visibilitychange", onHide);
+    return () => { window.removeEventListener("pagehide", onHide); document.removeEventListener("visibilitychange", onHide); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const handleUpdateItem = (updatedItem: TakeoffItem) => {
-    pushUndoCoalesced(`item:${updatedItem.id}`);
     const prev = takeoffItems.find((i) => i.id === updatedItem.id);
-    const now = new Date().toISOString();
-    let auditLog = updatedItem.auditLog || prev?.auditLog || [];
-
-    if (prev && prev.quantity !== updatedItem.quantity) {
-      auditLog = [
-        ...auditLog,
-        {
-          timestamp: now,
-          action: "تعديل الكمية",
-          previousQty: prev.quantity,
-          newQty: updatedItem.quantity,
-          status: updatedItem.reviewStatus,
-        },
-      ];
+    let reason: string | undefined;
+    if (prev && updatedItem.reviewStatus === "rejected" && prev.reviewStatus !== "rejected") {
+      const r = askRejectReason(prev);
+      if (!r) return; // no reason, no rejection
+      reason = r;
     }
-
-    const finalItem: TakeoffItem = { ...updatedItem, auditLog };
+    pushUndoCoalesced(`item:${updatedItem.id}`);
+    let finalItem: TakeoffItem = updatedItem;
+    if (prev) {
+      const statusChange = updatedItem.reviewStatus !== prev.reviewStatus;
+      const draft = auditDraft.current;
+      const continuing = !statusChange && draft?.itemId === prev.id;
+      if (!continuing) flushAudit();
+      const base = continuing ? draft!.base : prev;
+      const plan = planItemEdit(activeProject.id, base, updatedItem, { reason });
+      if (!plan.events.length) {
+        // edited back to where it was: nothing happened
+        finalItem = continuing ? { ...updatedItem, version: base.version, reviewStatus: base.reviewStatus, isVerified: base.isVerified, auditLog: base.auditLog } : updatedItem;
+        if (continuing) { window.clearTimeout(draft!.timer); auditDraft.current = null; }
+      } else {
+        finalItem = { ...plan.item, auditLog: [...(base.auditLog || []), ...summarize(plan.events)], lastModifiedReason: reason ?? plan.item.lastModifiedReason };
+        if (statusChange) void appendAuditEvents(plan.events);
+        else {
+          if (continuing) window.clearTimeout(draft!.timer);
+          auditDraft.current = { itemId: prev.id, base, events: plan.events, timer: window.setTimeout(flushAudit, 2500) };
+        }
+      }
+    }
     updateActiveProject((p) => ({
       ...p,
       takeoffItems: p.takeoffItems.map((i) => (i.id === finalItem.id ? finalItem : i)),
@@ -466,24 +517,17 @@ export default function App() {
   };
 
   const handleUpdateItemStatus = (item: TakeoffItem, status: ReviewStatus, reason?: string) => {
+    void flushAudit();
+    if (status === "rejected" && !reason?.trim()) {
+      const r = askRejectReason(item);
+      if (!r) return;
+      reason = r;
+    }
     pushUndoSnapshot();
-    const now = new Date().toISOString();
-    const updated: TakeoffItem = {
-      ...item,
-      reviewStatus: status,
-      isVerified: status === "approved",
-      reviewedAt: now,
-      lastModifiedReason: reason,
-      auditLog: [
-        ...(item.auditLog || []),
-        {
-          timestamp: now,
-          action: `تغيير الحالة إلى (${status})`,
-          reason,
-          status,
-        },
-      ],
-    };
+    const plan = planItemEdit(activeProject.id, item, { ...item, reviewStatus: status, isVerified: status === "approved" }, { reason });
+    if (!plan.events.length) return;
+    void appendAuditEvents(plan.events);
+    const updated: TakeoffItem = { ...plan.item, reviewedAt: new Date().toISOString(), lastModifiedReason: reason, auditLog: [...(item.auditLog || []), ...summarize(plan.events)] };
     updateActiveProject((p) => ({
       ...p,
       takeoffItems: p.takeoffItems.map((i) => (i.id === updated.id ? updated : i)),
@@ -494,7 +538,10 @@ export default function App() {
   };
 
   const handleDeleteItem = (itemId: string) => {
+    void flushAudit();
     pushUndoSnapshot();
+    const gone = takeoffItems.find((i) => i.id === itemId);
+    if (gone) void appendAuditEvents([deletedEvent(activeProject.id, gone)]);
     updateActiveProject((p) => ({
       ...p,
       takeoffItems: p.takeoffItems.filter((i) => i.id !== itemId),
@@ -506,6 +553,7 @@ export default function App() {
     if (!ids.length) return;
     const gone = new Set(ids);
     pushUndoSnapshot();
+    logBulk([], takeoffItems.filter((i) => gone.has(i.id)), "items.extracted", "حذف جماعي");
     updateActiveProject((p) => ({ ...p, takeoffItems: p.takeoffItems.filter((i) => !gone.has(i.id)) }));
     if (focusedItem && gone.has(focusedItem.id)) setFocusedItem(null);
   };
@@ -535,6 +583,7 @@ export default function App() {
         },
       ],
     }));
+    logBulk(stamped, takeoffItems.filter((it) => opts?.replaceSheetId && it.sheetId === opts.replaceSheetId && (it.extractionSource === "cad_geometry" || it.extractionSource === "pdf_vector")), "items.extracted", "استُبدل بقراءة جديدة للوحة");
     updateActiveProject((p) => ({
       ...p,
       takeoffItems: [
@@ -607,6 +656,9 @@ export default function App() {
       const status: ReviewStatus = it.reviewStatus || "extracted"; // lines built on an assumption arrive as «needs_review»
       return { ...it, id: `${it.id}-${i}`, reviewStatus: status, auditLog: [{ timestamp: now, action: "حصر تلقائي لكل اللوحات", newQty: it.quantity, status }] };
     });
+    const isAutoLine = (it: TakeoffItem) => it.extractionSource === "cad_geometry" || it.extractionSource === "pdf_vector" ||
+      (it.extractionSource === "visual_search" && Boolean(it.sourceEvidence?.startsWith("السطر المقروء:")));
+    logBulk(stamped, takeoffItems.filter((it) => replaced.has(it.sheetId) && isAutoLine(it)), "items.extracted", "استُبدل بحصر تلقائي جديد");
     updateActiveProject((p) => ({
       ...p,
       takeoffItems: [
@@ -721,6 +773,7 @@ export default function App() {
       sheets: [...p.sheets.filter((s) => !settled.drop.has(s.id)), newSheet],
       takeoffItems: [...stamped, ...p.takeoffItems.filter((i) => !settled.drop.has(i.sheetId))],
     }));
+    logBulk(stamped, takeoffItems.filter((i) => settled.drop.has(i.sheetId)), "items.extracted", "استُبدل بقراءة نموذج إنشائي");
     setActiveSheetId(newSheet.id);
     setItemsAllSheets(true);
     setDrawingOpen(false);
@@ -958,6 +1011,7 @@ export default function App() {
                   onInspectItemOnSheet={handleInspectItemOnSheet}
                   onImportExcelItems={handleApplyExtractedItems}
                   onUpdateStatus={handleUpdateItemStatus}
+                  onShowHistory={setHistoryItem}
                 />
               )}
             </ItemsScreen>
@@ -1101,6 +1155,10 @@ export default function App() {
         />
       )}
 
+
+      {historyItem && (
+        <ItemHistoryModal projectId={activeProject.id} item={takeoffItems.find((i) => i.id === historyItem.id) || historyItem} onClose={() => setHistoryItem(null)} />
+      )}
 
       {notice && (
         <div className="fixed inset-x-3 bottom-24 sm:bottom-6 z-[60] mx-auto max-w-sm rounded-xl bg-slate-900 text-white text-sm font-semibold px-4 py-3 shadow-2xl text-center qto-fade-in print:hidden" role="status">

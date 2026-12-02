@@ -40,6 +40,8 @@ interface TakeoffTableProps {
   onInspectItemOnSheet?: (item: TakeoffItem) => void;
   onImportExcelItems?: (items: TakeoffItem[]) => void;
   onUpdateStatus?: (item: TakeoffItem, status: ReviewStatus, reason?: string) => void;
+  /** Opens who-changed-what for one item (audit log). */
+  onShowHistory?: (item: TakeoffItem) => void;
   /** One table for every sheet of the project: no "linked to sheet" badge; rows show their sheet code. */
   combined?: boolean;
 }
@@ -57,6 +59,7 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
   onInspectItemOnSheet,
   onImportExcelItems,
   onUpdateStatus,
+  onShowHistory,
   combined = false,
 }) => {
   const [searchQuery, setSearchQuery] = useState("");
@@ -861,6 +864,9 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
                               <div className="flex items-center justify-end gap-1.5">
                                 {onInspectItemOnSheet && (
                                   <button onClick={() => onInspectItemOnSheet(item)} className="flex items-center gap-1 rounded-lg bg-cyan-50 px-3 py-2 text-xs font-bold text-cyan-800"><Eye className="w-4 h-4" />على المخطط</button>
+                                )}
+                                {onShowHistory && (
+                                  <button onClick={() => onShowHistory(item)} className="flex items-center gap-1 rounded-lg bg-slate-100 px-3 py-2 text-xs font-bold text-slate-700"><History className="w-4 h-4" />السجل{item.version && item.version > 1 ? ` (v${item.version})` : ""}</button>
                                 )}
                                 <button onClick={() => handleDuplicate(item)} className="flex items-center gap-1 rounded-lg bg-slate-100 px-3 py-2 text-xs font-bold text-slate-700"><Copy className="w-4 h-4" />تكرار</button>
                                 <button

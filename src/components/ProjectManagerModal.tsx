@@ -3,6 +3,7 @@ import { saveBlob } from "../utils/saveFile";
 import { X, Plus, Trash2, Copy, Download, Upload, Check, AlertCircle } from "lucide-react";
 import { ProjectRecord, PROJECT_SCHEMA_VERSION } from "../types";
 import { normalizeProjectRecord, serializeProjectForBackup, markBackupDone } from "../utils/projectStorage";
+import { importAuditEvents, projectEventsForBackup } from "../utils/auditLog";
 
 interface ProjectManagerModalProps {
   isOpen: boolean;
@@ -57,8 +58,8 @@ export const ProjectManagerModal: React.FC<ProjectManagerModalProps> = ({
     onClose();
   };
 
-  const backup = (project: ProjectRecord) => {
-    const blob = new Blob([serializeProjectForBackup(project)], { type: "application/json;charset=utf-8" });
+  const backup = async (project: ProjectRecord) => {
+    const blob = new Blob([serializeProjectForBackup(project, await projectEventsForBackup(project.id))], { type: "application/json;charset=utf-8" });
     const safeCode = (project.metadata.projectCode || "project").replace(/[^a-zA-Z0-9_-]/g, "_");
     void saveBlob(blob, `QTO_${safeCode}_${new Date().toISOString().slice(0, 10)}.json`);
     markBackupDone(project.id);
@@ -77,7 +78,9 @@ export const ProjectManagerModal: React.FC<ProjectManagerModalProps> = ({
           ? `«${file.name}» مخطط وليس نسخة احتياطية. المخططات تُضاف من زر «إضافة مخطط» في المشروع.`
           : "الملف ليس نسخة احتياطية صالحة (ملف .json حفظه التطبيق).");
       }
-      onImportProject(normalizeProjectRecord(parsed, `prj-imp-${Date.now()}`));
+      const imported = normalizeProjectRecord(parsed, `prj-imp-${Date.now()}`);
+      await importAuditEvents((parsed as any)?.auditEvents, imported.id);
+      onImportProject(imported);
       onClose();
     } catch (err: any) {
       setImportError(err?.message || "تعذر قراءة الملف.");

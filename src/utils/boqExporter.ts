@@ -471,7 +471,7 @@ export function buildBoqWorkbookBytes(
     { header: `سعر الوحدة (${sym})`, width: 14, kind: "money", get: (i) => q2(i.unitPrice) },
     { header: `الإجمالي (${sym})`, width: 16, kind: "money", get: (i) => q2(q2(i.quantity) * q2(i.unitPrice)) },
     { header: "المصدر", width: 18, kind: "text", optional: true, get: (i) => sourceLabel(i) },
-    { header: "المراجعة", width: 12, kind: "text", optional: true, get: (i) => (pending ? (i.reviewStatus === "approved" || i.isVerified ? "معتمد" : "قيد المراجعة") : "") },
+    { header: "المراجعة", width: 12, kind: "text", optional: true, get: (i) => (pending ? `${i.reviewStatus === "approved" || i.isVerified ? "معتمد" : "قيد المراجعة"}${(i.version || 1) > 1 ? ` (v${i.version})` : ""}` : "") },
     { header: "ملاحظات", width: 28, kind: "text", optional: true, get: (i) => i.notes || "" },
   ];
   specs.push(

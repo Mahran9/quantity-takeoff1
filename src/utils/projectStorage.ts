@@ -212,8 +212,8 @@ export function normalizeProjectRecord(raw: any, forceNewId?: string): ProjectRe
 }
 
 /** Portable backup (everything embedded in one JSON). */
-export function serializeProjectForBackup(project: ProjectRecord): string {
-  return JSON.stringify({ ...project, schemaVersion: PROJECT_SCHEMA_VERSION, exportedAt: new Date().toISOString() });
+export function serializeProjectForBackup(project: ProjectRecord, auditEvents?: unknown[]): string {
+  return JSON.stringify({ ...project, schemaVersion: PROJECT_SCHEMA_VERSION, exportedAt: new Date().toISOString(), ...(auditEvents?.length ? { auditEvents } : {}) });
 }
 
 /* ------------------------------------------------------------------ */

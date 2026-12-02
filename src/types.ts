@@ -83,6 +83,8 @@ export interface TakeoffItem {
   reviewedAt?: string;
   lastModifiedReason?: string;
   auditLog?: AuditEntry[];
+  /** Bumped on every tracked change; an approval covers the version that was approved (see utils/auditLog). */
+  version?: number;
   extractionSource?: "cad_geometry" | "pdf_vector" | "visual_search" | "manual_pin" | "manual_input" | "excel_import" | "ai_vision" | "structural_model";
   sourceEvidence?: string;
   restoredDeduplicatedId?: string;

@@ -91,7 +91,7 @@ export const PriceBookModal: React.FC<Props> = ({ book, onChange, projects, acti
               <span className="w-14 text-[11px] font-bold text-slate-500">{r.unit}</span>
             </label>
           ))}
-          {([["laborBone", "بند شغل اليد: العظم", "bone"], ["laborSteel", "بند شغل اليد: الهيكل المعدني", "steel"]] as const).map(([k, label, kind]) => (
+          {([["laborBone", "بند شغل اليد: العظم", "bone"], ["laborMasonry", "بند شغل اليد: الطابوق", "masonry"], ["laborSteel", "بند شغل اليد: الهيكل المعدني", "steel"]] as const).map(([k, label, kind]) => (
             <div key={k} className="border-t border-slate-100 py-2">
               <div className="mb-1.5 text-[13.5px] font-bold text-slate-900">{label}</div>
               <div className="flex items-center gap-2">

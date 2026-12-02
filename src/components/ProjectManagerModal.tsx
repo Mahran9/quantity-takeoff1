@@ -147,7 +147,7 @@ export const ProjectManagerModal: React.FC<ProjectManagerModalProps> = ({
           </div>
 
           <div className="border-t border-slate-100 pt-4">
-            <input ref={fileInputRef} type="file" accept=".json,application/json,text/plain" onChange={handleImportFile} className="hidden" />
+            <input ref={fileInputRef} type="file" onChange={handleImportFile} className="hidden" />
             <button onClick={() => fileInputRef.current?.click()} className={link}><Upload className="w-4 h-4" /> استرجاع مشروع من نسخة احتياطية</button>
             {importError && <p className="mt-2 flex items-center gap-2 text-[13px] text-rose-700"><AlertCircle className="w-4 h-4 shrink-0" />{importError}</p>}
           </div>

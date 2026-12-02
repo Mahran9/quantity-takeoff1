@@ -349,7 +349,6 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
                 <input
                   ref={excelInputRef}
                   type="file"
-                  accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv"
                   onChange={handleExcelFileImport}
                   className="hidden"
                 />

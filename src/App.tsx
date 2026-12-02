@@ -35,6 +35,7 @@ import {
 } from "./types";
 import { initialProjectMetadata, LEGACY_DEMO_SHEET_IDS } from "./data/sampleBlueprints";
 import { exportBoqToExcel } from "./utils/boqExporter";
+import { saveBlob } from "./utils/saveFile";
 import { readTitleBlockNames, isUnsetName } from "./utils/titleBlock";
 import { PriceBook, loadBook, saveBook, applyBook, syncLabor } from "./utils/priceBook";
 import { PriceBookModal } from "./components/PriceBookModal";
@@ -46,6 +47,7 @@ import { reconcile } from "./engine/reconcile";
 import { Candidate, candidatesToTakeoff, mergeRepeatedMarks } from "./engine/candidate";
 import { scheduleVolumes } from "./engine/schedules";
 import { steelTonnage } from "./engine/steelTonnage";
+import { detectStructural } from "./engine/structuralNotes";
 import { getSheetVisualTokens, searchSheetTokens } from "./utils/visualSearchEngine";
 import {
   loadProjectsFromStorage,
@@ -361,15 +363,8 @@ export default function App() {
   const handleBackupActive = () => {
     try {
       const blob = new Blob([serializeProjectForBackup(activeProject)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
       const safe = (activeProject.metadata.projectCode || "project").replace(/[^a-zA-Z0-9_-]/g, "_");
-      a.href = url;
-      a.download = `QTO_${safe}_${new Date().toISOString().slice(0, 10)}.json`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      void saveBlob(blob, `QTO_${safe}_${new Date().toISOString().slice(0, 10)}.json`);
       markBackupDone(activeProject.id);
       setStorageNotice((n) => (n?.kind === "failed" || n?.kind === "fallback" ? n : null));
     } catch (e) {
@@ -575,11 +570,20 @@ export default function App() {
     let ocrLabels = 0;
     let ocrFailures = 0;
     const scope = onlySheetId ? sheetList.filter((x) => x.id === onlySheetId) : sheetList;
+    // Storey height / slab thickness: what the person typed wins; otherwise what the drawings state.
+    const det = detectStructural(sheetList);
+    const eff = {
+      storeyHeight: structural?.storeyHeight ?? det.storeyHeight,
+      slabThickness: structural?.slabThickness ?? det.slabThickness,
+    };
+    if ((eff.storeyHeight !== structural?.storeyHeight || eff.slabThickness !== structural?.slabThickness) && (det.storeyHeight || det.slabThickness)) {
+      setMetadata((m) => ({ ...m, structural: { ...m.structural, storeyHeight: m.structural?.storeyHeight ?? det.storeyHeight, slabThickness: m.structural?.slabThickness ?? det.slabThickness } }));
+    }
     const perSheet: { sheetId: string; code: string; cands: Candidate[] }[] = [];
     for (const sh of scope) {
       let cands: ReturnType<typeof readMarks> = [];
       try {
-        if (sh.dxfData) cands = readCad(sh, { storeyHeight: structural?.storeyHeight, slabThickness: structural?.slabThickness });
+        if (sh.dxfData) cands = readCad(sh, eff);
         else {
           cands = [...(sh.pdfVector ? readPdf(sh) : []), ...readMarks(sh)];
           // OCR only where the page has (almost) no text layer — scans or text exported as outlines. A page that
@@ -660,7 +664,7 @@ export default function App() {
     // The raw number of unconfirmed readings (often 100+ line totals and labels) only alarms; say what to do instead.
     const flagged = fresh.filter((i) => i.reviewStatus === "needs_review").length;
     const n = fresh.length === 1 ? "بند واحد" : fresh.length === 2 ? "بندان" : `${fresh.length} بنود`;
-    return `أُضيف ${n} مؤكدة من الجداول والمخططات.${flagged ? ` ${flagged} منها «يحتاج مراجعة» لأنه مبني على افتراض مذكور في البند.` : ""}${ocrLabels ? ` تم التقاط ${ocrLabels} رقم مطبوع.` : ""}${ocrFailures ? ` تعذرت قراءة النص في ${ocrFailures} لوحة.` : ""} ما لم يُضف (أطوال خطوط وعلامات غير مؤكدة) تجده في «راجع» إن احتجته.`;
+    return `أُضيف ${n} مؤكدة من الجداول والمخططات.${flagged ? ` ${flagged} منها «يحتاج مراجعة» لأنه مبني على افتراض مذكور في البند.` : ""}${ocrLabels ? ` تم التقاط ${ocrLabels} رقم مطبوع.` : ""}${ocrFailures ? ` تعذرت قراءة النص في ${ocrFailures} لوحة.` : ""} ${det.source.length ? `قرأت من المخطط: ${det.source.join(' و ')}.` : ''} ما لم يُضف (أطوال خطوط وعلامات غير مؤكدة) تجده في «راجع» إن احتجته.`;
   };
 
   // Reverse Link: Inspect a takeoff item on its blueprint

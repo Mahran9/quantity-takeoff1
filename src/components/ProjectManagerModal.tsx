@@ -1,4 +1,5 @@
 import React, { useState, useRef } from "react";
+import { saveBlob } from "../utils/saveFile";
 import { X, Plus, Trash2, Copy, Download, Upload, Check, AlertCircle } from "lucide-react";
 import { ProjectRecord, PROJECT_SCHEMA_VERSION } from "../types";
 import { normalizeProjectRecord, serializeProjectForBackup, markBackupDone } from "../utils/projectStorage";
@@ -56,15 +57,8 @@ export const ProjectManagerModal: React.FC<ProjectManagerModalProps> = ({
 
   const backup = (project: ProjectRecord) => {
     const blob = new Blob([serializeProjectForBackup(project)], { type: "application/json;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
     const safeCode = (project.metadata.projectCode || "project").replace(/[^a-zA-Z0-9_-]/g, "_");
-    a.download = `QTO_${safeCode}_${new Date().toISOString().slice(0, 10)}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    void saveBlob(blob, `QTO_${safeCode}_${new Date().toISOString().slice(0, 10)}.json`);
     markBackupDone(project.id);
   };
 

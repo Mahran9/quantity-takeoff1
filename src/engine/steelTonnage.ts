@@ -160,6 +160,12 @@ export function steelTonnage(
         evidence: `الإجمالي ${walls} م² ناقص نسبة فتحات تقديرية ${RULES.openingsPct}٪ (أبواب وبوابات ونوافذ)`, checks: ["النسبة تقديرية؛ عدّلها حسب الفتحات الفعلية"],
         formula: `${walls} × (1 − ${RULES.openingsPct}٪)`, layer: "جدران",
       });
+      line(x.sheetId, {
+        id: `stl-wallclad${tag}`, description: bname ? `تكسية جدران ${bname} (الشنكو) إن كانت الجدران مكسوّة` : "تكسية الجدران (الشنكو) إن كانت الجدران مكسوّة",
+        category: STEEL_CAT, dim: "area", unit: "م²", quantity: r2(walls * (1 - RULES.openingsPct / 100)), sources: ["mark"], confidence: "low", selected: false, review: true,
+        evidence: `نفس مساحة الجدران الصافية (${walls} م² ناقص ${RULES.openingsPct}٪ فتحات)؛ فعّل هذا البند وألغِ جدران البلوك إذا كانت الجدران ألواح شنكو`,
+        checks: ["لا يُحتسب مع جدران البلوك لنفس الجدار"], formula: `${walls} × (1 − ${RULES.openingsPct}٪)`, layer: "تكسية",
+      });
     }
 
     // ---- Rule-based items (not printed on the drawing): computed by the estimator's method, never pre-selected ----

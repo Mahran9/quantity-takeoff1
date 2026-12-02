@@ -1,3 +1,4 @@
+import { saveBlob } from "./saveFile";
 /**
  * Minimal, dependency-free .xlsx writer (OOXML in a "stored" ZIP).
  *
@@ -394,12 +395,5 @@ export function downloadXlsx(bytes: Uint8Array, fileName: string) {
   const blob = new Blob([bytes as BlobPart], {
     type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = fileName.endsWith(".xlsx") ? fileName : `${fileName}.xlsx`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  void saveBlob(blob, fileName.endsWith(".xlsx") ? fileName : `${fileName}.xlsx`).catch((e) => console.warn("save failed", e));
 }

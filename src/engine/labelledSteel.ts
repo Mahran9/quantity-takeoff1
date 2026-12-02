@@ -77,13 +77,65 @@ export function crossCheckLabelledSteel(perSheet: { sheetId: string; code: strin
   const seen = new Map<string, { code: string; n: number }>();
   for (const s of perSheet)
     for (const c of s.cands) {
-      if (!c.id.startsWith("lbl-")) continue;
-      const n = Number(/من (\d+) علامة/.exec(c.evidence)?.[1] || 0);
+      if (!c.id.startsWith("lbl-") && !c.id.startsWith("prl-")) continue;
+      // Labelled members compare by label count; a purlin family by its drawn length.
+      const n = c.id.startsWith("prl-") ? Math.round(c.length || 0) : Number(/من (\d+) علامة/.exec(c.evidence)?.[1] || 0);
       const prev = seen.get(c.id);
       if (prev && n && Math.abs(prev.n - n) <= 0.1 * Math.max(prev.n, n)) {
         c.selected = false;
         c.confidence = "low";
-        c.checks = [...c.checks, `اللوحة ${prev.code} تحمل نفس المقطع بعدد علامات قريب (${prev.n})؛ غالباً نفس الأعضاء مرسومة مرتين فلا تُجمع`];
+        c.checks = [...c.checks, `اللوحة ${prev.code} تحمل نفس المقطع بمقدار قريب (${prev.n})؛ غالباً نفس الأعضاء مرسومة مرتين فلا تُجمع`];
       } else if (!prev) seen.set(c.id, { code: s.code, n });
     }
+}
+
+/** Light hollow sections (purlins, girts, joists) written anywhere in the set, most written first. */
+function lightSections(sheetList: BlueprintSheet[]): { section: string; labels: number }[] {
+  const n = new Map<string, number>();
+  for (const s of sheetList)
+    for (const m of s.pdfVector?.labelledMembers || [])
+      if (/^(TUBE|SHS)/.test(m.section)) n.set(m.section, (n.get(m.section) || 0) + m.labels);
+  return [...n.entries()].map(([section, labels]) => ({ section, labels })).sort((a, b) => b.labels - a.labels);
+}
+
+/**
+ * Purlins on a labelled framing plan: they carry no label of their own but are drawn as one family of evenly spaced
+ * parallel lines. Weight = the family's drawn length × the light hollow section written most often in the set (section
+ * drawings and the member table name it). Only with a scale, only when the spacing is a believable purlin spacing
+ * (0.6–2.5 m), and always for review: the section is chosen from the set, not read on the member.
+ */
+export function readPurlinFamily(sheet: BlueprintSheet, sheetList: BlueprintSheet[]): Candidate[] {
+  const v = sheet.pdfVector;
+  const fam = v?.parallelFamily;
+  if (!fam || v?.purlinLines) return [];
+  // A framing plan: its main members are labelled many times (a section drawing names a few).
+  if ((v?.labelledMembers || []).reduce((t, m) => t + m.matched, 0) < 12) return [];
+  const scale = pageMetresPerPt(sheet);
+  if (!scale) return [];
+  const pitch = fam.pitchPt * scale.mpp;
+  if (pitch < 0.6 || pitch > 2.5) return [];
+  const metres = fam.totalPt * scale.mpp;
+  const secs = lightSections(sheetList);
+  const name = (s: string) => s.replace(/^(TUBE|SHS)/, "$1 ");
+  const others = secs.slice(1).map((s) => `${name(s.section)} (${s.labels})`);
+  const base = {
+    category: STEEL_CAT, dim: "count" as const, count: 1, sources: ["pdf" as const], confidence: "medium" as const,
+    selected: true, review: true, layer: "purlins",
+  };
+  const how = `${fam.count} خطاً متوازياً بتباعد ${r2(pitch)} م، طولها المرسوم ${r2(metres)} م بـ${scale.how}`;
+  const checks = [
+    "المدادات لا تحمل اسماً على المسقط: عُرفت من التباعد المنتظم للخطوط، فتأكد أنها المدادات لا التكسية أو الشبكة",
+    "الطول المرسوم؛ لا يشمل التراكب والوصلات",
+  ];
+  if (!secs.length)
+    return [{ ...base, dim: "linear", id: "prl-length", description: "مدادات السقف — أطوال من المخطط (المقطع غير مكتوب)", unit: "م.ط", quantity: r2(metres),
+      evidence: how, checks: [...checks, "لم يُكتب مقطع المداد في اللوحات؛ أدخل وزن المتر لتحويلها إلى طن"], formula: `${fam.totalPt} نقطة × ${scale.mpp.toFixed(5)} م/نقطة`, length: r2(metres) }];
+  const sec = secs[0].section;
+  const kg = labelKgPerM(sec)!;
+  return [{
+    ...base, id: `prl-${sec}`, description: `مدادات ${name(sec)} — خطوط متوازية على المخطط`, unit: "طن", quantity: r2((metres * kg) / 1000),
+    evidence: `${how} × ${kg} كجم/م (المقطع الأكثر كتابة في اللوحات: ${secs[0].labels} مرة)`,
+    checks: [...checks, ...(others.length ? [`مقاطع خفيفة أخرى مكتوبة في اللوحات: ${others.join("، ")} — قد تكون مدادات جانبية أو أجزاء بمقطع مختلف`] : [])],
+    formula: `${r2(metres)} × ${kg} ÷ 1000`, length: r2(metres),
+  }];
 }

@@ -2,7 +2,7 @@ import * as pdfjsLib from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { PdfVectorSummary, VisualSearchToken } from "../types";
 import { extractVectorPaths } from "./pdfVector";
-import { findPurlinLines } from "./purlinLines";
+import { findParallelFamily, findPurlinLines } from "./purlinLines";
 import { findLabelledMembers } from "./labelledMembers";
 import { analyzePdfPaths, calibrateScale, extractTextScale, parseDimensionNumbers, summarizePdfPage } from "./pdfPlan";
 
@@ -156,7 +156,12 @@ async function renderLoadedPage(
       // Section names written along members (steel framing plans): the drawn line under each label.
       if (vector) {
         const lm = findLabelledMembers(ext.paths, textContent.items as any);
-        if (lm.length) vector.labelledMembers = lm;
+        if (lm.length) {
+          vector.labelledMembers = lm;
+          // A plan whose members are labelled: its evenly spaced family of light lines (purlins) is kept for the engine.
+          const fam = findParallelFamily(ext.paths);
+          if (fam) vector.parallelFamily = fam;
+        }
       }
     }
   } catch (e) {

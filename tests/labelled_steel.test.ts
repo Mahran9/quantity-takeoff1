@@ -4,7 +4,8 @@
  */
 import { strict as assert } from "node:assert";
 import { findLabelledMembers, sectionKey } from "../src/utils/labelledMembers";
-import { readLabelledSteel, labelKgPerM, crossCheckLabelledSteel } from "../src/engine/labelledSteel";
+import { readLabelledSteel, labelKgPerM, crossCheckLabelledSteel, readPurlinFamily } from "../src/engine/labelledSteel";
+import { findParallelFamily } from "../src/utils/purlinLines";
 import { calibrateScale } from "../src/utils/pdfPlan";
 
 const line = (ax: number, ay: number, bx: number, by: number, extra: any = {}) =>
@@ -54,6 +55,28 @@ const per = [{ sheetId: "a", code: "S-13", cands: [{ ...c }] }, { sheetId: "b", 
 crossCheckLabelledSteel(per);
 assert.equal(per[0].cands[0].selected, true);
 assert.equal(per[1].cands[0].selected, false);
+
+// Purlins: 20 thin red bars (each a 200 pt tube drawn as two edges 0.4 apart, each edge two filled triangles), 5 pt apart.
+const tri = (pts: number[][]) => ({ points: pts, closed: true, stroked: false, filled: true, isDashed: false, lineWidth: 0, color: "FF0000" }) as any;
+const bars: any[] = [];
+for (let i = 0; i < 20; i++)
+  for (const y of [10 + i * 5, 10.4 + i * 5])
+    bars.push(tri([[0, y + 0.36], [0, y], [200, y + 0.36]]), tri([[0, y], [200, y + 0.36], [200, y]]));
+const fam = findParallelFamily([...bars, line(0, 0, 0, 300), line(100, 0, 100, 300)])!;
+assert.equal(fam.orientation, "h");
+assert.equal(fam.count, 20);
+assert.ok(Math.abs(fam.pitchPt - 5) < 0.1 && Math.abs(fam.totalPt - 4000) < 1, JSON.stringify(fam));
+// The plan has labelled rafters and a scale; the section drawing names the tube → 800 m × 3.64 kg/m = 2.91 t, for review.
+const plan: any = { ...sheet, id: "p", pdfVector: { ...sheet.pdfVector, labelledMembers: [{ section: "IPE220", labels: 20, matched: 20, lines: 5, lengthPt: 1000 }], parallelFamily: fam } };
+const detail: any = { id: "d", code: "S-17", pdfVector: { labelledMembers: [{ section: "TUBE80X40X2", labels: 3, matched: 3, lines: 3, lengthPt: 30 }] } };
+const [pr] = readPurlinFamily(plan, [plan, detail]);
+assert.equal(pr.unit, "طن");
+assert.equal(pr.quantity, 2.91);
+assert.equal(pr.review, true);
+// No light section written anywhere → a length for review, no weight guessed.
+assert.equal(readPurlinFamily(plan, [plan])[0].unit, "م.ط");
+// No scale → nothing.
+assert.equal(readPurlinFamily({ ...plan, calibration: undefined }, [plan, detail]).length, 0);
 
 // Grid bubble numbers (1 … 49) are not dimensions: alone they give no scale.
 const grid = Array.from({ length: 49 }, (_, i) => i + 1);

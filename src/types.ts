@@ -189,6 +189,8 @@ export interface PdfVectorSummary {
   purlinLines?: { orientation: "v" | "h"; count: number; pitchPt: number; coveragePt: number };
   /** Section names written along members (IPE 220, ROD DIA 16 …) with the drawn lines they sit on (utils/labelledMembers). */
   labelledMembers?: { section: string; labels: number; matched: number; lines: number; lengthPt: number }[];
+  /** On a labelled framing plan: the evenly spaced family of parallel lines of one colour (purlins), utils/purlinLines. */
+  parallelFamily?: { orientation: "v" | "h"; count: number; pitchPt: number; totalPt: number; coveragePt: number };
 }
 
 export interface BlueprintSheet {

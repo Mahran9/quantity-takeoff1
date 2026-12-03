@@ -33,6 +33,8 @@ interface BOQViewProps {
   onOpenQuotation: () => void;
   onOpenSettings: () => void;
   onOpenPriceBook?: () => void;
+  /** Exports and keeps a copy in the project; without it the file is only downloaded. */
+  onExportExcel?: () => void;
 }
 
 const n2 = (v: number) => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -48,6 +50,7 @@ export const BOQView: React.FC<BOQViewProps> = ({
   onOpenQuotation,
   onOpenSettings,
   onOpenPriceBook,
+  onExportExcel,
 }) => {
   const [displayMode, setDisplayMode] = useState<"quotation" | "by-sheet" | "consolidated">("quotation");
   const [searchQuery, setSearchQuery] = useState("");
@@ -147,7 +150,7 @@ export const BOQView: React.FC<BOQViewProps> = ({
             </button>
 
             <button
-              onClick={() => exportBoqToExcel(metadata, sheets, takeoffItems, company)}
+              onClick={() => (onExportExcel ? onExportExcel() : exportBoqToExcel(metadata, sheets, takeoffItems, company))}
               className="flex items-center justify-center gap-2 whitespace-nowrap order-first sm:order-none px-3.5 py-3 sm:py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-sm sm:text-xs font-bold transition-all"
               title="تصدير ملف Excel شامل (عرض السعر + الموحد + صفحة لكل مخطط)"
             >

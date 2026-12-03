@@ -164,11 +164,12 @@ const DeleteDialog: React.FC<{ project: ProjectRecord; onCancel: () => void; onC
   const sheets = project.sheets.filter((s) => s.fileName !== "لم يتم رفع ملف بعد").length;
   const items = project.takeoffItems.length;
   const files = project.contract?.files.length ?? 0;
+  const tables = project.tables?.length ?? 0;
   return (
     <BottomSheet label="حذف المشروع" onClose={onCancel}>
       <p className="text-[14px] font-extrabold leading-7 text-slate-900">حذف «{project.metadata.projectName}»؟</p>
       <p className="mt-1 text-[13px] font-semibold leading-6 text-slate-600">
-        يُحذف من هذا الجهاز نهائياً مع {sheets} لوحة و{items} بند حصر وعرض السعر{files ? ` و${files} ملف عقد` : " والعقد"} ومراحل التنفيذ وسجل التعديلات. لا يمكن التراجع عن الحذف.
+        يُحذف من هذا الجهاز نهائياً مع {sheets} لوحة و{items} بند حصر وعرض السعر{files ? ` و${files} ملف عقد` : " والعقد"}{tables ? ` و${tables} جدول كميات محفوظ` : ""} ومراحل التنفيذ وسجل التعديلات. لا يمكن التراجع عن الحذف.
       </p>
       <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] font-semibold leading-6 text-amber-900">
         إن أردت الاحتفاظ بنسخة، ألغِ واحفظ نسخة احتياطية من «نسخ احتياطي واستيراد» أولاً.

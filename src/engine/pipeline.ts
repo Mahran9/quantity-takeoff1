@@ -11,6 +11,7 @@ import { readWrittenSizes } from "./writtenSizes";
 import { crossCheckLabelledSteel, readLabelledSteel, readPurlinFamily } from "./labelledSteel";
 import { LabelledQty } from "../utils/ocrLabels";
 import { readBasePlates } from "./basePlates";
+import { earthworks } from "./earthworks";
 
 export interface TakeoffRun {
   perSheet: { sheetId: string; cands: Candidate[] }[];
@@ -96,6 +97,11 @@ export async function runTakeoff(
   for (const { sheetId, cand } of readBasePlates(sheetList, eff.steelBaseMark)) {
     const f = final.find((x) => x.sheetId === sheetId) || (final.push({ sheetId, cands: [] }), final[final.length - 1]);
     f.cands.push(cand);
+  }
+  // Excavation, backfill and the replacement-layer area, from the ground-beam floor and the buried concrete read above.
+  for (const { sheetId, cand } of earthworks(final, { excavationDepth: eff.excavationDepth })) {
+    const f = final.find((x) => x.sheetId === sheetId);
+    if (f) f.cands.push(cand);
   }
   for (const f of final) f.cands = f.cands.map((c) => applyTrustGates(c, eff));
   return { perSheet: final, toReview, ocrLabels, ocrFailures, touched };

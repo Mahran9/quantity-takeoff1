@@ -638,6 +638,7 @@ export default function App() {
       slabThickness: structural?.slabThickness ?? det.slabThickness,
       footingDepth: structural?.footingDepth,
       steelBaseMark: structural?.steelBaseMark,
+      excavationDepth: structural?.excavationDepth,
     };
     if ((eff.storeyHeight !== structural?.storeyHeight || eff.slabThickness !== structural?.slabThickness) && (det.storeyHeight || det.slabThickness)) {
       setMetadata((m) => ({ ...m, structural: { ...m.structural, storeyHeight: m.structural?.storeyHeight ?? det.storeyHeight, slabThickness: m.structural?.slabThickness ?? det.slabThickness } }));

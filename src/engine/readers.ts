@@ -9,7 +9,9 @@ import { pdfScaleDenominator } from "../utils/sheetScale";
 /** CAD geometry reader: layers, closed shapes, blocks (already parsed when the file was uploaded). */
 export interface CadAssumptions { wallHeight?: number; footingDepth?: number; slabThickness?: number; floorSlabThickness?: number; storeyHeight?: number;
   /** The mark the person said stands for one steel column base (e.g. C2): counts base plates and anchors. */
-  steelBaseMark?: string }
+  steelBaseMark?: string;
+  /** Natural ground to the underside of the blinding (m): excavation and backfill. */
+  excavationDepth?: number }
 
 export function readCad(sheet: BlueprintSheet, a: CadAssumptions = {}): Candidate[] {
   const dxf = sheet.dxfData;

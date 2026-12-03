@@ -601,6 +601,7 @@ export function readCadMembers(dxf: any, a: MemberAssumptions = {}): Candidate[]
     const t = a.slabThickness && a.slabThickness > 0 ? a.slabThickness : 0;
     if (suspended || groundBeams) {
       const area = enclosedArea(spans);
+      const perimeter = lastEnclosedPerimeter();
       if (area > 20) {
         if (suspended) out.push({
           id: `cadm-${gi}-S`,
@@ -622,6 +623,8 @@ export function readCadMembers(dxf: any, a: MemberAssumptions = {}): Candidate[]
           sources: ["cad"], confidence: "medium",
           evidence: `المساحة داخل محيط الميدات الخارجية = ${r1(area)} م² — اضربها في سمك الأرضية`,
           checks: ["سمك الأرضية غير مأخوذ من الرسم"], selected: true, formula: "المساحة", review: true,
+          // Outline length of the floor: the earthworks read the building footprint and its working margin from it.
+          length: r3(perimeter),
         });
       }
     }
@@ -707,7 +710,20 @@ export function enclosedArea(spans: { x0: number; y0: number; x1: number; y1: nu
       grow[k] = grow[c] + 1; q2.push(k);
     }
   }
-  let inside = 0;
-  for (let k = 0; k < W * Hh; k++) if (grow[k] < 0) inside++;
+  let inside = 0, edges = 0;
+  for (let k = 0; k < W * Hh; k++) {
+    if (grow[k] >= 0) continue;
+    inside++;
+    const i = k % W, j = (k - i) / W;
+    // Grid-cell edges between the floor and the rest: the outline length (exact for walls along the axes).
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const ni = i + di, nj = j + dj;
+      if (ni < 0 || nj < 0 || ni >= W || nj >= Hh || grow[nj * W + ni] >= 0) edges++;
+    }
+  }
+  lastPerimeter = edges * cell;
   return inside * cell * cell;
 }
+/** Outline length of the last area {@link enclosedArea} measured (m). */
+let lastPerimeter = 0;
+export const lastEnclosedPerimeter = () => lastPerimeter;

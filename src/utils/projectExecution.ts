@@ -1,4 +1,4 @@
-import { PhaseUpdate, ProjectContract, ProjectFileRef, ProjectPhase } from "../types";
+import { PhaseUpdate, ProjectContract, ProjectFileRef, ProjectPhase, SavedTable } from "../types";
 
 /* Contract and execution phases of a project: pure logic, used by the screens, storage and tests. */
 
@@ -146,3 +146,17 @@ export function normalizePhases(raw: any): ProjectPhase[] | undefined {
 }
 
 export const fmtSize = (b: number) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} م.ب` : `${Math.max(1, Math.round(b / 1024))} ك.ب`);
+
+export function normalizeTables(raw: any): SavedTable[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  return raw.flatMap((t): SavedTable[] => {
+    const f = normalizeFileRef(t);
+    if (!f) return [];
+    return [{ ...f, items: Math.max(0, Math.round(Number(t.items) || 0)), total: Math.max(0, Number(t.total) || 0), scope: t.scope === "selection" ? "selection" : "all" }];
+  });
+}
+
+/** Every file a project keeps in storage (contract files and saved quantity tables). */
+export function projectFileIds(p: { contract?: ProjectContract; tables?: SavedTable[] }): string[] {
+  return [...(p.contract?.files ?? []), ...(p.tables ?? [])].map((f) => f.id);
+}

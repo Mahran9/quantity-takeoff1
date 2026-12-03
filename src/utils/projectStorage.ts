@@ -1,5 +1,5 @@
 import { CompanyProfile, EMPTY_COMPANY_PROFILE, PROJECT_SCHEMA_VERSION, ProjectQuotation, ProjectRecord, BlueprintSheet } from "../types";
-import { normalizeContract, normalizePhases } from "./projectExecution";
+import { normalizeContract, normalizePhases, normalizeTables, projectFileIds } from "./projectExecution";
 
 /**
  * Local-first storage (IndexedDB).
@@ -211,6 +211,7 @@ export function normalizeProjectRecord(raw: any, forceNewId?: string): ProjectRe
     ...(raw.quotation && typeof raw.quotation === "object" ? { quotation: normalizeQuotation(raw.quotation) } : {}),
     ...(normalizeContract(raw.contract) ? { contract: normalizeContract(raw.contract) } : {}),
     ...(normalizePhases(raw.phases) ? { phases: normalizePhases(raw.phases) } : {}),
+    ...(normalizeTables(raw.tables)?.length ? { tables: normalizeTables(raw.tables) } : {}),
     updatedAt: new Date().toISOString(),
     schemaVersion: PROJECT_SCHEMA_VERSION,
   };
@@ -457,7 +458,7 @@ export function purgeProjectFromStorage(projectId: string): Promise<boolean> {
 }
 
 /* ------------------------------------------------------------------ */
-/* Files kept inside a project (contract, annexes)                      */
+/* Files kept inside a project (contract, annexes, exported quantity tables)                      */
 /* ------------------------------------------------------------------ */
 
 const fileKey = (projectId: string, fileId: string) => `file:${projectId}:${fileId}`;
@@ -486,7 +487,7 @@ export async function copyProjectFiles(fromId: string, toId: string, fileIds: st
 
 /** The project's files, for a backup that must restore everything. */
 export async function projectFilesForBackup(project: ProjectRecord): Promise<BackupAttachment[]> {
-  const ids = project.contract?.files.map((f) => f.id) ?? [];
+  const ids = projectFileIds(project);
   if (!ids.length) return [];
   try {
     const recs = await idbGetMany<{ dataUrl: string }>(ids.map((id) => fileKey(project.id, id)));
@@ -499,7 +500,7 @@ export async function projectFilesForBackup(project: ProjectRecord): Promise<Bac
 /** Writes the files of an imported backup under the project's (new) id; only files the project lists. */
 export async function restoreProjectFiles(project: ProjectRecord, attachments: unknown): Promise<number> {
   if (!Array.isArray(attachments)) return 0;
-  const wanted = new Set(project.contract?.files.map((f) => f.id) ?? []);
+  const wanted = new Set(projectFileIds(project));
   const puts: [string, unknown][] = [];
   for (const a of attachments as any[]) {
     if (a && typeof a.id === "string" && wanted.has(a.id) && typeof a.dataUrl === "string" && a.dataUrl.startsWith("data:")) {

@@ -3,7 +3,7 @@
  * written marks counted, closed shapes measured.
  */
 import { strict as assert } from "node:assert";
-import { buildDxfToolData, explodeDxf, sameBlockInserts } from "../src/utils/dxfGeometry";
+import { buildDxfToolData, explodeDxf, sameBlockInserts, pickPrim } from "../src/utils/dxfGeometry";
 import { similarLines, closedShapeAt, textMatches } from "../src/utils/smartTakeoff";
 
 // 100 × 70 m drawing fitted into the 920 × 620 drawable stage area (height-limited).
@@ -61,4 +61,14 @@ assert.ok(Math.abs(slab.areaPt2 * mPerPt * mPerPt - 200) < 0.5, `slab ${slab.are
 const t = textMatches(td.tokens, at(70.5, 50.5), 0.01)!;
 assert.equal(t.text, "C2");
 assert.equal(t.hits.length, 3, "MTEXT formatting codes and spaces ignored");
+// Picking a line (CAD properties): layer, length, and area for a closed outline; drawing coordinates under the pointer.
+const pk = pickPrim(td.geom, at(30, 10.05), 2)!;
+assert.equal(td.primLayer[pk.index], "WALL");
+assert.ok(Math.abs(pk.lengthPt * mPerPt - 50) < 0.05, "picked wall 50 m");
+const ps = pickPrim(td.geom, at(20.02, 45), 2)!;
+assert.equal(td.primLayer[ps.index], "SLAB");
+assert.ok(ps.closed && Math.abs(ps.areaPt2 * mPerPt * mPerPt - 200) < 0.5 && Math.abs(ps.lengthPt * mPerPt - 60) < 0.05);
+assert.equal(pickPrim(td.geom, at(70, 5), 2), null);
+const w = td.toWorld(at(30, 45).x * 1000, at(30, 45).y * 700);
+assert.ok(Math.abs(w.x - 30) < 1e-6 && Math.abs(w.y - 45) < 1e-6, "stage px back to drawing coordinates");
 console.log("PASS dxf_tools");

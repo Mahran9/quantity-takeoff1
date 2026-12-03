@@ -116,7 +116,15 @@ function hash32(s: string): number {
   return h >>> 0;
 }
 
-export interface DxfToolData { geom: PageGeometry; tokens: TextToken[]; inserts: { name: string; x: number; y: number }[] }
+export interface DxfToolData {
+  geom: PageGeometry;
+  tokens: TextToken[];
+  inserts: { name: string; x: number; y: number }[];
+  /** Per drawn line: its layer and whether it came from a block (by block name). */
+  primLayer: string[];
+  /** Stage px → drawing coordinates (file units), for the coordinates read-out. */
+  toWorld: (stageX: number, stageY: number) => { x: number; y: number };
+}
 
 /**
  * The drawing fitted like renderDxfToCanvas (bounds, 40 px padding, y up → down) and expressed as fractions of the
@@ -152,7 +160,8 @@ export function buildDxfToolData(summary: { bounds: any; viewBounds?: any; parse
     const hh = Math.max(4, t.h * scale) / DXF_STAGE_H, ww = Math.max(8, t.text.length * t.h * scale * 0.6) / DXF_STAGE_W;
     return { text: t.text, x: fx(t.x), y: fy(t.y) - hh, w: ww, h: hh };
   });
-  return { geom, tokens, inserts: inserts.map((s) => ({ name: s.name, x: fx(s.x), y: fy(s.y) })) };
+  const toWorld = (sx: number, sy: number) => ({ x: minX + (sx - ox) / scale, y: minY + (DXF_STAGE_H - sy - oy) / scale });
+  return { geom, tokens, inserts: inserts.map((s) => ({ name: s.name, x: fx(s.x), y: fy(s.y) })), primLayer: prims.map((p) => p.layer), toWorld };
 }
 
 /** The block insert nearest the tap (within `tolFrac` of the stage width) and every insert of the same block. */
@@ -165,4 +174,38 @@ export function sameBlockInserts(inserts: { name: string; x: number; y: number }
   if (!pick) return null;
   const name = pick.name;
   return { name, hits: inserts.filter((s) => s.name === name) };
+}
+
+/**
+ * The drawn line under a tap (within `tolPt` page points): its index, length and, for a closed one, its area, in
+ * page points (see buildDxfToolData for metres).
+ */
+export function pickPrim(g: PageGeometry, tapFrac: XY, tolPt: number): { index: number; lengthPt: number; areaPt2: number; closed: boolean } | null {
+  const tx = tapFrac.x * g.vpW, ty = tapFrac.y * g.vpH;
+  let best = tolPt, pick = -1;
+  const n = g.starts.length - 1;
+  for (let i = 0; i < n; i++) {
+    const a = g.starts[i], b = g.starts[i + 1];
+    const closed = (g.flags[i] & F_CLOSED) !== 0;
+    const last = closed ? b : b - 1;
+    for (let k = a; k < last; k++) {
+      const k2 = k + 1 < b ? k + 1 : a;
+      const x1 = g.coords[k * 2] * g.vpW, y1 = g.coords[k * 2 + 1] * g.vpH, x2 = g.coords[k2 * 2] * g.vpW, y2 = g.coords[k2 * 2 + 1] * g.vpH;
+      const dx = x2 - x1, dy = y2 - y1, L2 = dx * dx + dy * dy;
+      const t = L2 ? Math.max(0, Math.min(1, ((tx - x1) * dx + (ty - y1) * dy) / L2)) : 0;
+      const d = Math.hypot(x1 + t * dx - tx, y1 + t * dy - ty);
+      if (d < best) { best = d; pick = i; }
+    }
+  }
+  if (pick < 0) return null;
+  const a = g.starts[pick], b = g.starts[pick + 1], closed = (g.flags[pick] & F_CLOSED) !== 0;
+  let len = 0, area = 0;
+  for (let k = a; k < b; k++) {
+    const k2 = k + 1 < b ? k + 1 : a;
+    if (k2 === a && !closed) break;
+    const x1 = g.coords[k * 2] * g.vpW, y1 = g.coords[k * 2 + 1] * g.vpH, x2 = g.coords[k2 * 2] * g.vpW, y2 = g.coords[k2 * 2 + 1] * g.vpH;
+    len += Math.hypot(x2 - x1, y2 - y1);
+    area += x1 * y2 - x2 * y1;
+  }
+  return { index: pick, lengthPt: len, areaPt2: closed ? Math.abs(area) / 2 : 0, closed };
 }

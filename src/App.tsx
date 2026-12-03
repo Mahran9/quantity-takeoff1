@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { DraftingCompass, FolderOpen } from "lucide-react";
 import { BlueprintViewer } from "./components/BlueprintViewer";
 import { TakeoffTable } from "./components/TakeoffTable";
 import { BOQView } from "./components/BOQView";
@@ -171,6 +172,8 @@ export default function App() {
   const [tab, setTab] = useState<Tab>("projects");
   const [projectSettingsOpen, setProjectSettingsOpen] = useState(false);
   const [drawingOpen, setDrawingOpen] = useState(false);
+  /** The upload was started from «العارض»: show the new drawing there once it is read. */
+  const openInViewerRef = useRef(false);
 
   // Undo history stack (up to 20 snapshots for current session)
   const [historyStack, setHistoryStack] = useState<HistorySnapshot[]>([]);
@@ -707,7 +710,7 @@ export default function App() {
       }
     }
 
-    setDrawingOpen(true);
+    setTab("viewer");
   };
 
   // Sheet handlers
@@ -719,7 +722,8 @@ export default function App() {
     setActiveSheetId(newSheets[0].id);
     setItemsAllSheets(true);
     setDrawingOpen(false);
-    setTab("items");
+    setTab(openInViewerRef.current ? "viewer" : "items");
+    openInViewerRef.current = false;
     setNotice(newSheets.length > 1 ? `جارٍ قراءة ${newSheets.length} لوحات وحصر الكميات…` : "جارٍ قراءة المخطط وحصر الكميات…");
     setReadMsg("");
     let msg: string;
@@ -917,7 +921,7 @@ export default function App() {
     const sh = sheets.find((x) => x.id === pend?.sheetId) || currentSheet;
     if (!sh) return;
     setActiveSheetId(sh.id);
-    setDrawingOpen(true);
+    setTab("viewer");
   };
 
   const handleDuplicateProject = (prjId: string) => {
@@ -972,6 +976,7 @@ export default function App() {
   }
 
   // Contract and phases belong to the open project: the menu shows it as «الرئيسية».
+  const viewerSheet = currentSheet && currentSheet.fileName !== "لم يتم رفع ملف بعد" ? currentSheet : sheets.find((x) => x.fileName !== "لم يتم رفع ملف بعد");
   const navTab: Tab = tab === "contract" || tab === "phases" ? "home" : tab;
   const approvedSubtotal = buildQuotation(takeoffItems.filter((i) => i.reviewStatus === "approved" || !!i.isVerified), metadata.taxRate).subtotal;
 
@@ -1044,6 +1049,17 @@ export default function App() {
             />
           )}
 
+          {tab === "viewer" && !viewerSheet && (
+            <div className="mt-10 flex flex-col items-center gap-4 rounded-3xl border border-dashed border-slate-300 px-6 py-12 text-center">
+              <DraftingCompass className="h-12 w-12 text-teal-600" />
+              <h1 className="text-xl font-extrabold text-slate-900">عارض المخططات</h1>
+              <p className="max-w-sm text-[14px] font-semibold leading-7 text-slate-500">افتح ملف أوتوكاد DWG أو DXF أو لوحة PDF: تراه بخلفية داكنة كبرامج الأوتوكاد، بطبقاته وإحداثياته، وتقيس وتعدّ عليه مباشرة.</p>
+              <button onClick={() => { openInViewerRef.current = true; setIsUploadOpen(true); }} className="qto-cta flex h-12 items-center gap-2 rounded-xl px-6 text-[15px]">
+                <FolderOpen className="h-5 w-5" /> فتح ملف
+              </button>
+            </div>
+          )}
+
           {tab === "sheets" && (
             <SheetsScreen
               sheets={sheets.filter((x) => x.fileName !== "لم يتم رفع ملف بعد")}
@@ -1051,7 +1067,7 @@ export default function App() {
               currencySymbol={metadata.currencySymbol}
               onOpen={(id) => {
                 setActiveSheetId(id);
-                setDrawingOpen(true);
+                setTab("viewer");
               }}
               onDelete={handleDeleteSheet}
               onUpload={() => setIsUploadOpen(true)}
@@ -1131,12 +1147,14 @@ export default function App() {
         counts={{ sheets: sheets.length, items: takeoffItems.filter((i) => i.reviewStatus !== "rejected").length }}
       />
 
-      {drawingOpen && currentSheet && (
+      {tab === "viewer" && viewerSheet && (
         <DrawingScreen
-          sheet={currentSheet}
+          embedded
+          onOpenFile={() => { openInViewerRef.current = true; setIsUploadOpen(true); }}
+          sheet={viewerSheet}
           sheets={sheets}
           itemCount={currentSheetItems.length}
-          onBack={() => setDrawingOpen(false)}
+          onBack={() => setTab("sheets")}
           onSelectSheet={setActiveSheetId}
           onAnalyze={() => setIsAnalyzeOpen(true)}
           onAuto={() => autoTakeoffAll(currentSheet.id)}
@@ -1288,7 +1306,7 @@ export default function App() {
           setIsSettingsOpen(true);
         }}
       />
-      {!drawingOpen && <SaveStatusBar
+      {tab !== "viewer" && <SaveStatusBar
         notice={storageNotice && `${storageNotice.kind}` !== noticeDismissed ? storageNotice : null}
         onBackup={handleBackupActive}
         onDismiss={() => {

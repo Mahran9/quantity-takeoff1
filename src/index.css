@@ -832,8 +832,8 @@ html.theme-fade, html.theme-fade * { transition: background-color 0.4s ease, col
 .qto-pop-in { animation: qto-fade 0.16s ease-out both; }
 .hero-card, :root[data-theme="dark"] .hero-card { background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: none; }
 .hero-card::after { display: none; }
-.nav-bottom { grid-template-columns: repeat(5, 1fr); }
-.nav-bottom button .pill { width: 52px; }
+.nav-bottom { grid-template-columns: repeat(6, 1fr); }
+.nav-bottom button .pill { width: 46px; }
 /* The details drawer slides in from the side: motion that confirms the action, kept short. */
 @keyframes qto-drawer-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (min-width: 640px) { .qto-drawer { animation: qto-drawer-in 0.18s ease-out both; } }

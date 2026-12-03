@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { ArrowRight, ChevronDown, ScanLine, Check, Loader2 } from "lucide-react";
+import { ArrowRight, ChevronDown, ScanLine, Check, Loader2, FolderOpen } from "lucide-react";
 import { BlueprintSheet } from "../types";
 
 interface Props {
@@ -15,10 +15,14 @@ interface Props {
   side?: React.ReactNode;
   /** The item shown on the drawing; on phones choosing one switches back to the drawing tab. */
   focusedId?: string | null;
+  /** «العارض» page: sits beside the side menu and above the bottom bar instead of covering them. */
+  embedded?: boolean;
+  /** Open a drawing file (PDF, DXF, DWG, image) straight from the viewer. */
+  onOpenFile?: () => void;
 }
 
 /** The drawing is the workspace: a slim bar on top, the drawing, and its items beside it (or a second tab on phones). */
-export const DrawingScreen: React.FC<Props> = ({ sheet, sheets, itemCount, onBack, onSelectSheet, onAnalyze, onAuto, children, side, focusedId }) => {
+export const DrawingScreen: React.FC<Props> = ({ sheet, sheets, itemCount, onBack, onSelectSheet, onAnalyze, onAuto, children, side, focusedId, embedded, onOpenFile }) => {
   const [pick, setPick] = useState(false);
   const [view, setView] = useState<"drawing" | "items">("drawing");
   useEffect(() => { if (focusedId) setView("drawing"); }, [focusedId]);
@@ -32,7 +36,7 @@ export const DrawingScreen: React.FC<Props> = ({ sheet, sheets, itemCount, onBac
     finally { setReading(false); }
   };
   return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-white qto-fade-in" dir="rtl">
+    <div className={`${embedded ? "fixed inset-x-0 top-0 bottom-[68px] md:bottom-0 md:right-64 z-20" : "fixed inset-0 z-40"} flex flex-col bg-white qto-fade-in`} dir="rtl">
       <div className="h-14 shrink-0 flex items-center gap-2 px-2.5 border-b border-slate-200 bg-white relative">
         <button onClick={onBack} aria-label="رجوع" className="grid h-10 w-10 place-items-center rounded-xl text-slate-700 hover:bg-slate-100">
           <ArrowRight className="w-5 h-5" />
@@ -49,6 +53,11 @@ export const DrawingScreen: React.FC<Props> = ({ sheet, sheets, itemCount, onBac
         <button onClick={onAnalyze} className="flex h-10 items-center rounded-xl border border-slate-300 px-3 text-[13px] font-bold text-slate-800">
           راجع
         </button>
+        {onOpenFile && (
+          <button onClick={onOpenFile} className="flex h-10 items-center gap-1.5 rounded-xl border border-slate-300 px-3 text-[13px] font-bold text-slate-800" title="فتح ملف PDF أو DWG أو DXF">
+            <FolderOpen className="w-[18px] h-[18px]" /><span className="hidden sm:inline">فتح ملف</span>
+          </button>
+        )}
 
         {pick && (
           <>

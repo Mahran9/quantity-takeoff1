@@ -25,6 +25,12 @@ import {
   Type,
   Spline,
   Pentagon,
+  Expand,
+  Maximize2,
+  Minimize2,
+  Contrast,
+  Search,
+  Crosshair,
 } from "lucide-react";
 import {
   BlueprintSheet,
@@ -35,13 +41,13 @@ import {
   ReviewStatus,
 } from "../types";
 import { sampleDrawingsSvg } from "../data/sampleBlueprints";
-import { renderDxfToCanvas, dxfMetersPerCanvasPixel, ParsedDxfResult } from "../utils/dxfParser";
+import { renderDxfToCanvas, dxfMetersPerCanvasPixel, ParsedDxfResult, DXF_DARK_BG, getLayerColor } from "../utils/dxfParser";
 import { onPaperColor } from "../utils/paperColor";
 import { ptToMetres, stagePxPerPt } from "../utils/pdfPlan";
 import { pdfScaleDenominator, staleScale } from "../utils/sheetScale";
 import { loadGeometry, pageGeometryKey, PageGeometry } from "../utils/sheetGeometry";
 import { closedShapeAt, similarLines, similarSymbols, textMatches } from "../utils/smartTakeoff";
-import { buildDxfToolData, sameBlockInserts } from "../utils/dxfGeometry";
+import { buildDxfToolData, sameBlockInserts, pickPrim } from "../utils/dxfGeometry";
 
 interface BlueprintViewerProps {
   sheet: BlueprintSheet;
@@ -159,6 +165,24 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
   const [smartMsg, setSmartMsg] = useState("");
   const [sameDir, setSameDir] = useState(true);
   const lastTapRef = useRef<{ x: number; y: number } | null>(null);
+  // CAD look: black model space by default (as in DWG programs); the choice is kept on this device.
+  const [cadDark, setCadDark] = useState(() => { try { return localStorage.getItem("qto-cad-dark") !== "0"; } catch { return true; } });
+  useEffect(() => { try { localStorage.setItem("qto-cad-dark", cadDark ? "1" : "0"); } catch { /* private mode */ } }, [cadDark]);
+  const [layerQuery, setLayerQuery] = useState("");
+  /** A drawn line picked in «تصفح» (DXF): its layer and size, like a CAD properties panel. */
+  const [picked, setPicked] = useState<{ layer: string; length: number; area: number; closed: boolean; d: string } | null>(null);
+  const coordRef = useRef<HTMLSpanElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [isFull, setIsFull] = useState(false);
+  useEffect(() => {
+    const on = () => setIsFull(document.fullscreenElement === rootRef.current && !!rootRef.current);
+    document.addEventListener("fullscreenchange", on);
+    return () => document.removeEventListener("fullscreenchange", on);
+  }, []);
+  const toggleFull = () => {
+    if (document.fullscreenElement) void document.exitFullscreen?.();
+    else void rootRef.current?.requestFullscreen?.().catch(() => undefined);
+  };
 
   const viewStateBySheetRef = useRef<Record<string, { zoom: number; pan: { x: number; y: number } }>>({});
 
@@ -177,6 +201,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
     setSelectedPinId(null);
     setSmart(null);
     setSmartMsg("");
+    setPicked(null);
   }, [sheet.id]);
 
   // The page's drawn lines, kept at upload (older uploads have none: the smart tools then ask for a new upload).
@@ -193,17 +218,6 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
     viewStateBySheetRef.current[sheet.id] = { zoom, pan };
   }, [sheet.id, zoom, pan]);
 
-  useEffect(() => {
-    if (sheet.fileType === "dxf" && sheet.dxfRawSummary && dxfCanvasRef.current) {
-      const targetLayer = focusedItem?.sourceDetails?.layer;
-      renderDxfToCanvas(
-        dxfCanvasRef.current,
-        sheet.dxfRawSummary as ParsedDxfResult,
-        dxfLayerState,
-        targetLayer
-      );
-    }
-  }, [sheet, dxfLayerState, focusedItem]);
 
   // Stage pixel -> metres. A person's own calibration wins; otherwise the scale the PDF reader verified from the drawing's
   // own dimension numbers is used (stage = page fitted into 1000x700, so one stage pixel is a fixed number of PDF points).
@@ -240,6 +254,27 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
   const stageOx = (size.w - STAGE_W) / 2;
   const stageOy = (size.h - STAGE_H) / 2;
 
+  // A DXF/DWG is drawn like a CAD program: into a screen-sized canvas, re-drawn sharp at every zoom and pan.
+  const dxfView = sheet.fileType === "dxf" && !!sheet.dxfRawSummary && !sheet.imageUrl;
+  useEffect(() => {
+    const c = dxfCanvasRef.current;
+    if (!dxfView || !c) return;
+    const id = requestAnimationFrame(() => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(1, Math.round(size.w * dpr)), h = Math.max(1, Math.round(size.h * dpr));
+      if (c.width !== w) c.width = w;
+      if (c.height !== h) c.height = h;
+      renderDxfToCanvas(c, sheet.dxfRawSummary as ParsedDxfResult, dxfLayerState, focusedItem?.sourceDetails?.layer, {
+        dark: cadDark,
+        view: { stageW: STAGE_W, stageH: STAGE_H, zoom, panX: pan.x, panY: pan.y, stageOx, stageOy, dpr },
+      });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [sheet, dxfView, dxfLayerState, focusedItem, zoom, pan, size, cadDark, stageOx, stageOy]);
+
+  const setAllLayers = (on: boolean) => setDxfLayerState(Object.fromEntries((sheet.dxfLayers || []).map((l) => [l.name, on])));
+  const isolateLayer = (name: string) => setDxfLayerState(Object.fromEntries((sheet.dxfLayers || []).map((l) => [l.name, l.name === name])));
+
   const toggleLayer = (layerName: string) => {
     setDxfLayerState((prev) => ({
       ...prev,
@@ -247,8 +282,16 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
     }));
   };
 
-  const handleZoomIn = () => setZoom((prev) => Math.min(prev + 0.25, 8));
-  const handleZoomOut = () => setZoom((prev) => Math.max(prev - 0.25, 0.2));
+  const zoomAbout = (k: number) => {
+    const r = containerRef.current?.getBoundingClientRect();
+    const { zoom: z0, pan: p0 } = viewRef.current;
+    const nz = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z0 * k));
+    const mx = (r?.width ?? 0) / 2, my = (r?.height ?? 0) / 2;
+    setZoom(nz);
+    setPan({ x: mx - ((mx - p0.x) / z0) * nz, y: my - ((my - p0.y) / z0) * nz });
+  };
+  const handleZoomIn = () => zoomAbout(1.25);
+  const handleZoomOut = () => zoomAbout(0.8);
   // Fit the whole sheet inside the stage (what a phone needs first); the stage is centred, so scale about its middle.
   const fitView = () => {
     const r = containerRef.current?.getBoundingClientRect();
@@ -269,7 +312,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
   const suppressClickRef = useRef(false);
   const viewRef = useRef({ zoom, pan });
   viewRef.current = { zoom, pan };
-  const MAX_ZOOM = 8;
+  const MAX_ZOOM = sheet.fileType === "dxf" && !sheet.imageUrl ? 400 : 8;
   const MIN_ZOOM = 0.2;
 
   const localPoint = (clientX: number, clientY: number) => {
@@ -296,7 +339,20 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
     }
   };
 
+  const showCoords = (clientX: number, clientY: number) => {
+    const el = coordRef.current;
+    const r = containerRef.current?.getBoundingClientRect();
+    if (!el || !r) return;
+    const { zoom: z, pan: p } = viewRef.current;
+    const sx = (clientX - r.left - p.x) / z - stageOx, sy = (clientY - r.top - p.y) / z - stageOy;
+    const n = (v: number) => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (dxfTool) { const w = dxfTool.toWorld(sx, sy); el.textContent = `X ${n(w.x)}  Y ${n(w.y)}`; }
+    else if (scaleState !== "none") el.textContent = `X ${n((sx - imgOx) * metersPerPixel)} m  Y ${n((sy - imgOy) * metersPerPixel)} m`;
+    else el.textContent = `X ${Math.round(sx - imgOx)}  Y ${Math.round(sy - imgOy)} px`;
+  };
+
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "mouse") showCoords(e.clientX, e.clientY);
     if (!pointersRef.current.has(e.pointerId)) return;
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const g = gestureRef.current;
@@ -485,8 +541,26 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
     setToolMode("length");
   };
 
+  const pickAt = (tapStage: { x: number; y: number }) => {
+    if (!dxfTool) return;
+    const g = dxfTool.geom;
+    const r = pickPrim(g, tapStage, (10 / zoom) * (g.vpW / STAGE_W));
+    if (!r) { setPicked(null); return; }
+    const mPerPt = metersPerPixel * (STAGE_W / g.vpW);
+    let d = "";
+    for (let k = g.starts[r.index]; k < g.starts[r.index + 1]; k++) d += `${d ? "L" : "M"}${(g.coords[k * 2] * STAGE_W).toFixed(1)} ${(g.coords[k * 2 + 1] * STAGE_H).toFixed(1)}`;
+    if (r.closed) d += "Z";
+    setPicked({ layer: dxfTool.primLayer[r.index], length: r.lengthPt * mPerPt, area: r.areaPt2 * mPerPt * mPerPt, closed: r.closed, d });
+  };
+
   const handleContainerClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (isDragging || suppressClickRef.current || toolMode === "select") return;
+    if (isDragging || suppressClickRef.current) return;
+    if (toolMode === "select") {
+      const rr = containerRef.current?.getBoundingClientRect();
+      if (!rr || !dxfTool) return;
+      pickAt({ x: ((e.clientX - rr.left - pan.x) / zoom - stageOx) / STAGE_W, y: ((e.clientY - rr.top - pan.y) / zoom - stageOy) / STAGE_H });
+      return;
+    }
     const rect = containerRef.current?.getBoundingClientRect();
     if (!rect) return;
 
@@ -528,7 +602,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
   const svgContent = sampleDrawingsSvg[sheet.id] || "";
 
   return (
-    <div className="flex flex-col h-full w-full overflow-hidden relative" style={{ background: "var(--surface)" }}>
+    <div ref={rootRef} className="flex flex-col h-full w-full overflow-hidden relative" style={{ background: "var(--surface)" }}>
       {/* Toolbar: same paper as the page, a hairline under it */}
       <div className="px-2 sm:px-3 py-1.5 border-b border-slate-200 flex items-center justify-between gap-2 z-10" dir="rtl">
         <button
@@ -545,32 +619,23 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
             <div className="relative">
               <button
                 onClick={() => setShowLayersDropdown(!showLayersDropdown)}
-                className="flex h-8 items-center gap-1.5 px-2.5 rounded-lg border border-slate-300 text-slate-700 text-xs font-bold"
+                className={`flex h-8 items-center gap-1.5 px-2.5 rounded-lg border text-xs font-bold ${showLayersDropdown ? "border-teal-600 bg-teal-50 text-teal-900" : "border-slate-300 text-slate-700"}`}
               >
                 <Layers className="w-4 h-4" />
                 <span>طبقات {sheet.dxfLayers.length}</span>
               </button>
 
-              {showLayersDropdown && (
-                <div className="absolute left-0 top-full mt-1.5 w-56 border border-slate-300 rounded-xl p-1.5 z-50 text-xs max-h-60 overflow-y-auto shadow-lg" style={{ background: "var(--surface)" }}>
-                  <div className="font-bold text-slate-800 px-2 py-1 mb-1 border-b border-slate-200">طبقات ملف CAD</div>
-                  {sheet.dxfLayers.map((l) => (
-                    <div
-                      key={l.name}
-                      onClick={() => toggleLayer(l.name)}
-                      className="flex items-center justify-between px-2 py-1.5 rounded hover:bg-slate-100 cursor-pointer text-slate-700"
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: onPaperColor(l.color || "#38bdf8") }} />
-                        <span className="truncate">{l.name}</span>
-                      </div>
-                      {dxfLayerState[l.name] === false ? <EyeOff className="w-3.5 h-3.5 text-slate-400" /> : <Eye className="w-3.5 h-3.5 text-amber-600" />}
-                    </div>
-                  ))}
-                </div>
-              )}
             </div>
           )}
+          <button onClick={() => setCadDark((v) => !v)} className="flex h-8 items-center gap-1.5 rounded-lg border border-slate-300 px-2.5 text-xs font-bold text-slate-700" title="خلفية الرسم: داكنة كبرامج الأوتوكاد أو ورق أبيض">
+            <Contrast className="w-4 h-4" /><span className="hidden sm:inline">{cadDark ? "خلفية داكنة" : "ورق"}</span>
+          </button>
+          <button onClick={fitView} className="flex h-8 items-center gap-1.5 rounded-lg border border-slate-300 px-2.5 text-xs font-bold text-slate-700" title="عرض اللوحة كاملة">
+            <Expand className="w-4 h-4" /><span className="hidden sm:inline">عرض الكل</span>
+          </button>
+          <button onClick={toggleFull} className="hidden sm:grid h-8 w-8 place-items-center rounded-lg border border-slate-300 text-slate-700" title={isFull ? "خروج من ملء الشاشة" : "ملء الشاشة"} aria-label={isFull ? "خروج من ملء الشاشة" : "ملء الشاشة"}>
+            {isFull ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+          </button>
           <button onClick={handleZoomOut} className="hidden sm:grid h-8 w-8 place-items-center rounded-lg text-slate-600 hover:bg-slate-100" title="تصغير" aria-label="تصغير">
             <ZoomOut className="w-4 h-4" />
           </button>
@@ -613,13 +678,16 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
         onPointerUp={endPointer}
         onPointerCancel={endPointer}
         onClick={handleContainerClick}
-        style={{ touchAction: "none" }}
+        // The zoomed drawing overflows this box; focusing a field inside it (layer search) must not scroll it sideways.
+        onScroll={(e) => { e.currentTarget.scrollLeft = 0; e.currentTarget.scrollTop = 0; }}
+        style={{ touchAction: "none", background: cadDark ? DXF_DARK_BG : dxfView ? "#ffffff" : undefined }}
         className={`flex-1 relative w-full h-full overflow-hidden select-none ${
           toolMode === "select" ? (isDragging ? "cursor-grabbing" : "cursor-grab") : "cursor-crosshair"
         }`}
       >
+        {dxfView && <canvas ref={dxfCanvasRef} className="absolute inset-0 pointer-events-none" style={{ width: "100%", height: "100%" }} />}
         <div
-          className="absolute inset-0 transition-transform origin-top-left flex items-center justify-center pointer-events-auto"
+          className={`absolute inset-0 ${dxfView ? "" : "transition-transform"} origin-top-left flex items-center justify-center pointer-events-auto`}
           style={{
             transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
           }}
@@ -629,19 +697,15 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
               src={sheet.imageUrl}
               alt={sheet.title}
               className="max-w-none max-h-none shrink-0 pointer-events-none"
-              style={{ width: `${STAGE_W}px`, height: `${STAGE_H}px`, objectFit: "contain" }}
+              style={{ width: `${STAGE_W}px`, height: `${STAGE_H}px`, objectFit: "contain", filter: cadDark ? "invert(0.9) hue-rotate(180deg)" : undefined }}
               onLoad={(e) => { const im = e.currentTarget; if (im.naturalWidth && im.naturalHeight) setLoadedImage({ url: sheet.imageUrl, aspect: im.naturalWidth / im.naturalHeight }); }}
             />
           ) : sheet.fileType === "dxf" && sheet.dxfRawSummary ? (
-            <canvas
-              ref={dxfCanvasRef}
-              width={STAGE_W}
-              height={STAGE_H}
-              style={{ background: "var(--surface)", flexShrink: 0 }}
-            />
+            <div style={{ width: STAGE_W, height: STAGE_H, flexShrink: 0 }} />
           ) : (
             <div
               className="w-[1000px] h-[700px]"
+              style={{ filter: cadDark ? "invert(0.9) hue-rotate(180deg)" : undefined }}
               dangerouslySetInnerHTML={{ __html: svgContent }}
             />
           )}
@@ -669,23 +733,24 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
               const pts = pin.points.map((q) => `${q.x * STAGE_W},${q.y * STAGE_H}`).join(" ");
               const on = pin.id === selectedPinId;
               return pin.type === "area"
-                ? <polygon key={pin.id} points={pts} fill={pin.color} fillOpacity={on ? 0.35 : 0.2} stroke={pin.color} strokeWidth={on ? 4 : 2.5} vectorEffect="non-scaling-stroke" />
-                : <polyline key={pin.id} points={pts} fill="none" stroke={pin.color} strokeWidth={on ? 5 : 3.5} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />;
+                ? <polygon key={pin.id} points={pts} fill={pin.color} fillOpacity={on ? 0.35 : 0.2} stroke={pin.color} strokeWidth={(on ? 4 : 2.5) / zoom} vectorEffect="non-scaling-stroke" />
+                : <polyline key={pin.id} points={pts} fill="none" stroke={pin.color} strokeWidth={(on ? 5 : 3.5) / zoom} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />;
             })}
             {activePoints.length >= 2 && (toolMode === "area"
-              ? <polygon points={activePoints.map((q) => `${q.x * STAGE_W},${q.y * STAGE_H}`).join(" ")} fill="#14b8a6" fillOpacity={0.18} stroke="#0d9488" strokeWidth={3} strokeDasharray="8 5" vectorEffect="non-scaling-stroke" />
+              ? <polygon points={activePoints.map((q) => `${q.x * STAGE_W},${q.y * STAGE_H}`).join(" ")} fill="#14b8a6" fillOpacity={0.18} stroke="#0d9488" strokeWidth={(3) / zoom} strokeDasharray={`${8 / zoom} ${5 / zoom}`} vectorEffect="non-scaling-stroke" />
               : toolMode === "length"
-                ? <polyline points={activePoints.map((q) => `${q.x * STAGE_W},${q.y * STAGE_H}`).join(" ")} fill="none" stroke="#0d9488" strokeWidth={3.5} strokeDasharray="8 5" vectorEffect="non-scaling-stroke" />
+                ? <polyline points={activePoints.map((q) => `${q.x * STAGE_W},${q.y * STAGE_H}`).join(" ")} fill="none" stroke="#0d9488" strokeWidth={(3.5) / zoom} strokeDasharray={`${8 / zoom} ${5 / zoom}`} vectorEffect="non-scaling-stroke" />
                 : null)}
-            {smart?.segs && <path d={smart.segs} fill="none" stroke="#f59e0b" strokeWidth={3} strokeOpacity={0.85} vectorEffect="non-scaling-stroke" />}
-            {smart?.poly && <polygon points={smart.poly.map((q) => `${q.x * STAGE_W},${q.y * STAGE_H}`).join(" ")} fill="#f59e0b" fillOpacity={0.25} stroke="#d97706" strokeWidth={2.5} vectorEffect="non-scaling-stroke" />}
+            {picked && toolMode === "select" && <path d={picked.d} fill={picked.closed ? "#22d3ee" : "none"} fillOpacity={0.15} stroke="#22d3ee" strokeWidth={(3.5) / zoom} vectorEffect="non-scaling-stroke" />}
+            {smart?.segs && <path d={smart.segs} fill="none" stroke="#f59e0b" strokeWidth={(3) / zoom} strokeOpacity={0.85} vectorEffect="non-scaling-stroke" />}
+            {smart?.poly && <polygon points={smart.poly.map((q) => `${q.x * STAGE_W},${q.y * STAGE_H}`).join(" ")} fill="#f59e0b" fillOpacity={0.25} stroke="#d97706" strokeWidth={(2.5) / zoom} vectorEffect="non-scaling-stroke" />}
             {smart && !smart.poly && smart.points.map((q, i) => (
-              <circle key={i} cx={q.x * STAGE_W} cy={q.y * STAGE_H} r={5} fill="none" stroke="#d97706" strokeWidth={2.5} vectorEffect="non-scaling-stroke" />
+              <circle key={i} cx={q.x * STAGE_W} cy={q.y * STAGE_H} r={5 / zoom} fill="none" stroke="#d97706" strokeWidth={(2.5) / zoom} vectorEffect="non-scaling-stroke" />
             ))}
           </svg>
 
           {activePoints.map((pt, idx) => (
-            <div key={`a${idx}`} className="absolute z-20 w-3.5 h-3.5 rounded-full bg-teal-500 ring-2 ring-white pointer-events-none" style={{ left: pt.x * STAGE_W, top: pt.y * STAGE_H, transform: "translate(-50%, -50%)" }} />
+            <div key={`a${idx}`} className="absolute z-20 w-3.5 h-3.5 rounded-full bg-teal-500 ring-2 ring-white pointer-events-none" style={{ left: pt.x * STAGE_W, top: pt.y * STAGE_H, transform: `translate(-50%, -50%) scale(${1 / zoom})` }} />
           ))}
 
           {sheet.measurementPins?.map((pin) => {
@@ -696,7 +761,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
                 key={`${pin.id}-${i}`}
                 onClick={(e) => { e.stopPropagation(); setToolMode("select"); setActivePoints([]); setSelectedPinId(pin.id === selectedPinId ? null : pin.id); }}
                 className={`absolute z-20 grid place-items-center rounded-full text-white shadow-lg ring-2 pointer-events-auto ${pin.id === selectedPinId ? "ring-teal-300 w-7 h-7" : "ring-white/80 w-5 h-5"}`}
-                style={{ left: q.x * STAGE_W, top: q.y * STAGE_H, transform: "translate(-50%, -50%)", backgroundColor: pin.color || "#0d9488", minHeight: 0 }}
+                style={{ left: q.x * STAGE_W, top: q.y * STAGE_H, transform: `translate(-50%, -50%) scale(${1 / zoom})`, backgroundColor: pin.color || "#0d9488", minHeight: 0 }}
                 aria-label={pin.label}
               >
                 <MapPin className="w-3 h-3" />
@@ -750,7 +815,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
         )}
 
         {/* Bottom dock: what to do next, then the tools (always labelled, phone first) */}
-        <div className="absolute inset-x-0 bottom-0 z-30 flex flex-col gap-2 p-2.5 pointer-events-none" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+        <div className="absolute inset-x-0 bottom-0 md:inset-x-auto md:right-0 md:w-[440px] z-30 flex flex-col gap-2 p-2.5 pointer-events-none" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
           {(() => {
             const card = "pointer-events-auto rounded-2xl border border-slate-200 p-3.5 shadow-xl text-right";
             const pin = sheet.measurementPins?.find((q) => q.id === selectedPinId);
@@ -787,6 +852,28 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
                   <div className="mt-2.5 grid grid-cols-3 gap-2">
                     <button onClick={() => { onConvertPinToItem(pin); setSelectedPinId(null); }} className="qto-cta h-11 rounded-xl text-sm col-span-2">إضافة للجدول</button>
                     <button onClick={() => { onRemoveMeasurementPin(pin.id); setSelectedPinId(null); }} className="h-11 rounded-xl border border-rose-300 text-sm font-bold text-rose-700">حذف</button>
+                  </div>
+                </div>
+              );
+            }
+            if (picked && toolMode === "select") {
+              const sq = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: 2 });
+              return (
+                <div className={card} style={{ background: "var(--surface)" }}>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[12px] font-bold text-slate-500">الطبقة</div>
+                      <div className="truncate font-extrabold text-slate-900" dir="ltr" style={{ textAlign: "right" }}>{picked.layer}</div>
+                    </div>
+                    <div className="text-left font-mono shrink-0">
+                      <div className="text-lg font-extrabold text-slate-900">{sq(picked.length)} <span className="text-xs text-slate-500">م.ط</span></div>
+                      {picked.closed && <div className="text-sm font-bold text-slate-700">{sq(picked.area)} <span className="text-xs text-slate-500">م²</span></div>}
+                    </div>
+                  </div>
+                  <div className="mt-2.5 grid grid-cols-3 gap-2">
+                    <button onClick={() => { isolateLayer(picked.layer); }} className="h-10 rounded-xl border border-slate-300 text-[13px] font-bold text-slate-700">عزل الطبقة</button>
+                    <button onClick={() => { toggleLayer(picked.layer); setPicked(null); }} className="h-10 rounded-xl border border-slate-300 text-[13px] font-bold text-slate-700">إخفاء الطبقة</button>
+                    <button onClick={() => setPicked(null)} className="h-10 rounded-xl border border-slate-300 text-[13px] font-bold text-slate-700">إغلاق</button>
                   </div>
                 </div>
               );
@@ -851,7 +938,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
             );
           })()}
 
-          <div className="pointer-events-auto grid grid-cols-4 gap-1 rounded-2xl border border-slate-200 p-1 shadow-xl" style={{ background: "var(--surface)" }}>
+          <div className="pointer-events-auto grid md:hidden grid-cols-4 gap-1 rounded-2xl border border-slate-200 p-1 shadow-xl" style={{ background: "var(--surface)" }}>
             {([
               ["select", "تصفح", MousePointer],
               ["length", "مسافة", Ruler],
@@ -860,7 +947,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
             ] as const).map(([mode, label, Icon]) => (
               <button
                 key={mode}
-                onClick={() => { setToolMode(mode); setActivePoints([]); setDraft(null); setSelectedPinId(null); setSmart(null); setSmartMsg(""); }}
+                onClick={() => { setToolMode(mode); setActivePoints([]); setDraft(null); setSelectedPinId(null); setSmart(null); setSmartMsg(""); setPicked(null); }}
                 className={`flex h-12 flex-col items-center justify-center gap-0.5 rounded-xl text-[12px] font-bold ${toolMode === mode ? "bg-teal-500 text-slate-900" : "text-slate-600"}`}
               >
                 <Icon className="w-[18px] h-[18px]" />
@@ -869,7 +956,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
             ))}
           </div>
           {(sheet.fileType === "pdf" || dxfTool) && (
-            <div className="pointer-events-auto grid grid-cols-4 gap-1 rounded-2xl border border-slate-200 p-1 shadow-xl" style={{ background: "var(--surface)" }}>
+            <div className="pointer-events-auto grid md:hidden grid-cols-4 gap-1 rounded-2xl border border-slate-200 p-1 shadow-xl" style={{ background: "var(--surface)" }}>
               {([
                 ["symbols", "عدّ المتشابه", Copy],
                 ["lines", "أطوال متشابهة", Spline],
@@ -878,7 +965,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
               ] as const).map(([mode, label, Icon]) => (
                 <button
                   key={mode}
-                  onClick={() => { setToolMode(mode); setActivePoints([]); setDraft(null); setSelectedPinId(null); setSmart(null); setSmartMsg(""); }}
+                  onClick={() => { setToolMode(mode); setActivePoints([]); setDraft(null); setSelectedPinId(null); setSmart(null); setSmartMsg(""); setPicked(null); }}
                   className={`flex h-12 flex-col items-center justify-center gap-0.5 rounded-xl text-[12px] font-bold ${toolMode === mode ? "bg-teal-500 text-slate-900" : "text-slate-600"}`}
                 >
                   <Icon className="w-[18px] h-[18px]" />
@@ -888,6 +975,77 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
             </div>
           )}
         </div>
+
+        <div className="hidden md:flex absolute left-2 top-2 z-30 flex-col gap-1 rounded-2xl border border-slate-200 p-1 shadow-xl" style={{ background: "var(--surface)" }} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+          {(([
+            ["select", "تصفح", MousePointer],
+            ["length", "مسافة", Ruler],
+            ["area", "مساحة", Square],
+            ["count", "عدّ", Hash],
+            ["calibrate", "معايرة", Crosshair],
+          ] as [ToolMode, string, React.ComponentType<{ className?: string }>][]).concat(sheet.fileType === "pdf" || dxfTool ? [
+            ["symbols", "متشابه", Copy],
+            ["lines", "أطوال", Spline],
+            ["shape", "شكل", Pentagon],
+            ["text", "نص", Type],
+          ] : [])).map(([mode, label, Icon], i) => (
+            <React.Fragment key={mode}>
+              {i === 5 && <div className="mx-1.5 my-0.5 border-t border-slate-200" />}
+              <button
+                onClick={() => { setToolMode(mode); setActivePoints([]); setDraft(null); setSelectedPinId(null); setSmart(null); setSmartMsg(""); setPicked(null); }}
+                title={label}
+                className={`flex h-[52px] w-[60px] flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-bold ${toolMode === mode ? "bg-teal-500 text-slate-900" : "text-slate-600 hover:bg-slate-100"}`}
+              >
+                <Icon className="w-[18px] h-[18px]" />
+                {label}
+              </button>
+            </React.Fragment>
+          ))}
+        </div>
+
+        {showLayersDropdown && sheet.dxfLayers && sheet.dxfLayers.length > 0 && (
+          <div className="absolute top-2 bottom-2 left-2 md:left-[84px] z-40 w-[min(300px,calc(100%-16px))] flex flex-col rounded-2xl border border-slate-200 shadow-xl text-xs" style={{ background: "var(--surface)" }} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-3 py-2.5">
+              <span className="text-[13px] font-extrabold text-slate-900">الطبقات ({sheet.dxfLayers.filter((l) => dxfLayerState[l.name] !== false).length}/{sheet.dxfLayers.length})</span>
+              <button onClick={() => setShowLayersDropdown(false)} aria-label="إغلاق" className="grid h-8 w-8 place-items-center rounded-lg text-slate-600 hover:bg-slate-100"><X className="w-4 h-4" /></button>
+            </div>
+            <div className="flex items-center gap-1.5 px-2.5 pt-2.5">
+              <label className="flex flex-1 items-center gap-1.5 rounded-lg border border-slate-300 px-2">
+                <Search className="w-3.5 h-3.5 text-slate-400" />
+                <input value={layerQuery} onChange={(e) => setLayerQuery(e.target.value)} placeholder="ابحث عن طبقة" className="h-8 w-full bg-transparent text-xs outline-none" />
+              </label>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5 px-2.5 py-2">
+              <button onClick={() => setAllLayers(true)} className="h-8 rounded-lg border border-slate-300 font-bold text-slate-700">إظهار الكل</button>
+              <button onClick={() => setAllLayers(false)} className="h-8 rounded-lg border border-slate-300 font-bold text-slate-700">إخفاء الكل</button>
+            </div>
+            <div className="flex-1 min-h-0 overflow-y-auto px-1.5 pb-1.5">
+              {sheet.dxfLayers.filter((l) => !layerQuery.trim() || l.name.toLowerCase().includes(layerQuery.trim().toLowerCase())).map((l) => {
+                const on = dxfLayerState[l.name] !== false;
+                return (
+                  <div key={l.name} className="group flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-slate-100">
+                    <button onClick={() => toggleLayer(l.name)} aria-label={on ? `إخفاء ${l.name}` : `إظهار ${l.name}`} className="grid h-7 w-7 shrink-0 place-items-center rounded-md">
+                      {on ? <Eye className="w-3.5 h-3.5 text-teal-700" /> : <EyeOff className="w-3.5 h-3.5 text-slate-400" />}
+                    </button>
+                    <span className="h-3 w-3 shrink-0 rounded-sm border border-slate-300" style={{ backgroundColor: getLayerColor(l.name, sheet.dxfLayers || [], cadDark) }} />
+                    <span className={`flex-1 truncate font-mono ${on ? "text-slate-800" : "text-slate-400"}`} dir="ltr" style={{ textAlign: "right" }} title={l.name}>{l.name}</span>
+                    <span className="font-mono text-[10px] text-slate-400">{l.entityCount}</span>
+                    <button onClick={() => isolateLayer(l.name)} className="h-7 rounded-md px-1.5 text-[11px] font-bold text-teal-800 hover:bg-teal-50" title="إظهار هذه الطبقة وحدها">عزل</button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Status bar: pointer coordinates in the drawing's own units, zoom, scale and the active tool (as in CAD programs) */}
+      <div className="h-7 shrink-0 flex items-center gap-3 border-t border-slate-200 px-3 text-[11px] font-mono text-slate-500" dir="ltr">
+        <span ref={coordRef} className="min-w-[180px] text-slate-700">X —  Y —</span>
+        <span>{Math.round(zoom * 100)}%</span>
+        <span className="hidden sm:inline">{dxfSummary ? `unit: ${dxfSummary.unitInfo?.name || "?"}` : scaleState === "none" ? "no scale" : `1 px = ${metersPerPixel.toPrecision(3)} m`}</span>
+        {sheet.dxfLayers && sheet.dxfLayers.length > 0 && <span className="hidden sm:inline">layers {sheet.dxfLayers.filter((l) => dxfLayerState[l.name] !== false).length}/{sheet.dxfLayers.length}</span>}
+        <span className="ml-auto font-sans font-bold text-slate-600" dir="rtl">{({ select: "تصفح", calibrate: "معايرة", count: "عدّ", length: "مسافة", area: "مساحة", symbols: "عدّ المتشابه", lines: "أطوال متشابهة", shape: "مساحة شكل", text: "عدّ نص" } as Record<string, string>)[toolMode]}</span>
       </div>
     </div>
   );

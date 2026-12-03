@@ -1,17 +1,18 @@
 import React from "react";
-import { House, Layers, ListChecks, Receipt, FolderKanban, Sun, Moon, BookOpen, Settings } from "lucide-react";
+import { House, Layers, ListChecks, Receipt, FolderKanban, Sun, Moon, BookOpen, Settings, DraftingCompass } from "lucide-react";
 import { toggleTheme, effectiveTheme } from "../theme";
 
 declare const __APP_BUILD__: string;
 export const APP_BUILD = typeof __APP_BUILD__ === "string" ? __APP_BUILD__ : "dev";
 
 /** contract and phases are screens of the open project, reached from its home page (not menu entries). */
-export type Tab = "projects" | "home" | "sheets" | "items" | "price" | "contract" | "phases";
+export type Tab = "projects" | "home" | "sheets" | "viewer" | "items" | "price" | "contract" | "phases";
 
 const TABS: { id: Tab; label: string; Icon: React.ComponentType<{ className?: string }> }[] = [
   { id: "projects", label: "المشاريع", Icon: FolderKanban },
   { id: "home", label: "الرئيسية", Icon: House },
   { id: "sheets", label: "المخططات", Icon: Layers },
+  { id: "viewer", label: "العارض", Icon: DraftingCompass },
   { id: "items", label: "الكميات", Icon: ListChecks },
   { id: "price", label: "التسعير", Icon: Receipt },
 ];

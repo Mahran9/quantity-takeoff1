@@ -1916,27 +1916,81 @@ export function dxfMetersPerCanvasPixel(parsedDxf: ParsedDxfResult | undefined, 
   return toM / scale;
 }
 
+/** How the drawing sits on screen when it is drawn sharp at the current zoom (a CAD-style viewport). */
+export interface DxfViewport {
+  /** Stage size the drawing is fitted into (the viewer's 1000 × 700). */
+  stageW: number;
+  stageH: number;
+  /** Screen (CSS px) = pan + (stageOffset + stage px) × zoom. */
+  zoom: number;
+  panX: number;
+  panY: number;
+  stageOx: number;
+  stageOy: number;
+  /** Device pixels per CSS pixel. */
+  dpr: number;
+}
+
+export interface DxfRenderOptions {
+  /** Draw sharp into a canvas the size of the screen area, at this zoom and pan. Without it the canvas is the stage. */
+  view?: DxfViewport;
+  /** Black model space with the file's own colours (as in CAD programs) instead of paper with darkened colours. */
+  dark?: boolean;
+}
+
+const blockPrimCache = new WeakMap<object, Map<string, ReturnType<typeof explodeDxf>["prims"]>>();
+/** Block contents expanded once per file and set of hidden layers: redrawing on every pan must not redo it. */
+function blockPrims(parsedDxf: ParsedDxfResult, inserts: any[], hidden: Set<string>) {
+  const key = [...hidden].sort().join("\u0001");
+  const root = (parsedDxf.parsedData || parsedDxf) as object;
+  let m = blockPrimCache.get(root);
+  if (!m) { m = new Map(); blockPrimCache.set(root, m); }
+  let prims = m.get(key);
+  if (!prims) {
+    prims = explodeDxf({ entities: inserts, blocks: parsedDxf.parsedData?.blocks }, hidden).prims;
+    if (m.size > 8) m.clear();
+    m.set(key, prims);
+  }
+  return prims;
+}
+
 export function renderDxfToCanvas(
   canvas: HTMLCanvasElement,
   parsedDxf: ParsedDxfResult,
   layerVisibility: Record<string, boolean> = {},
-  highlightedLayer?: string
+  highlightedLayer?: string,
+  opts: DxfRenderOptions = {}
 ) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
+  const view = opts.view;
+  const dark = !!opts.dark;
 
-  const width = canvas.width;
-  const height = canvas.height;
+  // The fit is always computed on the stage; a viewport only changes where the stage lands on screen.
+  const width = view ? view.stageW : canvas.width;
+  const height = view ? view.stageH : canvas.height;
+  const zoom = view ? view.zoom : 1;
 
-  // Clear canvas
-  ctx.fillStyle = "#ffffff"; // the app paper; line colours are darkened to read on it
-  ctx.fillRect(0, 0, width, height);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = dark ? DXF_DARK_BG : "#ffffff"; // paper: line colours are darkened to read on it
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  if (view) {
+    const k = view.dpr * view.zoom;
+    ctx.setTransform(k, 0, 0, k, view.dpr * (view.panX + view.stageOx * view.zoom), view.dpr * (view.panY + view.stageOy * view.zoom));
+  }
+  // Screen box in stage units, to skip texts that are off screen.
+  const vis = view
+    ? {
+        x0: (-view.panX / view.zoom) - view.stageOx, y0: (-view.panY / view.zoom) - view.stageOy,
+        x1: ((canvas.width / view.dpr - view.panX) / view.zoom) - view.stageOx, y1: ((canvas.height / view.dpr - view.panY) / view.zoom) - view.stageOy,
+      }
+    : { x0: 0, y0: 0, x1: width, y1: height };
 
   const { minX, minY, maxX, maxY } = parsedDxf.viewBounds || parsedDxf.bounds;
   const dxfWidth = maxX - minX || 1;
   const dxfHeight = maxY - minY || 1;
 
-  // Add padding
   const padding = DXF_CANVAS_PADDING;
   const drawWidth = width - padding * 2;
   const drawHeight = height - padding * 2;
@@ -1948,6 +2002,16 @@ export function renderDxfToCanvas(
   // Transform coordinates (AutoCAD Y is upwards, Canvas Y is downwards)
   const tx = (x: number) => offsetX + (x - minX) * scale;
   const ty = (y: number) => height - (offsetY + (y - minY) * scale);
+  /** A line width in screen pixels, whatever the zoom. */
+  const lw = (px: number) => px / zoom;
+
+  const colourMap = new Map<string, string>();
+  const colourOf = (layer: string) => {
+    let c = colourMap.get(layer);
+    if (!c) { c = getLayerColor(layer, parsedDxf.layers, dark); colourMap.set(layer, c); }
+    return c;
+  };
+  const hlColour = dark ? "#5eead4" : "#0b8a7e";
 
   const allEntities = (parsedDxf.parsedData?.entities || []).filter(
     (e: any) => e.inPaperSpace !== true
@@ -1962,13 +2026,13 @@ export function renderDxfToCanvas(
     ctx.save();
     if (hlTarget) {
       ctx.globalAlpha = isHighlighted ? 1.0 : 0.2;
-      ctx.lineWidth = isHighlighted ? 3.2 : 1.0;
-      ctx.strokeStyle = isHighlighted ? "#0b8a7e" : getLayerColor(layer, parsedDxf.layers);
+      ctx.lineWidth = lw(isHighlighted ? 3.2 : 1.0);
+      ctx.strokeStyle = isHighlighted ? hlColour : colourOf(layer);
       ctx.fillStyle = isHighlighted ? "rgba(20, 184, 166, 0.28)" : ctx.strokeStyle;
     } else {
       ctx.globalAlpha = 1.0;
-      ctx.lineWidth = 1.2;
-      ctx.strokeStyle = getLayerColor(layer, parsedDxf.layers);
+      ctx.lineWidth = lw(view ? 1 : 1.2);
+      ctx.strokeStyle = colourOf(layer);
       ctx.fillStyle = ctx.strokeStyle;
     }
 
@@ -2014,7 +2078,7 @@ export function renderDxfToCanvas(
       const cy = ty(entity.center.y);
       const r = (entity.radius || 1) * scale;
       ctx.beginPath();
-      ctx.arc(cx, cy, Math.max(1, r), 0, Math.PI * 2);
+      ctx.arc(cx, cy, Math.max(lw(1), r), 0, Math.PI * 2);
       if (isHighlighted) ctx.fill();
       ctx.stroke();
     } else if (type === "ARC" && entity.center) {
@@ -2024,28 +2088,32 @@ export function renderDxfToCanvas(
       const startAngle = -((entity.endAngle || 0) * Math.PI) / 180;
       const endAngle = -((entity.startAngle || 0) * Math.PI) / 180;
       ctx.beginPath();
-      ctx.arc(cx, cy, Math.max(1, r), startAngle, endAngle);
+      ctx.arc(cx, cy, Math.max(lw(1), r), startAngle, endAngle);
       ctx.stroke();
     } else if (type === "INSERT" && entity.position && isHighlighted) {
       const ix = tx(entity.position.x);
       const iy = ty(entity.position.y);
       ctx.beginPath();
-      ctx.arc(ix, iy, 8, 0, Math.PI * 2);
+      ctx.arc(ix, iy, lw(8), 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     } else if (type === "TEXT" || type === "MTEXT") {
       // dxf-parser puts TEXT at startPoint and MTEXT at position; reading x/y left every label stacked at the origin.
       const pos = entity.startPoint || entity.position || entity.insertionPoint || { x: entity.x || 0, y: entity.y || 0 };
       const worldH = Number(entity.textHeight ?? entity.height ?? 0);
-      const px = worldH * scale;
-      // Labels smaller than ~5px are unreadable at this zoom and only smear the drawing: draw them once zoomed in.
-      if (px >= 5 || (isHighlighted && px > 0)) {
+      const px = worldH * scale; // stage units
+      const onScreen = px * zoom;
+      const sx = tx(pos.x || 0), sy = ty(pos.y || 0);
+      const inView = sx > vis.x0 - 200 / zoom && sx < vis.x1 + 20 / zoom && sy > vis.y0 - 20 / zoom && sy < vis.y1 + 200 / zoom;
+      // Labels smaller than ~5px on screen are unreadable and only smear the drawing: they appear once zoomed in.
+      if (inView && (onScreen >= 5 || (isHighlighted && px > 0))) {
         const raw = String(entity.text ?? entity.string ?? "");
         const label = cleanDxfText(raw).replace(/\s+/g, " ").trim();
         if (label && textBudget-- > 0) {
-          ctx.font = `${Math.min(48, Math.max(6, px))}px sans-serif`;
-          ctx.fillStyle = isHighlighted ? "#0b8a7e" : getLayerColor(layer, parsedDxf.layers);
-          ctx.translate(tx(pos.x || 0), ty(pos.y || 0));
+          const fontPx = view ? Math.max(px, 6 / zoom) : Math.min(48, Math.max(6, px));
+          ctx.font = `${fontPx}px sans-serif`;
+          ctx.fillStyle = isHighlighted ? hlColour : colourOf(layer);
+          ctx.translate(sx, sy);
           const rot = Number(entity.rotation || 0);
           if (rot) ctx.rotate(-(rot * Math.PI) / 180);
           ctx.fillText(label.slice(0, 80), 0, 0);
@@ -2059,13 +2127,13 @@ export function renderDxfToCanvas(
   const hidden = new Set(Object.keys(layerVisibility).filter((k) => layerVisibility[k] === false));
   const blockInserts = allEntities.filter((e: any) => e.type === "INSERT");
   if (blockInserts.length) {
-    const { prims } = explodeDxf({ entities: blockInserts, blocks: parsedDxf.parsedData?.blocks }, hidden);
+    const prims = blockPrims(parsedDxf, blockInserts, hidden);
     ctx.save();
-    ctx.lineWidth = 1.0;
+    ctx.lineWidth = lw(1.0);
     ctx.globalAlpha = hlTarget && hlTarget !== "BLOCK_INSERTS" ? 0.2 : 1;
     for (const p of prims) {
       if (p.pts.length < 2) continue;
-      ctx.strokeStyle = getLayerColor(p.layer, parsedDxf.layers);
+      ctx.strokeStyle = colourOf(p.layer);
       ctx.beginPath();
       ctx.moveTo(tx(p.pts[0].x), ty(p.pts[0].y));
       for (let i = 1; i < p.pts.length; i++) ctx.lineTo(tx(p.pts[i].x), ty(p.pts[i].y));
@@ -2082,7 +2150,7 @@ export function renderDxfToCanvas(
     const isMatch = Boolean(hlTarget && (layer === hlTarget || blockMatch));
     if (!isMatch) drawEntity(entity, false);
   }
-  // Pass 2: draw highlighted layer entities on top in glowing gold
+  // Pass 2: draw highlighted layer entities on top
   if (hlTarget) {
     for (const entity of allEntities) {
       const layer = (entity.layer || "0").trim().toUpperCase();
@@ -2091,18 +2159,37 @@ export function renderDxfToCanvas(
       if (isMatch) drawEntity(entity, true);
     }
   }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
 
-function getLayerColor(layerName: string, layers: DxfLayerInfo[]): string {
-  const match = layers.find((l) => l.name === layerName);
-  if (match?.color) return onPaperColor(match.color);
+/** Model-space background of the dark (CAD) view. */
+export const DXF_DARK_BG = "#1b1f24";
 
+/** A layer's colour: the file's own on the dark model space (black lines turn white), darkened on paper. */
+export function getLayerColor(layerName: string, layers: DxfLayerInfo[], dark = false): string {
+  const match = layers.find((l) => l.name === layerName);
   const defaultPalettes = ["#38bdf8", "#34d399", "#f59e0b", "#f43f5e", "#a855f7", "#ec4899", "#60a5fa"];
-  let hash = 0;
-  for (let i = 0; i < layerName.length; i++) {
-    hash = layerName.charCodeAt(i) + ((hash << 5) - hash);
+  let raw = match?.color;
+  if (!raw) {
+    let hash = 0;
+    for (let i = 0; i < layerName.length; i++) hash = layerName.charCodeAt(i) + ((hash << 5) - hash);
+    raw = defaultPalettes[Math.abs(hash) % defaultPalettes.length];
   }
-  return onPaperColor(defaultPalettes[Math.abs(hash) % defaultPalettes.length]);
+  return dark ? onDarkColor(raw) : onPaperColor(raw);
+}
+
+/** Colours authored for a black screen stay as they are; ones too dark to see on it are lifted (black becomes white). */
+function onDarkColor(hex: string): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec((hex || "").trim());
+  if (!m) return "#e5e7eb";
+  const n = parseInt(m[1], 16);
+  const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  if (lum >= 0.3) return `#${m[1]}`;
+  if (Math.max(r, g, b) - Math.min(r, g, b) < 30) return "#e5e7eb";
+  const k = 0.3 / Math.max(lum, 0.02);
+  const c = (v: number) => Math.min(255, Math.round(v * k + 40)).toString(16).padStart(2, "0");
+  return `#${c(r)}${c(g)}${c(b)}`;
 }
 
 // AutoCAD color index (ACI) to standard RGB hex approximation

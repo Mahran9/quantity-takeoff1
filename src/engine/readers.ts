@@ -4,6 +4,7 @@ import { LabelledQty } from "../utils/ocrLabels";
 import { Candidate } from "./candidate";
 import { readCadMembers } from "./cadMembers";
 import { measureGroup, ptToMetres, suggestRole } from "../utils/pdfPlan";
+import { pdfScaleDenominator } from "../utils/sheetScale";
 
 /** CAD geometry reader: layers, closed shapes, blocks (already parsed when the file was uploaded). */
 export interface CadAssumptions { wallHeight?: number; footingDepth?: number; slabThickness?: number; floorSlabThickness?: number; storeyHeight?: number;
@@ -100,8 +101,8 @@ export function fromOcr(found: LabelledQty[]): Candidate[] {
  */
 export function readPdf(sheet: BlueprintSheet): Candidate[] {
   const v = sheet.pdfVector;
-  const den = v?.detectedDenominator;
-  if (!v || !den || v.scaleConfidence === "low") return [];
+  const den = pdfScaleDenominator(v);
+  if (!v || !den) return [];
   const sure = v.scaleConfidence === "high";
   const out: Candidate[] = [];
   // Keep every group found in the page summary. The old top-eight limit silently dropped

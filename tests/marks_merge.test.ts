@@ -45,7 +45,7 @@ assert.ok(beams.filter((c) => /^mrk-(GB|TB)$/.test(c.id)).every((c) => !c.select
 // 4) PDF annotation layers (axes, dimensions, text, hatch) never become quantities; "ev"/"11" are not names.
 const pdfSheet: any = {
   pdfVector: {
-    pageWidthPt: 1000, pageHeightPt: 700, userUnit: 1, detectedDenominator: 100, scaleConfidence: "high", scaleMessage: "", dimensionNumbers: [],
+    pageWidthPt: 1000, pageHeightPt: 700, userUnit: 1, detectedDenominator: 100, pageRotate: 0, scaleConfidence: "high", scaleMessage: "", dimensionNumbers: [],
     excluded: { frame: 0, duplicates: 0, background: 0, hairline: 0 }, warnings: [], truncated: false,
     groups: ["A-AXES", "A-DIM-OUT", "TXT", "HATCH", "ev", "11", "S-WALL"].map((layer, i) => ({
       id: `g${i}`, label: `طبقة ${layer}`, layer, color: "000000", lineWidthMm: 0.25, pathCount: 20, lengthPt: 3000 - i,

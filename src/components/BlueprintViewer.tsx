@@ -38,6 +38,7 @@ import { sampleDrawingsSvg } from "../data/sampleBlueprints";
 import { renderDxfToCanvas, dxfMetersPerCanvasPixel, ParsedDxfResult } from "../utils/dxfParser";
 import { onPaperColor } from "../utils/paperColor";
 import { ptToMetres, stagePxPerPt } from "../utils/pdfPlan";
+import { pdfScaleDenominator, staleScale } from "../utils/sheetScale";
 import { loadGeometry, pageGeometryKey, PageGeometry } from "../utils/sheetGeometry";
 import { closedShapeAt, similarLines, similarSymbols, textMatches } from "../utils/smartTakeoff";
 import { buildDxfToolData, sameBlockInserts } from "../utils/dxfGeometry";
@@ -218,8 +219,9 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
   const autoMpp = (() => {
     if (dxfSummary) return dxfMetersPerCanvasPixel(dxfSummary, STAGE_W, STAGE_H);
     const v = sheet.pdfVector;
-    if (!v || !v.detectedDenominator || v.scaleConfidence === "low" || !v.pageWidthPt || !v.pageHeightPt) return 0;
-    return ptToMetres(1, v.detectedDenominator, v.userUnit || 1) / stagePxPerPt(v, STAGE_W, STAGE_H, imageAspect);
+    const den = pdfScaleDenominator(v);
+    if (!v || !den || !v.pageWidthPt || !v.pageHeightPt) return 0;
+    return ptToMetres(1, den, v.userUnit || 1) / stagePxPerPt(v, STAGE_W, STAGE_H, imageAspect);
   })();
   const metersPerPixel = sheet.calibration?.metersPerPixel ?? (autoMpp || 0.02);
   const scaleState: "manual" | "auto" | "none" = sheet.calibration ? "manual" : autoMpp ? "auto" : "none";
@@ -535,7 +537,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
           title="معايرة مقياس الرسم بنقطتين معلومتي المسافة"
         >
           <SlidersHorizontal className="w-4 h-4" />
-          {scaleState === "manual" ? "المقياس: معاير ✓" : scaleState === "auto" ? (dxfSummary ? `المقياس من الملف (${dxfUnitShort(dxfSummary)})` : `المقياس 1:${sheet.pdfVector?.detectedDenominator} (من الرسم)`) : "المقياس غير معاير"}
+          {scaleState === "manual" ? "المقياس: معاير ✓" : scaleState === "auto" ? (dxfSummary ? `المقياس من الملف (${dxfUnitShort(dxfSummary)})` : `المقياس 1:${Number((pdfScaleDenominator(sheet.pdfVector) || 0).toFixed(1))} (من الرسم)`) : staleScale(sheet.pdfVector) && sheet.pdfVector?.detectedDenominator ? "مقياس قديم: أعد رفع الملف أو عايره" : "المقياس غير معاير"}
         </button>
 
         <div className="flex items-center gap-1.5 text-xs text-slate-500">

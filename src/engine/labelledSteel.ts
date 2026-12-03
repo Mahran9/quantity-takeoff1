@@ -3,6 +3,7 @@ import { Candidate } from "./candidate";
 import { kgPerMetre } from "../utils/steelWeights";
 import { rebarKgPerM } from "../utils/steelCatalog";
 import { ptToMetres, stagePxPerPt } from "../utils/pdfPlan";
+import { pdfScaleDenominator } from "../utils/sheetScale";
 
 const STEEL_CAT = "أعمال الهياكل المعدنية والهناجر";
 /** The drawing stage the person calibrates on (BlueprintViewer): the page fitted into 1000 × 700 pixels. */
@@ -28,8 +29,9 @@ export function pageMetresPerPt(sheet: BlueprintSheet): { mpp: number; how: stri
   if (sheet.calibration?.metersPerPixel) {
     return { mpp: sheet.calibration.metersPerPixel * stagePxPerPt(v, STAGE_W, STAGE_H), how: `معايرتك على اللوحة (${sheet.calibration.referenceMeters} م)` };
   }
-  if (v.detectedDenominator && v.scaleConfidence !== "low")
-    return { mpp: ptToMetres(1, v.detectedDenominator, v.userUnit || 1), how: `المقياس 1:${v.detectedDenominator} من مطابقة أبعاد اللوحة (${v.scaleConfidence === "high" ? "مؤكد" : "محتمل"})` };
+  const den = pdfScaleDenominator(v);
+  if (den)
+    return { mpp: ptToMetres(1, den, v.userUnit || 1), how: `المقياس 1:${Number(den.toFixed(1))} من مطابقة أبعاد اللوحة (${v.scaleConfidence === "high" ? "مؤكد" : "محتمل"})` };
   return null;
 }
 

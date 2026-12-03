@@ -40,7 +40,7 @@ console.log("unknown_layers ok");
 // Vector PDF reader: nothing without a trustworthy scale; measured candidates with one.
 import { readPdf } from "../src/engine/readers";
 const grp = (id: string, lengthPt: number): any => ({ id, label: id, color: "#000", lineWidthMm: 0.3, pathCount: 10, lengthPt, closedCount: 0, areaPt2: 0, rectCount: 0, filledCount: 0, sizeClusters: [], maxPathPt: 100 });
-const base: any = { pageWidthPt: 842, pageHeightPt: 595, userUnit: 1, groups: [grp("g1", 2834.6)], excluded: { frame: 0, duplicates: 0, background: 0, hairline: 0 }, warnings: [], truncated: false, scaleMessage: "", dimensionNumbers: [] };
+const base: any = { pageWidthPt: 842, pageHeightPt: 595, userUnit: 1, groups: [grp("g1", 2834.6)], excluded: { frame: 0, duplicates: 0, background: 0, hairline: 0 }, warnings: [], truncated: false, scaleMessage: "", dimensionNumbers: [], pageRotate: 0 };
 assert.equal(readPdf({ pdfVector: { ...base, scaleConfidence: "low", detectedDenominator: 100 } } as any).length, 0, "low-confidence scale gives nothing");
 assert.equal(readPdf({ pdfVector: { ...base, scaleConfidence: "high" } } as any).length, 0, "no scale gives nothing");
 const ok = readPdf({ pdfVector: { ...base, scaleConfidence: "high", detectedDenominator: 100 } } as any);

@@ -6,6 +6,7 @@
  * between two PDF points. It is measured as the app's distance tool would: page image fitted into the stage, stage
  * pixels turned into metres with the scale the reader found. ✓ within 1%, ≈ within 5%; a wrong length shown with a
  * scale is ✗! (nothing flags a measurement for review).
+ * A measure may instead give `poly: [[x, y], …]` (PDF points) and `m2`: an area drawn with the area tool's corners.
  * `match` is a regex on the line description; `file` limits the item to lines read from that file name.
  * Optional `calibrate`: { "<pdf page>": { pt, metres } } stands for the one calibration the person makes in the app on a
  * sheet whose scale cannot be read (a known dimension of `metres` spanning `pt` PDF points).
@@ -24,6 +25,7 @@ import { loadSheets } from "./lib/loadSheets";
 import { runTakeoff } from "../src/engine/pipeline";
 import { detectStructural } from "../src/engine/structuralNotes";
 import { stagePxPerPt, ptToMetres } from "../src/utils/pdfPlan";
+import { pdfScaleDenominator } from "../src/utils/sheetScale";
 
 const args = process.argv.slice(2);
 const dir = args[0];
@@ -94,26 +96,33 @@ for (const p of projects) {
     const split = sure.length && sure.length < hit.length ? `  [مؤكد ${confidentQty.toFixed(2)} + للمراجعة ${(got - confidentQty).toFixed(2)}]` : "";
     rows.push(`  ${g.padEnd(3)} ${t.label.padEnd(28)} truth ${String(t.qty).padStart(9)} ${t.unit}   app ${hit.length ? got.toFixed(2).padStart(9) : "        —"}${hit.length ? `  (${(err * 100).toFixed(0)}%)` : ""}${split}`);
   }
-  for (const m of (truth.measures || []) as { key: string; label: string; page: number; from: [number, number]; to: [number, number]; metres: number }[]) {
+  for (const m of (truth.measures || []) as { key: string; label: string; page: number; from?: [number, number]; to?: [number, number]; metres?: number; poly?: [number, number][]; m2?: number }[]) {
     const s: any = sheets.find((x: any) => x.pdfPageNumber === m.page);
     const v = s?.pdfVector;
-    const lenPt = Math.hypot(m.to[0] - m.from[0], m.to[1] - m.from[1]);
+    const isArea = !!m.poly;
+    const want = (isArea ? m.m2 : m.metres) as number;
+    // Length in PDF points, or for an area the shoelace area in square points.
+    const lenPt = isArea
+      ? Math.abs(m.poly!.reduce((a, p, i) => { const q = m.poly![(i + 1) % m.poly!.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2
+      : Math.hypot(m.to![0] - m.from![0], m.to![1] - m.from![1]);
+    const den = pdfScaleDenominator(v);
     let g = "—", got = NaN, err = NaN;
     const mpp = s?.calibration?.metersPerPixel;
-    if (v && (mpp || (v.detectedDenominator && v.scaleConfidence !== "low"))) {
+    if (v && (mpp || den)) {
       // Stage pixels the person's two clicks span: the rendered image (rotated as drawn) fitted into 1000 x 700.
       const rw = s.renderWidth || v.pageWidthPt, rh = s.renderHeight || v.pageHeightPt;
-      const stagePx = lenPt * (Math.min(1000, (700 * rw) / rh) / rw);
+      const fit = Math.min(1000, (700 * rw) / rh) / rw;
+      const stagePx = lenPt * (isArea ? fit * fit : fit);
       // Metres per stage pixel exactly as the viewer computes it (it passes the drawn image's aspect).
-      const perPx = mpp || ptToMetres(1, v.detectedDenominator, v.userUnit || 1) / stagePxPerPt(v, 1000, 700, rw / rh);
-      got = stagePx * perPx;
-      err = (got - m.metres) / m.metres;
+      const perPx = mpp || ptToMetres(1, den!, v.userUnit || 1) / stagePxPerPt(v, 1000, 700, rw / rh);
+      got = stagePx * (isArea ? perPx * perPx : perPx);
+      err = (got - want) / want;
       if (Math.abs(err) <= 0.01) { g = "✓"; exact++; }
       else if (Math.abs(err) <= 0.05) { g = "≈"; close++; }
       else { g = "✗!"; wrong++; confWrong++; }
     } else missing++;
-    results.push({ project: p, key: m.key, label: m.label, unit: "م", kind: "قياس بالأداة", file: fileKind(s), grade: g, err, confidentQty: got, got, truth: m.metres });
-    rows.push(`  ${g.padEnd(3)} ${m.label.padEnd(28)} truth ${String(m.metres).padStart(9)} م   app ${Number.isFinite(got) ? got.toFixed(2).padStart(9) : "        —"}${Number.isFinite(err) ? `  (${(err * 100).toFixed(1)}%)` : ""}  [1:${v?.detectedDenominator ?? "—"}]`);
+    results.push({ project: p, key: m.key, label: m.label, unit: isArea ? "م2" : "م", kind: isArea ? "مساحة بالأداة" : "قياس بالأداة", file: fileKind(s), grade: g, err, confidentQty: got, got, truth: want });
+    rows.push(`  ${g.padEnd(3)} ${m.label.padEnd(28)} truth ${String(want).padStart(9)} ${isArea ? "م²" : "م"}   app ${Number.isFinite(got) ? got.toFixed(2).padStart(9) : "        —"}${Number.isFinite(err) ? `  (${(err * 100).toFixed(1)}%)` : ""}  [1:${v?.detectedDenominator ?? "—"}]`);
   }
   const extras = lines.filter((l) => !used.has(l) && !l.review && l.confidence !== "low");
   console.log(`\n=== ${p}: ${truth.name}  (${sheets.length} sheets, ${((Date.now() - t0) / 1000).toFixed(0)} s)`);

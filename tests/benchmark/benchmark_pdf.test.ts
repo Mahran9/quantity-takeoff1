@@ -26,7 +26,7 @@ const nums = parseDimensionNumbers(texts);
 const scale = calibrateScale(ext.paths, nums, pg, extractTextScale(texts.join(" ")));
 assert.equal(scale.best?.denominator, 100, "scale 1:100 detected from the drawing itself");
 assert.equal(scale.confidence, "high");
-const c = readPdf({ pdfVector: summarizePdfPage({ analysis, page: pg, userUnit: 1, truncated: false, scale, numbers: nums }) } as any);
+const c = readPdf({ pdfVector: { ...summarizePdfPage({ analysis, page: pg, userUnit: 1, truncated: false, scale, numbers: nums }), pageRotate: 0 } } as any);
 
 // Every true quantity must be measured exactly. Repeated identical shapes (counts) are preselected; lengths and areas
 // of unnamed colour buckets are offered for review only (8.11.1), since a colour alone does not say what the lines are.

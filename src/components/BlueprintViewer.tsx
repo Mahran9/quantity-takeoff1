@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useMemo } from "react";
 import {
   ZoomIn,
   ZoomOut,
@@ -40,6 +40,7 @@ import { onPaperColor } from "../utils/paperColor";
 import { ptToMetres, stagePxPerPt } from "../utils/pdfPlan";
 import { loadGeometry, pageGeometryKey, PageGeometry } from "../utils/sheetGeometry";
 import { closedShapeAt, similarLines, similarSymbols, textMatches } from "../utils/smartTakeoff";
+import { buildDxfToolData, sameBlockInserts } from "../utils/dxfGeometry";
 
 interface BlueprintViewerProps {
   sheet: BlueprintSheet;
@@ -207,6 +208,13 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
   // own dimension numbers is used (stage = page fitted into 1000x700, so one stage pixel is a fixed number of PDF points).
   // A DXF carries real-world coordinates: the canvas fit transform plus the file's unit give the scale exactly.
   const dxfSummary = sheet.fileType === "dxf" && !sheet.imageUrl ?(sheet.dxfRawSummary as ParsedDxfResult | undefined) : undefined;
+  // A DXF/DWG carries its lines, texts and blocks: the smart tools read them directly (hidden layers left out).
+  const dxfTool = useMemo(() => {
+    if (!dxfSummary) return null;
+    const hidden = new Set(Object.keys(dxfLayerState).filter((k) => dxfLayerState[k] === false));
+    return buildDxfToolData(dxfSummary as any, hidden);
+  }, [dxfSummary, dxfLayerState]);
+  const toolGeom = dxfTool ? dxfTool.geom : geom;
   const autoMpp = (() => {
     if (dxfSummary) return dxfMetersPerCanvasPixel(dxfSummary, STAGE_W, STAGE_H);
     const v = sheet.pdfVector;
@@ -356,7 +364,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
   const minPoints = toolMode === "area" ? 3 : toolMode === "length" ? 2 : 1;
 
   // Page image inside the 1000×700 stage (object-fit: contain): page fraction <-> stage fraction.
-  const pageAspect = imageAspect || (geom ? geom.vpW / geom.vpH : STAGE_W / STAGE_H);
+  const pageAspect = dxfTool ? STAGE_W / STAGE_H : imageAspect || (geom ? geom.vpW / geom.vpH : STAGE_W / STAGE_H);
   const imgW = Math.min(STAGE_W, STAGE_H * pageAspect);
   const imgH = imgW / pageAspect;
   const imgOx = (STAGE_W - imgW) / 2;
@@ -371,7 +379,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
     const f = stageToFrac(tapStage);
     const tolStagePx = 14 / zoom;
     if (mode === "text") {
-      const toks = (sheet.visualTokens || []).filter((t) => t.source === "pdf_text");
+      const toks = dxfTool ? dxfTool.tokens : (sheet.visualTokens || []).filter((t) => t.source === "pdf_text");
       const r = textMatches(toks, f, tolStagePx / imgW);
       if (!r) return miss("لا توجد كتابة هنا؛ اضغط على العلامة نفسها");
       setSmartMsg("");
@@ -382,16 +390,23 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
       });
       return;
     }
-    if (!geom) return miss(geom === undefined ? "جارٍ تحميل خطوط اللوحة…" : "هذه الأداة تحتاج خطوط اللوحة: ارفع ملف PDF من جديد (اللوحات المرفوعة قبل الإصدار 8.63 لم تُحفظ خطوطها)");
-    const mPerPt = metersPerPixel * (imgW / geom.vpW);
-    const tolPt = tolStagePx * (geom.vpW / imgW);
+    if (!toolGeom) return miss(toolGeom === undefined ? "جارٍ تحميل خطوط اللوحة…" : "هذه الأداة تحتاج خطوط اللوحة: ارفع ملف PDF من جديد (اللوحات المرفوعة قبل الإصدار 8.63 لم تُحفظ خطوطها)");
+    const mPerPt = metersPerPixel * (imgW / toolGeom.vpW);
+    const tolPt = tolStagePx * (toolGeom.vpW / imgW);
     if (mode === "symbols") {
-      const r = similarSymbols(geom, f, tolPt);
+      // A DXF block (same block name) is the surest "same symbol": counted from the file itself.
+      const b = dxfTool ? sameBlockInserts(dxfTool.inserts, f, tolStagePx / STAGE_W) : null;
+      if (b) {
+        setSmartMsg("");
+        setSmart({ kind: mode, type: "count", value: b.hits.length, unit: "عدد", label: b.name, note: `${b.hits.length} نسخة من البلوك «${b.name}» في الملف`, points: b.hits.map(fracToStage) });
+        return;
+      }
+      const r = similarSymbols(toolGeom, f, tolPt);
       if (!r) return miss("لا يوجد رمز صغير هنا؛ اضغط على خط من خطوط الرمز نفسه");
       setSmartMsg("");
       setSmart({ kind: mode, type: "count", value: r.count, unit: "عدد", label: "رمز مكرر", note: `${r.count} رمزاً مطابقاً: نفس اللون و${r.pieces} أجزاء بنفس الحجم`, points: r.centres.map(fracToStage) });
     } else if (mode === "lines") {
-      const r = similarLines(geom, f, tolPt, dirOnly);
+      const r = similarLines(toolGeom, f, tolPt, dirOnly);
       if (!r) return miss("لا يوجد خط هنا؛ اضغط على الخط نفسه");
       setSmartMsg("");
       const d = r.segments
@@ -402,7 +417,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
         note: `${r.count} خطاً بنفس اللون والنوع${dirOnly ? " وبنفس الاتجاه" : ""}؛ الخط المكرر يُحسب مرة`, points: [], segs: d,
       });
     } else {
-      const r = closedShapeAt(geom, f);
+      const r = closedShapeAt(toolGeom, f);
       if (!r) return miss("لا يوجد شكل مغلق مرسوم حول هذه النقطة؛ استعمل أداة «مساحة» واضغط الزوايا");
       setSmartMsg("");
       const poly = r.outline.map(fracToStage);
@@ -851,7 +866,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
               </button>
             ))}
           </div>
-          {sheet.fileType === "pdf" && (
+          {(sheet.fileType === "pdf" || dxfTool) && (
             <div className="pointer-events-auto grid grid-cols-4 gap-1 rounded-2xl border border-slate-200 p-1 shadow-xl" style={{ background: "var(--surface)" }}>
               {([
                 ["symbols", "عدّ المتشابه", Copy],

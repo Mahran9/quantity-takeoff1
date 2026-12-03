@@ -193,11 +193,13 @@ export interface TextToken { text: string; x: number; y: number; w: number; h: n
 
 /** The written mark under the tap and every token on the page with the same text (case and spaces ignored). */
 export function textMatches(tokens: TextToken[], tapFrac: Pt, tolFrac: number): { text: string; hits: TextToken[] } | null {
-  let pick: TextToken | null = null, best = tolFrac;
+  let pick: TextToken | null = null, best = tolFrac, bestC = Infinity;
   for (const t of tokens) {
     const dx = Math.max(t.x - tapFrac.x, 0, tapFrac.x - (t.x + t.w)), dy = Math.max(t.y - tapFrac.y, 0, tapFrac.y - (t.y + t.h));
     const d = Math.hypot(dx, dy);
-    if (d <= best) { best = d; pick = t; }
+    // Overlapping boxes: the text whose centre is nearest the tap wins.
+    const c = Math.hypot(t.x + t.w / 2 - tapFrac.x, t.y + t.h / 2 - tapFrac.y);
+    if (d < best - 1e-9 || (d <= best && c < bestC)) { best = d; bestC = c; pick = t; }
   }
   if (!pick) return null;
   const norm = (s: string) => s.replace(/\s+/g, "").toUpperCase();

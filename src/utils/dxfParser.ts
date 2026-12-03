@@ -1,4 +1,5 @@
 import { onPaperColor } from "./paperColor";
+import { explodeDxf } from "./dxfGeometry";
 import { pairedLineFraction, Seg } from "./parallelLines";
 import DxfParser from "dxf-parser";
 import { DxfLayerInfo, ExtractedCadQuantity, TradeCategory } from "../types";
@@ -2053,6 +2054,26 @@ export function renderDxfToCanvas(
     }
     ctx.restore();
   };
+
+  // Block contents (symbols, details) are drawn from their definitions: an INSERT alone was invisible.
+  const hidden = new Set(Object.keys(layerVisibility).filter((k) => layerVisibility[k] === false));
+  const blockInserts = allEntities.filter((e: any) => e.type === "INSERT");
+  if (blockInserts.length) {
+    const { prims } = explodeDxf({ entities: blockInserts, blocks: parsedDxf.parsedData?.blocks }, hidden);
+    ctx.save();
+    ctx.lineWidth = 1.0;
+    ctx.globalAlpha = hlTarget && hlTarget !== "BLOCK_INSERTS" ? 0.2 : 1;
+    for (const p of prims) {
+      if (p.pts.length < 2) continue;
+      ctx.strokeStyle = getLayerColor(p.layer, parsedDxf.layers);
+      ctx.beginPath();
+      ctx.moveTo(tx(p.pts[0].x), ty(p.pts[0].y));
+      for (let i = 1; i < p.pts.length; i++) ctx.lineTo(tx(p.pts[i].x), ty(p.pts[i].y));
+      if (p.closed) ctx.closePath();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 
   // Pass 1: draw non-highlighted entities
   for (const entity of allEntities) {

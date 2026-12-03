@@ -7,7 +7,13 @@ import { BottomNav, SideNav, Tab } from "./components/Nav";
 import { HomeScreen } from "./screens/HomeScreen";
 import { ProjectsScreen } from "./screens/ProjectsScreen";
 import { ContractScreen } from "./screens/ContractScreen";
-import { buildQuotation } from "./utils/quotation";
+import { buildQuotation, isExportable } from "./utils/quotation";
+import { DrawingsLibraryScreen } from "./screens/DrawingsLibraryScreen";
+import { TablesLibraryScreen } from "./screens/TablesLibraryScreen";
+import { buildBoqWorkbookBytes, safeFileName } from "./utils/boqExporter";
+import { downloadXlsx } from "./utils/xlsxWriter";
+import { projectFileIds } from "./utils/projectExecution";
+import { notify } from "./utils/saveFile";
 import { PhasesScreen } from "./screens/PhasesScreen";
 import { ProjectSettingsModal } from "./components/ProjectSettingsModal";
 import { newProjectRecord } from "./utils/newProject";
@@ -39,9 +45,9 @@ import {
   CompanyProfile,
   EMPTY_COMPANY_PROFILE,
   PROJECT_SCHEMA_VERSION,
+  SavedTable,
 } from "./types";
 import { initialProjectMetadata, LEGACY_DEMO_SHEET_IDS } from "./data/sampleBlueprints";
-import { exportBoqToExcel } from "./utils/boqExporter";
 import { saveBlob } from "./utils/saveFile";
 import { readTitleBlockNames, isUnsetName } from "./utils/titleBlock";
 import { PriceBook, loadBook, saveBook, applyBook, syncLabor } from "./utils/priceBook";
@@ -73,6 +79,9 @@ import {
   purgeProjectFromStorage,
   projectFilesForBackup,
   copyProjectFiles,
+  saveProjectFile,
+  loadProjectFile,
+  deleteProjectFile,
 } from "./utils/projectStorage";
 
 export const APP_VERSION = "8.49.2";
@@ -939,10 +948,77 @@ export default function App() {
     setProjects((prev) => [copy, ...prev]);
     setActiveProjectId(copy.id);
     // The contract files are stored per project: the copy gets its own.
-    void copyProjectFiles(src.id, copy.id, src.contract?.files.map((f) => f.id) ?? []);
+    void copyProjectFiles(src.id, copy.id, projectFileIds(src));
   };
 
   /** Deletes a project after the person confirmed it on screen; its drawings and history are freed from the device. */
+  /** Builds a project's quantity table (all lines, or the ones picked), downloads it and keeps a copy in the project. */
+  const exportTable = async (projectId: string, chosen?: TakeoffItem[]) => {
+    const p = projects.find((x) => x.id === projectId);
+    if (!p) return;
+    const all = p.takeoffItems.filter(isExportable);
+    const items = (chosen ?? p.takeoffItems).filter(isExportable);
+    if (!items.length) {
+      window.alert("لا توجد بنود حصر لتصديرها. أضف الكميات أو اقرأ اللوحات أولاً، ثم أعد تصدير Excel.");
+      return;
+    }
+    let bytes: Uint8Array;
+    try {
+      bytes = buildBoqWorkbookBytes(p.metadata, p.sheets, items, company);
+    } catch (e) {
+      notify("تعذّر إنشاء ملف Excel: " + String((e as { message?: string })?.message || e), true);
+      return;
+    }
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    // Local date and time, so a table made after midnight is not named with yesterday's date.
+    const when = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}`;
+    const name = `${safeFileName(`BOQ_${p.metadata.projectCode || p.metadata.projectName}`)}_${when}.xlsx`;
+    downloadXlsx(bytes, name);
+    const type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    const id = `tb-${now.getTime().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve(String(r.result));
+        r.onerror = () => reject(r.error);
+        r.readAsDataURL(new Blob([bytes as BlobPart], { type }));
+      });
+      await saveProjectFile(p.id, id, dataUrl);
+    } catch {
+      notify("نُزّل الجدول، لكن تعذّر حفظ نسخة منه على هذا الجهاز.", true);
+      return;
+    }
+    const table: SavedTable = {
+      id, name, type, size: bytes.length, addedAt: now.toISOString(), items: items.length,
+      total: Math.round(items.reduce((s, i) => s + (Number(i.quantity) || 0) * (Number(i.unitPrice) || 0), 0) * 100) / 100,
+      scope: items.length < all.length ? "selection" : "all",
+    };
+    setProjects((prev) => prev.map((x) => (x.id === p.id ? { ...x, tables: [...(x.tables ?? []), table] } : x)));
+  };
+  const downloadTable = async (projectId: string, t: SavedTable) => {
+    const url = await loadProjectFile(projectId, t.id).catch(() => null);
+    if (!url) { notify(`لم يُعثر على «${t.name}» على هذا الجهاز.`, true); return; }
+    void saveBlob(await (await fetch(url)).blob(), t.name);
+  };
+  const deleteTable = (projectId: string, t: SavedTable) => {
+    setProjects((prev) => prev.map((x) => (x.id === projectId ? { ...x, tables: (x.tables ?? []).filter((y) => y.id !== t.id) } : x)));
+    void deleteProjectFile(projectId, t.id).catch(() => undefined);
+  };
+  /** Opens a project (if not open yet) on one of its screens or drawings. */
+  const goToProject = (projectId: string, to: Tab, sheetId?: string) => {
+    if (projectId !== activeProjectId) {
+      void flushAudit();
+      setActiveProjectId(projectId);
+      setHistoryStack([]);
+      setItemsAllSheets(true);
+    }
+    const p = projects.find((x) => x.id === projectId);
+    setActiveSheetId(sheetId || (projectId !== activeProjectId ? p?.sheets[0]?.id || "" : activeSheetId));
+    setDrawingOpen(false);
+    setTab(to);
+  };
+
   const handleDeleteProject = (prjId: string) => {
     if (!projects.some((p) => p.id === prjId)) return;
     void flushAudit();
@@ -978,7 +1054,14 @@ export default function App() {
 
   // Contract and phases belong to the open project: the menu shows it as «الرئيسية».
   const viewerSheet = currentSheet && currentSheet.fileName !== "لم يتم رفع ملف بعد" ? currentSheet : sheets.find((x) => x.fileName !== "لم يتم رفع ملف بعد");
-  const navTab: Tab = tab === "contract" || tab === "phases" ? "home" : tab;
+  // The project's own screens (reached from its folder on «الرئيسية») light up «الرئيسية»; the menu's
+  // «المخططات» and «الكميات» are the libraries of every project.
+  const navTab: Tab = tab === "contract" || tab === "phases" || tab === "sheets" || tab === "items" ? "home" : tab;
+  // Menu badges count the libraries: drawings and tables of every project.
+  const libraryCounts = {
+    drawings: projects.reduce((n, p) => n + p.sheets.filter((x) => x.fileName !== "لم يتم رفع ملف بعد").length, 0),
+    tables: projects.reduce((n, p) => n + (p.tables?.length ?? 0), 0),
+  };
   const approvedSubtotal = buildQuotation(takeoffItems.filter((i) => i.reviewStatus === "approved" || !!i.isVerified), metadata.taxRate).subtotal;
 
   return (
@@ -989,7 +1072,7 @@ export default function App() {
           setDrawingOpen(false);
           setTab(t);
         }}
-        counts={{ sheets: sheets.length, items: takeoffItems.filter((i) => i.reviewStatus !== "rejected").length }}
+        counts={libraryCounts}
         projectName={metadata.projectName}
         onPriceBook={() => setPriceBookOpen(true)}
         onSettings={() => setIsSettingsOpen(true)}
@@ -1061,6 +1144,25 @@ export default function App() {
             </div>
           )}
 
+          {tab === "drawings" && (
+            <DrawingsLibraryScreen
+              projects={projects}
+              activeId={activeProject.id}
+              onOpenSheet={(pid, sid) => goToProject(pid, "viewer", sid)}
+              onOpenProject={(pid) => goToProject(pid, "sheets")}
+              onUpload={() => setIsUploadOpen(true)}
+            />
+          )}
+          {tab === "tables" && (
+            <TablesLibraryScreen
+              projects={projects}
+              activeId={activeProject.id}
+              onOpenTable={(pid) => goToProject(pid, "items")}
+              onExport={(pid) => exportTable(pid)}
+              onDownload={downloadTable}
+              onDelete={deleteTable}
+            />
+          )}
           {tab === "sheets" && (
             <SheetsScreen
               sheets={sheets.filter((x) => x.fileName !== "لم يتم رفع ملف بعد")}
@@ -1136,6 +1238,7 @@ export default function App() {
                 onOpenQuotation={() => setIsQuotationOpen(true)}
                 onOpenSettings={() => setIsSettingsOpen(true)}
                 onOpenPriceBook={() => setPriceBookOpen(true)}
+                onExportExcel={() => void exportTable(activeProject.id)}
               />
             </div>
           )}
@@ -1145,7 +1248,7 @@ export default function App() {
       <BottomNav
         tab={navTab}
         onTab={setTab}
-        counts={{ sheets: sheets.length, items: takeoffItems.filter((i) => i.reviewStatus !== "rejected").length }}
+        counts={libraryCounts}
       />
 
       {tab === "viewer" && viewerSheet && (
@@ -1254,7 +1357,7 @@ export default function App() {
         <ExportPickerModal
           items={takeoffItems}
           onClose={() => setExportPickerOpen(false)}
-          onExport={(chosen) => exportBoqToExcel(metadata, sheets, chosen, company)}
+          onExport={(chosen) => void exportTable(activeProject.id, chosen)}
         />
       )}
 

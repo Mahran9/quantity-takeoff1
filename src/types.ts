@@ -243,6 +243,8 @@ export interface ProjectRecord {
   /** This project's own quotation details (number, subject, validity, language, terms), kept between visits. */
   quotation?: ProjectQuotation;
   contract?: ProjectContract;
+  /** Quantity tables exported from the app, kept as files (newest last). */
+  tables?: SavedTable[];
   /** Execution phases in order; absent until the person sets them up. */
   phases?: ProjectPhase[];
   updatedAt: string;
@@ -264,6 +266,15 @@ export interface ProjectFileRef {
   type: string;
   size: number;
   addedAt: string;
+}
+
+/** An exported quantity table (Excel) kept in the project: what it held when it was made. */
+export interface SavedTable extends ProjectFileRef {
+  items: number;
+  /** Value of the exported lines before VAT. */
+  total: number;
+  /** All lines of the project, or a selection the person picked. */
+  scope: "all" | "selection";
 }
 
 /** The project's contract: the agreed terms and the signed copy. */

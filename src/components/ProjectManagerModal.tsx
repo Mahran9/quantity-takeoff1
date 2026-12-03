@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from "react";
 import { saveBlob } from "../utils/saveFile";
 import { X, Plus, Trash2, Copy, Download, Upload, Check, AlertCircle } from "lucide-react";
 import { ProjectRecord, PROJECT_SCHEMA_VERSION } from "../types";
-import { normalizeProjectRecord, serializeProjectForBackup, markBackupDone } from "../utils/projectStorage";
+import { normalizeProjectRecord, serializeProjectForBackup, markBackupDone, projectFilesForBackup, restoreProjectFiles } from "../utils/projectStorage";
 import { newProjectRecord } from "../utils/newProject";
 import { importAuditEvents, projectEventsForBackup } from "../utils/auditLog";
 
@@ -40,7 +40,7 @@ export const ProjectManagerModal: React.FC<ProjectManagerModalProps> = ({
   };
 
   const backup = async (project: ProjectRecord) => {
-    const blob = new Blob([serializeProjectForBackup(project, await projectEventsForBackup(project.id))], { type: "application/json;charset=utf-8" });
+    const blob = new Blob([serializeProjectForBackup(project, await projectEventsForBackup(project.id), await projectFilesForBackup(project))], { type: "application/json;charset=utf-8" });
     const safeCode = (project.metadata.projectCode || "project").replace(/[^a-zA-Z0-9_-]/g, "_");
     void saveBlob(blob, `QTO_${safeCode}_${new Date().toISOString().slice(0, 10)}.json`);
     markBackupDone(project.id);
@@ -61,6 +61,7 @@ export const ProjectManagerModal: React.FC<ProjectManagerModalProps> = ({
       }
       const imported = normalizeProjectRecord(parsed, `prj-imp-${Date.now()}`);
       await importAuditEvents((parsed as any)?.auditEvents, imported.id);
+      await restoreProjectFiles(imported, (parsed as any)?.attachments);
       onImportProject(imported);
       onClose();
     } catch (err: any) {

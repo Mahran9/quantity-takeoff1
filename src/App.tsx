@@ -5,6 +5,9 @@ import { BOQView } from "./components/BOQView";
 import { BottomNav, SideNav, Tab } from "./components/Nav";
 import { HomeScreen } from "./screens/HomeScreen";
 import { ProjectsScreen } from "./screens/ProjectsScreen";
+import { ContractScreen } from "./screens/ContractScreen";
+import { buildQuotation } from "./utils/quotation";
+import { PhasesScreen } from "./screens/PhasesScreen";
 import { ProjectSettingsModal } from "./components/ProjectSettingsModal";
 import { newProjectRecord } from "./utils/newProject";
 import { SheetsScreen } from "./screens/SheetsScreen";
@@ -67,6 +70,8 @@ import {
   getLastBackup,
   markBackupDone,
   purgeProjectFromStorage,
+  projectFilesForBackup,
+  copyProjectFiles,
 } from "./utils/projectStorage";
 
 export const APP_VERSION = "8.49.2";
@@ -373,7 +378,7 @@ export default function App() {
   const handleBackupActive = async () => {
     try {
       await flushAudit(); // the last edit belongs in the backup too
-      const blob = new Blob([serializeProjectForBackup(activeProject, await projectEventsForBackup(activeProject.id))], { type: "application/json" });
+      const blob = new Blob([serializeProjectForBackup(activeProject, await projectEventsForBackup(activeProject.id), await projectFilesForBackup(activeProject))], { type: "application/json" });
       const safe = (activeProject.metadata.projectCode || "project").replace(/[^a-zA-Z0-9_-]/g, "_");
       void saveBlob(blob, `QTO_${safe}_${new Date().toISOString().slice(0, 10)}.json`);
       markBackupDone(activeProject.id);
@@ -928,6 +933,8 @@ export default function App() {
     };
     setProjects((prev) => [copy, ...prev]);
     setActiveProjectId(copy.id);
+    // The contract files are stored per project: the copy gets its own.
+    void copyProjectFiles(src.id, copy.id, src.contract?.files.map((f) => f.id) ?? []);
   };
 
   /** Deletes a project after the person confirmed it on screen; its drawings and history are freed from the device. */
@@ -964,10 +971,14 @@ export default function App() {
     );
   }
 
+  // Contract and phases belong to the open project: the menu shows it as «الرئيسية».
+  const navTab: Tab = tab === "contract" || tab === "phases" ? "home" : tab;
+  const approvedSubtotal = buildQuotation(takeoffItems.filter((i) => i.reviewStatus === "approved" || !!i.isVerified), metadata.taxRate).subtotal;
+
   return (
     <div className="app-shell min-h-screen text-slate-900 flex flex-col font-sans" dir="rtl">
       <SideNav
-        tab={tab}
+        tab={navTab}
         onTab={(t) => {
           setDrawingOpen(false);
           setTab(t);
@@ -979,7 +990,7 @@ export default function App() {
       />
 
       <main key={tab} className="flex-1 w-full md:pr-64 pt-4 pb-28 md:pb-10 qto-view-in print:p-0">
-        <div className={`mx-auto w-full px-4 md:px-8 md:pt-4 ${tab === "home" || tab === "sheets" ? "max-w-3xl" : tab === "projects" ? "max-w-4xl" : "max-w-3xl md:max-w-6xl"}`}>
+        <div className={`mx-auto w-full px-4 md:px-8 md:pt-4 ${tab === "home" || tab === "sheets" || tab === "contract" || tab === "phases" ? "max-w-3xl" : tab === "projects" ? "max-w-4xl" : "max-w-3xl md:max-w-6xl"}`}>
           {tab === "projects" && (
             <ProjectsScreen
               projects={projects}
@@ -993,8 +1004,32 @@ export default function App() {
               onSettings={() => setIsSettingsOpen(true)}
             />
           )}
+          {tab === "contract" && (
+            <ContractScreen
+              projectId={activeProject.id}
+              metadata={metadata}
+              contract={activeProject.contract}
+              phases={activeProject.phases}
+              quotationSubtotal={approvedSubtotal}
+              onChange={(fn) => updateActiveProject((p) => ({ ...p, contract: fn(p.contract ?? { files: [] }) }))}
+              onBack={() => setTab("home")}
+              onPhases={() => setTab("phases")}
+            />
+          )}
+          {tab === "phases" && (
+            <PhasesScreen
+              metadata={metadata}
+              phases={activeProject.phases}
+              contract={activeProject.contract}
+              onChange={(fn) => updateActiveProject((p) => ({ ...p, phases: fn(p.phases ?? []) }))}
+              onBack={() => setTab("home")}
+              onContract={() => setTab("contract")}
+            />
+          )}
           {tab === "home" && (
             <HomeScreen
+              contract={activeProject.contract}
+              phases={activeProject.phases}
               metadata={metadata}
               sheets={sheets.filter((x) => x.fileName !== "لم يتم رفع ملف بعد")}
               items={takeoffItems}
@@ -1091,7 +1126,7 @@ export default function App() {
       </main>
 
       <BottomNav
-        tab={tab}
+        tab={navTab}
         onTab={setTab}
         counts={{ sheets: sheets.length, items: takeoffItems.filter((i) => i.reviewStatus !== "rejected").length }}
       />

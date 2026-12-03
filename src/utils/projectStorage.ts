@@ -1,4 +1,5 @@
 import { CompanyProfile, EMPTY_COMPANY_PROFILE, PROJECT_SCHEMA_VERSION, ProjectQuotation, ProjectRecord, BlueprintSheet } from "../types";
+import { normalizeContract, normalizePhases } from "./projectExecution";
 
 /**
  * Local-first storage (IndexedDB).
@@ -7,6 +8,7 @@ import { CompanyProfile, EMPTY_COMPANY_PROFILE, PROJECT_SCHEMA_VERSION, ProjectQ
  *   meta                          -> { version, ids: string[], activeId }
  *   project:<id>                  -> ProjectRecord with heavy sheet fields stripped
  *   asset:<projectId>:<sheetId>   -> heavy sheet fields (image, parsed DXF, tokens ...)
+ *   file:<projectId>:<fileId>     -> { dataUrl } of a file kept in the project (signed contract …)
  *   company_profile_v1            -> CompanyProfile
  *
  * Heavy assets are written only when their reference changed, so editing a quantity or
@@ -207,6 +209,8 @@ export function normalizeProjectRecord(raw: any, forceNewId?: string): ProjectRe
     sheets,
     takeoffItems,
     ...(raw.quotation && typeof raw.quotation === "object" ? { quotation: normalizeQuotation(raw.quotation) } : {}),
+    ...(normalizeContract(raw.contract) ? { contract: normalizeContract(raw.contract) } : {}),
+    ...(normalizePhases(raw.phases) ? { phases: normalizePhases(raw.phases) } : {}),
     updatedAt: new Date().toISOString(),
     schemaVersion: PROJECT_SCHEMA_VERSION,
   };
@@ -224,8 +228,20 @@ function normalizeQuotation(q: any): ProjectQuotation {
 }
 
 /** Portable backup (everything embedded in one JSON). */
-export function serializeProjectForBackup(project: ProjectRecord, auditEvents?: unknown[]): string {
-  return JSON.stringify({ ...project, schemaVersion: PROJECT_SCHEMA_VERSION, exportedAt: new Date().toISOString(), ...(auditEvents?.length ? { auditEvents } : {}) });
+export function serializeProjectForBackup(project: ProjectRecord, auditEvents?: unknown[], attachments?: BackupAttachment[]): string {
+  return JSON.stringify({
+    ...project,
+    schemaVersion: PROJECT_SCHEMA_VERSION,
+    exportedAt: new Date().toISOString(),
+    ...(auditEvents?.length ? { auditEvents } : {}),
+    ...(attachments?.length ? { attachments } : {}),
+  });
+}
+
+/** A project file embedded in a backup. */
+export interface BackupAttachment {
+  id: string;
+  dataUrl: string;
 }
 
 /* ------------------------------------------------------------------ */
@@ -416,15 +432,16 @@ export async function saveCompanyProfile(profile: CompanyProfile): Promise<boole
 }
 
 /**
- * Frees everything one deleted project kept on this device: its record and every stored drawing
- * (`asset:<id>:*`), plus its backup reminder. Runs on the save chain, after any write already queued.
+ * Frees everything one deleted project kept on this device: its record, every stored drawing
+ * (`asset:<id>:*`) and file (`file:<id>:*`), plus its backup reminder. Runs on the save chain, after any write already queued.
  */
 export function purgeProjectFromStorage(projectId: string): Promise<boolean> {
   const prefix = `asset:${projectId}:`;
   const run = async (): Promise<boolean> => {
     try {
       const assets = await idbListKeys(prefix);
-      await idbWriteBatch([], [`project:${projectId}`, ...assets]);
+      const files = await idbListKeys(`file:${projectId}:`);
+      await idbWriteBatch([], [`project:${projectId}`, ...assets, ...files]);
       savedProjectRefs.delete(projectId);
       for (const k of [...savedAssetRefs.keys()]) if (k.startsWith(prefix)) savedAssetRefs.delete(k);
       forgetBackup(projectId);
@@ -439,6 +456,60 @@ export function purgeProjectFromStorage(projectId: string): Promise<boolean> {
   return next;
 }
 
+/* ------------------------------------------------------------------ */
+/* Files kept inside a project (contract, annexes)                      */
+/* ------------------------------------------------------------------ */
+
+const fileKey = (projectId: string, fileId: string) => `file:${projectId}:${fileId}`;
+
+export async function saveProjectFile(projectId: string, fileId: string, dataUrl: string): Promise<void> {
+  await idbWriteBatch([[fileKey(projectId, fileId), { dataUrl }]], []);
+}
+
+export async function loadProjectFile(projectId: string, fileId: string): Promise<string | null> {
+  const rec = await idbGet<{ dataUrl: string }>(fileKey(projectId, fileId));
+  return rec?.dataUrl ?? null;
+}
+
+export async function deleteProjectFile(projectId: string, fileId: string): Promise<void> {
+  await idbWriteBatch([], [fileKey(projectId, fileId)]);
+}
+
+/** Copies a project's files to another project (duplicate). Missing files are skipped. */
+export async function copyProjectFiles(fromId: string, toId: string, fileIds: string[]): Promise<void> {
+  if (!fileIds.length) return;
+  const recs = await idbGetMany<{ dataUrl: string }>(fileIds.map((id) => fileKey(fromId, id)));
+  const puts: [string, unknown][] = [];
+  recs.forEach((r, i) => { if (r) puts.push([fileKey(toId, fileIds[i]), r]); });
+  if (puts.length) await idbWriteBatch(puts, []);
+}
+
+/** The project's files, for a backup that must restore everything. */
+export async function projectFilesForBackup(project: ProjectRecord): Promise<BackupAttachment[]> {
+  const ids = project.contract?.files.map((f) => f.id) ?? [];
+  if (!ids.length) return [];
+  try {
+    const recs = await idbGetMany<{ dataUrl: string }>(ids.map((id) => fileKey(project.id, id)));
+    return recs.flatMap((r, i) => (r?.dataUrl ? [{ id: ids[i], dataUrl: r.dataUrl }] : []));
+  } catch {
+    return [];
+  }
+}
+
+/** Writes the files of an imported backup under the project's (new) id; only files the project lists. */
+export async function restoreProjectFiles(project: ProjectRecord, attachments: unknown): Promise<number> {
+  if (!Array.isArray(attachments)) return 0;
+  const wanted = new Set(project.contract?.files.map((f) => f.id) ?? []);
+  const puts: [string, unknown][] = [];
+  for (const a of attachments as any[]) {
+    if (a && typeof a.id === "string" && wanted.has(a.id) && typeof a.dataUrl === "string" && a.dataUrl.startsWith("data:")) {
+      puts.push([fileKey(project.id, a.id), { dataUrl: a.dataUrl }]);
+    }
+  }
+  if (puts.length) await idbWriteBatch(puts, []);
+  return puts.length;
+}
+
 /** Housekeeping: remove orphaned assets (e.g. after a crash mid-delete). */
 export async function pruneOrphanAssets(projects: ProjectRecord[]): Promise<void> {
   try {
@@ -446,6 +517,9 @@ export async function pruneOrphanAssets(projects: ProjectRecord[]): Promise<void
     projects.forEach((p) => p.sheets.forEach((s) => valid.add(assetKey(p.id, s.id))));
     const keys = await idbListKeys("asset:");
     const orphans = keys.filter((k) => !valid.has(k));
+    // Files of a project that no longer exists (a file saved just before its project was deleted).
+    const ids = new Set(projects.map((p) => p.id));
+    for (const k of await idbListKeys("file:")) if (!ids.has(k.split(":")[1])) orphans.push(k);
     if (orphans.length) await idbWriteBatch([], orphans);
   } catch {
     /* best effort */

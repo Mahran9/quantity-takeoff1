@@ -1,4 +1,5 @@
 import { PROJECT_SCHEMA_VERSION, ProjectRecord } from "../types";
+import { overallProgress } from "./projectExecution";
 
 /** An empty project: the first thing it asks for is the drawing. Client, currency and tax are set later in its settings. */
 export function newProjectRecord(existingCount: number, name = "", client = ""): ProjectRecord {
@@ -24,7 +25,7 @@ export function newProjectRecord(existingCount: number, name = "", client = ""):
   };
 }
 
-export type ProjectState = "empty" | "to_read" | "review" | "pricing" | "done";
+export type ProjectState = "empty" | "to_read" | "review" | "pricing" | "done" | "executing" | "built";
 
 /** Where a project stands, said in words on its card. */
 export function projectState(p: ProjectRecord): { state: ProjectState; label: string; pending: number } {
@@ -36,5 +37,10 @@ export function projectState(p: ProjectRecord): { state: ProjectState; label: st
   if (!live.length) return { state: "to_read", label: "جاهز للحصر", pending };
   if (pending) return { state: "review", label: `قيد المراجعة (${pending})`, pending };
   if (live.some((i) => !(i.unitPrice > 0))) return { state: "pricing", label: "بانتظار التسعير", pending };
+  // Priced and approved: from here the project is about execution, once its phases are set.
+  if (p.phases?.length) {
+    const pr = overallProgress(p.phases);
+    return pr >= 100 ? { state: "built", label: "تم التنفيذ", pending } : { state: "executing", label: "قيد التنفيذ", pending };
+  }
   return { state: "done", label: "مكتمل", pending };
 }

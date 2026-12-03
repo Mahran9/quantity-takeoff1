@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { FolderKanban, Plus, Search, Receipt, Settings, HardDriveDownload, Pencil, Trash2, X } from "lucide-react";
+import { FolderKanban, Plus, Search, Receipt, Settings, HardDriveDownload, Pencil, Trash2 } from "lucide-react";
+import { BottomSheet } from "../components/BottomSheet";
+import { overallProgress } from "../utils/projectExecution";
 import { ProjectRecord } from "../types";
 import { projectState } from "../utils/newProject";
 
@@ -26,6 +27,8 @@ const TONE: Record<string, string> = {
   review: "border-amber-300 text-amber-800 bg-amber-50",
   pricing: "border-violet-300 text-violet-800 bg-violet-50",
   done: "border-teal-300 text-teal-800 bg-teal-50",
+  executing: "border-sky-300 text-sky-800 bg-sky-50",
+  built: "border-teal-300 text-teal-800 bg-teal-50",
 };
 
 const when = (iso: string) => {
@@ -87,6 +90,12 @@ export const ProjectsScreen: React.FC<Props> = ({ projects, activeId, onOpen, on
                   <span>{items} بند</span>
                   <span>آخر تعديل {when(p.updatedAt)}</span>
                 </div>
+                {!!p.phases?.length && (
+                  <div className="flex items-center gap-2" title="نسبة الإنجاز">
+                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200"><div className="h-full rounded-full bg-teal-600" style={{ width: `${Math.min(100, overallProgress(p.phases))}%` }} /></div>
+                    <span className="font-mono text-[12px] font-bold text-slate-700">{overallProgress(p.phases)}% منجز</span>
+                  </div>
+                )}
                 <span className={`self-start rounded-md border px-2 py-0.5 text-[11.5px] font-bold ${TONE[st.state]}`}>{st.label}</span>
               </button>
               <div className="flex items-center gap-1 border-t border-slate-200 px-2 py-1.5">
@@ -130,34 +139,13 @@ export const ProjectsScreen: React.FC<Props> = ({ projects, activeId, onOpen, on
   );
 };
 
-const Sheet: React.FC<{ label: string; onClose: () => void; children: React.ReactNode }> = ({ label, onClose, children }) => {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-  // On the body: the screen's own entry animation would otherwise keep it under the phone's bottom bar.
-  return createPortal(
-    <div dir="rtl" className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/50 sm:items-center sm:p-4 qto-fade-in" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label={label} className="w-full rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-right sm:max-w-md sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <h2 className="text-base font-extrabold text-slate-900">{label}</h2>
-          <button onClick={onClose} aria-label="إغلاق" className="grid h-9 w-9 place-items-center rounded-lg border border-slate-200"><X className="h-5 w-5" /></button>
-        </div>
-        {children}
-      </div>
-    </div>,
-    document.body,
-  );
-};
-
 const RenameDialog: React.FC<{ project: ProjectRecord; onCancel: () => void; onSave: (name: string) => void }> = ({ project, onCancel, onSave }) => {
   const [name, setName] = useState(project.metadata.projectName);
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => { ref.current?.select(); }, []);
   const ok = name.trim().length > 0;
   return (
-    <Sheet label="إعادة تسمية المشروع" onClose={onCancel}>
+    <BottomSheet label="إعادة تسمية المشروع" onClose={onCancel}>
       <form onSubmit={(e) => { e.preventDefault(); if (ok) onSave(name); }}>
         <label className="block text-xs font-bold text-slate-600">اسم المشروع
           <input ref={ref} autoFocus value={name} onChange={(e) => setName(e.target.value)}
@@ -168,18 +156,19 @@ const RenameDialog: React.FC<{ project: ProjectRecord; onCancel: () => void; onS
           <button type="button" onClick={onCancel} className="h-11 rounded-xl border border-slate-300 text-sm font-bold text-slate-700">إلغاء</button>
         </div>
       </form>
-    </Sheet>
+    </BottomSheet>
   );
 };
 
 const DeleteDialog: React.FC<{ project: ProjectRecord; onCancel: () => void; onConfirm: () => void }> = ({ project, onCancel, onConfirm }) => {
   const sheets = project.sheets.filter((s) => s.fileName !== "لم يتم رفع ملف بعد").length;
   const items = project.takeoffItems.length;
+  const files = project.contract?.files.length ?? 0;
   return (
-    <Sheet label="حذف المشروع" onClose={onCancel}>
+    <BottomSheet label="حذف المشروع" onClose={onCancel}>
       <p className="text-[14px] font-extrabold leading-7 text-slate-900">حذف «{project.metadata.projectName}»؟</p>
       <p className="mt-1 text-[13px] font-semibold leading-6 text-slate-600">
-        يُحذف من هذا الجهاز نهائياً مع {sheets} لوحة و{items} بند حصر وعرض السعر وسجل التعديلات. لا يمكن التراجع عن الحذف.
+        يُحذف من هذا الجهاز نهائياً مع {sheets} لوحة و{items} بند حصر وعرض السعر{files ? ` و${files} ملف عقد` : " والعقد"} ومراحل التنفيذ وسجل التعديلات. لا يمكن التراجع عن الحذف.
       </p>
       <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] font-semibold leading-6 text-amber-900">
         إن أردت الاحتفاظ بنسخة، ألغِ واحفظ نسخة احتياطية من «نسخ احتياطي واستيراد» أولاً.
@@ -190,6 +179,6 @@ const DeleteDialog: React.FC<{ project: ProjectRecord; onCancel: () => void; onC
         </button>
         <button onClick={onCancel} autoFocus className="h-11 rounded-xl border border-slate-300 text-sm font-bold text-slate-700">إلغاء</button>
       </div>
-    </Sheet>
+    </BottomSheet>
   );
 };

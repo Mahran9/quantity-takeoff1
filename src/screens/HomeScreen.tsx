@@ -1,6 +1,7 @@
 import React, { useState } from "react";
-import { Printer, FileSpreadsheet, Plus, ListChecks, Check, ChevronLeft, Settings2, RefreshCw, Loader2 } from "lucide-react";
-import { ProjectMetadata, BlueprintSheet, TakeoffItem } from "../types";
+import { Printer, FileSpreadsheet, Plus, ListChecks, Check, ChevronLeft, Settings2, RefreshCw, Loader2, Layers, FileSignature, TrendingUp } from "lucide-react";
+import { ProjectMetadata, BlueprintSheet, TakeoffItem, ProjectContract, ProjectPhase } from "../types";
+import { overallProgress } from "../utils/projectExecution";
 import { buildQuotation } from "../utils/quotation";
 import { getLastBackup } from "../utils/projectStorage";
 import { PWAInstallButton } from "../components/PWAInstallButton";
@@ -21,13 +22,15 @@ interface Props {
   onReview: () => void;
   /** For the «last backup» note in the project bar. */
   projectId?: string;
+  contract?: ProjectContract;
+  phases?: ProjectPhase[];
 }
 
 const money = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
 const isApproved = (i: TakeoffItem) => i.reviewStatus === "approved" || !!i.isVerified;
 
 /** The open project: where it stands, the one next thing to do, and the money split by review state. */
-export const HomeScreen: React.FC<Props> = ({ metadata, sheets, items, onTab, onUpload, onQuotation, onExcel, onAutoAll, onProjectSettings, onReview, projectId }) => {
+export const HomeScreen: React.FC<Props> = ({ metadata, sheets, items, onTab, onUpload, onQuotation, onExcel, onAutoAll, onProjectSettings, onReview, projectId, contract, phases }) => {
   const live = items.filter((i) => i.reviewStatus !== "rejected");
   const approvedItems = live.filter(isApproved);
   const pendingItems = live.filter((i) => !isApproved(i));
@@ -170,6 +173,31 @@ export const HomeScreen: React.FC<Props> = ({ metadata, sheets, items, onTab, on
           )}
         </>
       )}
+
+      <section className="card p-2" aria-label="ملفات المشروع">
+        <h2 className="px-2 pt-2 pb-1 text-[13px] font-extrabold text-slate-500">ملفات المشروع</h2>
+        <ul className="flex flex-col">
+          {([
+            { n: 1, Icon: Layers, title: "المخططات", line: sheets.length ? `${sheets.length} لوحة` : "لم تُرفع بعد", go: () => onTab("sheets"), ok: sheets.length > 0 },
+            { n: 2, Icon: ListChecks, title: "حصر الكميات", line: live.length ? `${live.length} بند · ${approvedItems.length} معتمد` : "لم يبدأ", go: () => onTab("items"), ok: live.length > 0 && !pendingItems.length },
+            { n: 3, Icon: Printer, title: "عرض السعر", line: approvedItems.length ? `${money(qa.grandTotal)} ${metadata.currencySymbol} شامل الضريبة` : "لا بنود معتمدة بعد", go: onQuotation, ok: approvedItems.length > 0 && priced === live.length },
+            { n: 4, Icon: FileSignature, title: "العقد", line: contract && (contract.number || contract.files.length || contract.value) ? [contract.number && `رقم ${contract.number}`, contract.files.length ? `${contract.files.length} ملف` : "بلا ملف موقّع", contract.value ? `${money(contract.value)} ${metadata.currencySymbol}` : ""].filter(Boolean).join(" · ") : "لم يُحفظ بعد", go: () => onTab("contract"), ok: !!contract?.files.length },
+            { n: 5, Icon: TrendingUp, title: "مراحل التنفيذ", line: phases?.length ? `${overallProgress(phases)}% منجز · ${phases.length} مرحلة` : "لم تُحدد بعد", go: () => onTab("phases"), ok: !!phases?.length && overallProgress(phases) >= 100 },
+          ]).map(({ n, Icon, title, line, go, ok }) => (
+            <li key={n}>
+              <button onClick={go} className="flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-right hover:bg-slate-50">
+                <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${ok ? "bg-teal-50 text-teal-700" : "bg-slate-100 text-slate-600"}`}><Icon className="h-5 w-5" /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[14.5px] font-extrabold text-slate-900">{title}</span>
+                  <span className="block truncate text-[12px] font-semibold text-slate-500">{line}</span>
+                </span>
+                {ok && <Check className="h-4 w-4 shrink-0 text-teal-600" aria-label="مكتمل" />}
+                <ChevronLeft className="h-5 w-5 shrink-0 text-slate-400" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
 
       <footer className="flex flex-wrap items-center justify-between gap-3 px-1 text-xs text-slate-500">
         <PWAInstallButton />

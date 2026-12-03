@@ -242,6 +242,9 @@ export interface ProjectRecord {
   takeoffItems: TakeoffItem[];
   /** This project's own quotation details (number, subject, validity, language, terms), kept between visits. */
   quotation?: ProjectQuotation;
+  contract?: ProjectContract;
+  /** Execution phases in order; absent until the person sets them up. */
+  phases?: ProjectPhase[];
   updatedAt: string;
   schemaVersion?: number;
 }
@@ -252,6 +255,51 @@ export interface ProjectQuotation {
   validityDays?: number;
   lang?: "ar" | "en";
   terms?: string;
+}
+
+/** A file kept inside a project (the signed contract, an annex…). Its bytes live in storage under file:<projectId>:<id>. */
+export interface ProjectFileRef {
+  id: string;
+  name: string;
+  type: string;
+  size: number;
+  addedAt: string;
+}
+
+/** The project's contract: the agreed terms and the signed copy. */
+export interface ProjectContract {
+  number?: string;
+  /** ISO dates (yyyy-mm-dd). */
+  signedDate?: string;
+  startDate?: string;
+  durationDays?: number;
+  /** Contract value before VAT, in the project currency. */
+  value?: number;
+  advancePercent?: number;
+  retentionPercent?: number;
+  notes?: string;
+  files: ProjectFileRef[];
+}
+
+/** One recorded step of progress on a phase. */
+export interface PhaseUpdate {
+  id: string;
+  date: string;
+  /** The phase's progress after this update, 0-100. */
+  progress: number;
+  note: string;
+}
+
+/** An execution phase: its weight in the whole project, its progress and the log of what was done. */
+export interface ProjectPhase {
+  id: string;
+  name: string;
+  /** Share of the whole project, in percent. */
+  weight: number;
+  progress: number;
+  plannedStart?: string;
+  plannedEnd?: string;
+  updates: PhaseUpdate[];
 }
 
 export const PROJECT_SCHEMA_VERSION = 2;

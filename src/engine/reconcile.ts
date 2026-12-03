@@ -1,4 +1,5 @@
 import { Candidate, Source } from "./candidate";
+import { t, isEn } from "../i18n";
 
 const near = (a: number, b: number, tol: number) => Math.abs(a - b) <= Math.max(Math.abs(a), Math.abs(b)) * tol;
 
@@ -21,7 +22,7 @@ export function reconcile(input: Candidate[]): Candidate[] {
       if (diffSource && a.quantity > 0 && near(a.quantity, b.quantity, 0.01)) {
         a.sources = Array.from(new Set<Source>([...a.sources, ...b.sources]));
         a.confidence = "high";
-        a.checks.push(`تطابق مصدرين: ${b.description} (${b.quantity})`);
+        a.checks.push(t("تطابق مصدرين: {0} ({1})", [b.description, b.quantity]));
         a.evidence = `${a.evidence} | ${b.evidence}`;
         dropped.add(b.id);
       }
@@ -34,20 +35,20 @@ export function reconcile(input: Candidate[]): Candidate[] {
     if (!(c.quantity > 0)) {
       c.confidence = "low";
       c.selected = false;
-      c.checks.push("الكمية صفر: ينقص بُعد (ارتفاع أو سماكة) لحسابها");
+      c.checks.push(t("الكمية صفر: ينقص بُعد (ارتفاع أو سماكة) لحسابها"));
     }
   }
 
   // 3) Printed total vs printed parts: the room areas written on the sheet cannot exceed the written floor total.
   const printedTotal = merged.find((c) => c.sources.includes("ocr") && c.unit === "م²" && /(GROUND|TOTAL|FLOOR|BUILT|BUA)/i.test(c.description));
-  const parts = merged.filter((c) => c !== printedTotal && c.sources.length === 1 && c.sources[0] === "ocr" && c.unit === "م²" && /مساحة مدوّنة|مخزن/.test(c.description));
+  const parts = merged.filter((c) => c !== printedTotal && c.sources.length === 1 && c.sources[0] === "ocr" && c.unit === "م²" && (isEn() ? /مساحة مدوّنة|مخزن|Written area|Store \(STORE\)/ : /مساحة مدوّنة|مخزن/).test(c.description));
   if (printedTotal && parts.length >= 2) {
     const sum = parts.reduce((s, c) => s + c.quantity, 0);
     const pct = (sum / printedTotal.quantity) * 100;
     if (sum > printedTotal.quantity * 1.01) {
-      for (const p of parts) { p.confidence = "low"; p.checks.push(`مجموع المساحات المدوّنة (${sum.toFixed(2)}) يفوق الإجمالي المدوّن (${printedTotal.quantity}): راجع القراءة`); }
+      for (const p of parts) { p.confidence = "low"; p.checks.push(t("مجموع المساحات المدوّنة ({0}) يفوق الإجمالي المدوّن ({1}): راجع القراءة", [sum.toFixed(2), printedTotal.quantity])); }
     } else {
-      printedTotal.checks.push(`المساحات المدوّنة المقروءة (${parts.length}) = ${sum.toFixed(2)} م² أي ${pct.toFixed(0)}٪ من الإجمالي`);
+      printedTotal.checks.push(t("المساحات المدوّنة المقروءة ({0}) = {1} م² أي {2}٪ من الإجمالي", [parts.length, sum.toFixed(2), pct.toFixed(0)]));
     }
   }
 
@@ -55,7 +56,7 @@ export function reconcile(input: Candidate[]): Candidate[] {
   for (const c of merged) {
     if (c.sources.length === 1 && c.sources[0] === "ocr" && c.dim === "count" && c.quantity < 10) {
       c.confidence = "low";
-      c.checks.push("رقم عدد صغير مقروء بالتعرف الضوئي: تحقق من الخانات");
+      c.checks.push(t("رقم عدد صغير مقروء بالتعرف الضوئي: تحقق من الخانات"));
     }
   }
   return merged;

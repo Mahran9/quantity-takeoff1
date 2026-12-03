@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 export interface VisualLineCandidate {
   id: string;
   orientation: "horizontal" | "vertical";
@@ -28,7 +29,7 @@ export async function analyzePlanImage(imageUrl: string): Promise<VisualAnalysis
   image.decoding = "async";
   await new Promise<void>((resolve, reject) => {
     image.onload = () => resolve();
-    image.onerror = () => reject(new Error("تعذر فتح صورة المخطط للتحليل"));
+    image.onerror = () => reject(new Error(t("تعذر فتح صورة المخطط للتحليل")));
     image.src = imageUrl;
   });
 
@@ -40,7 +41,7 @@ export async function analyzePlanImage(imageUrl: string): Promise<VisualAnalysis
   canvas.width = width;
   canvas.height = height;
   const context = canvas.getContext("2d", { willReadFrequently: true });
-  if (!context) throw new Error("تعذر تشغيل محرك تحليل الصورة");
+  if (!context) throw new Error(t("تعذر تشغيل محرك تحليل الصورة"));
   context.fillStyle = "#fff";
   context.fillRect(0, 0, width, height);
   context.drawImage(image, 0, 0, width, height);
@@ -116,9 +117,9 @@ export async function analyzePlanImage(imageUrl: string): Promise<VisualAnalysis
     horizontal: consolidate(rowHits, "horizontal"),
     vertical: consolidate(colHits, "vertical"),
     notes: [
-      "التحليل محلي بالكامل ولا يرسل المخطط إلى أي خادم.",
-      "النتائج خطوط مرشحة فقط؛ لا يمكن الجزم بأنها جدران أو كمرات أو أعمدة من الصورة وحدها.",
-      "عاير المقياس بنقطتين على بُعد معلوم قبل تحويل البكسل إلى متر.",
+      t("التحليل محلي بالكامل ولا يرسل المخطط إلى أي خادم."),
+      t("النتائج خطوط مرشحة فقط؛ لا يمكن الجزم بأنها جدران أو كمرات أو أعمدة من الصورة وحدها."),
+      t("عاير المقياس بنقطتين على بُعد معلوم قبل تحويل البكسل إلى متر."),
     ],
   };
 }

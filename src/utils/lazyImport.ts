@@ -3,6 +3,7 @@
  * exists ("Failed to fetch dynamically imported module"). In that case we clear the offline cache once and reload
  * so the user gets the new version instead of a raw browser error.
  */
+import { t } from "../i18n";
 export async function importWithRecovery<T>(loader: () => Promise<T>): Promise<T> {
   try {
     return await loader();
@@ -27,6 +28,6 @@ export async function importWithRecovery<T>(loader: () => Promise<T>): Promise<T
       window.location.reload();
       return new Promise<T>(() => undefined); // page is reloading
     }
-    throw new Error("تعذر تحميل جزء من التطبيق. أغلق التطبيق وافتحه من جديد (أو امسح بيانات الموقع) ثم أعد المحاولة.");
+    throw new Error(t("تعذر تحميل جزء من التطبيق. أغلق التطبيق وافتحه من جديد (أو امسح بيانات الموقع) ثم أعد المحاولة."));
   }
 }

@@ -15,6 +15,7 @@ import { renderPdfPage, getPdfPageCount } from "../utils/pdfProcessor";
 import { sheetsFromFile } from "../utils/importFile";
 import { decodeDxfBuffer, explainUnreadableDxf } from "../utils/dxfDecode";
 import { nextFreeCode, uniquifyCodes } from "../utils/sheetCodes";
+import { t, td } from "../i18n";
 
 interface UploadModalProps {
   isOpen: boolean;
@@ -36,10 +37,10 @@ const ACCEPT = ".pdf,.dxf,.dwg,.png,.jpg,.jpeg,.webp,.e2k,.$sf,.f2k";
 /** The drawing unit of a CAD file. "auto" = what the file says, checked against the drawing size. */
 type CadUnit = "auto" | "mm" | "cm" | "m" | "in";
 const CAD_UNITS: Record<Exclude<CadUnit, "auto">, { code: number; name: string; toMeters: number }> = {
-  mm: { code: 4, name: "مليمتر (اختيارك)", toMeters: 0.001 },
-  cm: { code: 5, name: "سنتيمتر (اختيارك)", toMeters: 0.01 },
-  m: { code: 6, name: "متر (اختيارك)", toMeters: 1 },
-  in: { code: 1, name: "بوصة (اختيارك)", toMeters: 0.0254 },
+  mm: { code: 4, name: t("مليمتر (اختيارك)"), toMeters: 0.001 },
+  cm: { code: 5, name: t("سنتيمتر (اختيارك)"), toMeters: 0.01 },
+  m: { code: 6, name: t("متر (اختيارك)"), toMeters: 1 },
+  in: { code: 1, name: t("بوصة (اختيارك)"), toMeters: 0.0254 },
 };
 
 export const UploadModal: React.FC<UploadModalProps> = ({
@@ -152,15 +153,15 @@ export const UploadModal: React.FC<UploadModalProps> = ({
     const failed: string[] = [];
     for (let i = 0; i < batch.length; i++) {
       const f = batch[i];
-      setProgress(`جارٍ قراءة الملف ${i + 1} من ${batch.length}: ${f.name}`);
+      setProgress(t("جارٍ قراءة الملف {0} من {1}: {2}", [i + 1, batch.length, f.name]));
       try { all.push(...(await sheetsFromFile(f, i + 1))); }
-      catch (err: any) { failed.push(`${f.name}: ${err?.message || "تعذرت القراءة"}`); }
+      catch (err: any) { failed.push(`${f.name}: ${err?.message || t("تعذرت القراءة")}`); }
     }
     setProgress("");
     setIsLoading(false);
-    if (!all.length) { setError(failed.join("\n") || "لم يُقرأ أي ملف"); return; }
+    if (!all.length) { setError(failed.join("\n") || t("لم يُقرأ أي ملف")); return; }
     emit(all);
-    if (failed.length) window.alert(`قُرئت ${all.length} لوحة، وتعذّر:\n${failed.join("\n")}`);
+    if (failed.length) window.alert(t("قُرئت {0} لوحة، وتعذّر:\n{1}", [all.length, failed.join("\n")]));
     setBatch([]);
     onClose();
   };
@@ -168,12 +169,12 @@ export const UploadModal: React.FC<UploadModalProps> = ({
   const handleUploadSubmit = async () => {
     if (batch.length > 1) return handleBatchSubmit();
     if (!file) {
-      setError("يرجى اختيار ملف المخطط (PDF أو DXF أو صورة)");
+      setError(t("يرجى اختيار ملف المخطط (PDF أو DXF أو صورة)"));
       return;
     }
 
     if (codeEdited && sheetCode && existingCodes.includes(sheetCode)) {
-      setError(`الكود ${sheetCode} مستخدم للوحة أخرى في المشروع. اختر كوداً آخر أو اتركه فارغاً ليُقترح تلقائياً.`);
+      setError(t("الكود {0} مستخدم للوحة أخرى في المشروع. اختر كوداً آخر أو اتركه فارغاً ليُقترح تلقائياً.", [sheetCode]));
       return;
     }
 
@@ -201,11 +202,11 @@ export const UploadModal: React.FC<UploadModalProps> = ({
           createdAt: new Date().toISOString(),
         };
         const { items, skipped } = modelToTakeoffItems(model, sheet, existingItemCount);
-        if (!items.length) throw new Error(["لم أجد عناصر خرسانية في النموذج.", ...model.warnings].join(" "));
-        if (skipped.length) sheet.summary = [sheet.summary, "لم يُضف للجدول:", ...skipped].filter(Boolean).join("\n");
+        if (!items.length) throw new Error([t("لم أجد عناصر خرسانية في النموذج."), ...model.warnings].join(" "));
+        if (skipped.length) sheet.summary = [sheet.summary, t("لم يُضف للجدول:"), ...skipped].filter(Boolean).join("\n");
         const total = items.reduce((s, i) => s + i.quantity, 0);
-        const n = items.length === 1 ? "بند واحد" : items.length === 2 ? "بندان" : `${items.length} بنداً`;
-        const msg = `قُرئ نموذج ${model.program}: ${n}، إجمالي ${total.toLocaleString("en-US", { maximumFractionDigits: 1 })} م³ خرسانة.${skipped.length ? ` تُرك ${skipped.length} من عناصر النمذجة خارج الجدول للمراجعة.` : ""}`;
+        const n = items.length === 1 ? t("بند واحد") : items.length === 2 ? t("بندان") : t("{0} بنداً", [items.length]);
+        const msg = t("قُرئ نموذج {0}: {1}، إجمالي {2} م³ خرسانة.{3}", [model.program, n, total.toLocaleString("en-US", { maximumFractionDigits: 1 }), skipped.length ? t(" تُرك {0} من عناصر النمذجة خارج الجدول للمراجعة.", [skipped.length]) : ""]);
         const [unique] = uniquifyCodes([sheet], existingCodes);
         if (onModelImported) onModelImported(unique, items, msg);
         else onSheetCreated(unique);
@@ -219,12 +220,12 @@ export const UploadModal: React.FC<UploadModalProps> = ({
         const createdSheets: BlueprintSheet[] = [];
 
         for (let p = start; p <= end; p++) {
-          setProgress(`جارٍ قراءة الصفحة ${p - start + 1} من ${end - start + 1}…`);
+          setProgress(t("جارٍ قراءة الصفحة {0} من {1}…", [p - start + 1, end - start + 1]));
           const rendered = await renderPdfPage(pdfArrayBuffer, p, 1.8);
           createdSheets.push({
             id: `sheet-${Date.now()}-p${p}`,
             code: `${sheetCode || nextFreeCode("PDF", existingCodes)}-P${p}`,
-            title: `${sheetTitle || file.name} (صفحة ${p})`,
+            title: t("{0} (صفحة {1})", [sheetTitle || file.name, p]),
             discipline,
             fileType: "pdf",
             fileName: file.name,
@@ -258,18 +259,18 @@ export const UploadModal: React.FC<UploadModalProps> = ({
       const isDwg = /\.dwg$/i.test(file.name);
       if (fileType === "dxf" && isDwg) {
         if (file.size > 150 * 1024 * 1024) {
-          throw new Error("ملف DWG كبير جداً (أكثر من 150 م.ب). احفظه DXF بطبقات أقل ثم أعد المحاولة.");
+          throw new Error(t("ملف DWG كبير جداً (أكثر من 150 م.ب). احفظه DXF بطبقات أقل ثم أعد المحاولة."));
         }
         const { readDwgFile } = await importWithRecovery(() => import("../utils/dwgReader"));
         const { result: parsedDwg } = await readDwgFile(await file.arrayBuffer());
         if (!parsedDwg.layers || parsedDwg.layers.length === 0) {
-          throw new Error("لم يُعثر على طبقات في ملف DWG. احفظه DXF أو صدّره PDF.");
+          throw new Error(t("لم يُعثر على طبقات في ملف DWG. احفظه DXF أو صدّره PDF."));
         }
         dxfRawSummary = parsedDwg;
         dxfLayers = parsedDwg.layers;
       } else if (fileType === "dxf") {
         if (file.size > 150 * 1024 * 1024) {
-          throw new Error("ملف DXF كبير جداً (أكثر من 150 م.ب). صدّره بطبقات أقل أو قسّمه ثم أعد المحاولة.");
+          throw new Error(t("ملف DXF كبير جداً (أكثر من 150 م.ب). صدّره بطبقات أقل أو قسّمه ثم أعد المحاولة."));
         }
         const bytes = new Uint8Array(await file.arrayBuffer());
         const unreadable = explainUnreadableDxf(bytes);
@@ -277,7 +278,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
         const decoded = decodeDxfBuffer(bytes);
         const parsed = parseDxfContent(decoded.text);
         if (!parsed || !parsed.layers || parsed.layers.length === 0) {
-          throw new Error("لم يُعثر على طبقات أو عناصر في ملف DXF. تأكد أنه ملف DXF نصي سليم (وليس DWG أو DXF ثنائي).");
+          throw new Error(t("لم يُعثر على طبقات أو عناصر في ملف DXF. تأكد أنه ملف DXF نصي سليم (وليس DWG أو DXF ثنائي)."));
         }
         dxfRawSummary = parsed;
         dxfLayers = parsed.layers;
@@ -327,7 +328,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
       onClose();
     } catch (err: any) {
       console.error("Error creating sheet from file:", err);
-      setError(err?.message || "حدث خطأ أثناء معالجة ملف المخطط.");
+      setError(err?.message || t("حدث خطأ أثناء معالجة ملف المخطط."));
     } finally {
       setIsLoading(false);
     }
@@ -335,16 +336,16 @@ export const UploadModal: React.FC<UploadModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-xl w-full max-h-[92dvh] overflow-y-auto text-right">
+      <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-xl w-full max-h-[92dvh] overflow-y-auto text-start">
         <div className="bg-slate-900 text-white px-5 py-4 sticky top-0 z-10 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-400/30 flex items-center justify-center">
               <Upload className="w-5 h-5 text-amber-400" />
             </div>
             <div>
-              <h2 className="text-base font-bold">إضافة مخطط هندسي جديد</h2>
+              <h2 className="text-base font-bold">{t("إضافة مخطط هندسي جديد")}</h2>
               <p className="text-xs text-slate-400">
-                PDF، أوتوكاد DXF/DWG، الصور، ونماذج ETABS/SAFE
+                {t("PDF، أوتوكاد DXF/DWG، الصور، ونماذج ETABS/SAFE")}
               </p>
             </div>
           </div>
@@ -367,26 +368,26 @@ export const UploadModal: React.FC<UploadModalProps> = ({
               <ImageIcon className="w-6 h-6 text-slate-400" />
             </div>
             <div className="text-sm font-bold text-slate-800">
-              {batch.length > 1 ? `${batch.length} ملفات محددة` : file ? file.name : "اختر ملفاً أو اسحبه إلى هنا"}
+              {batch.length > 1 ? t("{0} ملفات محددة", [batch.length]) : file ? file.name : t("اختر ملفاً أو اسحبه إلى هنا")}
             </div>
             <div className="text-xs text-slate-500 mt-1">
               {file && batch.length <= 1
-                ? `${file.size >= 1024 * 1024 ? `${(file.size / (1024 * 1024)).toFixed(1)} م.ب` : `${Math.max(1, Math.round(file.size / 1024))} ك.ب`} — اضغط لاختيار ملف آخر`
-                : "PDF · DXF · DWG · صورة · نموذج ETABS / SAFE — تتم القراءة على جهازك بدون إنترنت"}
+                ? t("{0} — اضغط لاختيار ملف آخر", [file.size >= 1024 * 1024 ? t("{0} م.ب", [(file.size / (1024 * 1024)).toFixed(1)]) : t("{0} ك.ب", [Math.max(1, Math.round(file.size / 1024))])])
+                : t("PDF · DXF · DWG · صورة · نموذج ETABS / SAFE — تتم القراءة على جهازك بدون إنترنت")}
             </div>
           </label>
 
           {batch.length <= 1 && file && fileType === "dxf" && (
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-              <label className="text-xs font-bold text-slate-700 block mb-1" htmlFor="cad-unit">وحدة الرسم في ملف الكاد</label>
+              <label className="text-xs font-bold text-slate-700 block mb-1" htmlFor="cad-unit">{t("وحدة الرسم في ملف الكاد")}</label>
               <select id="cad-unit" value={cadUnit} onChange={(e) => setCadUnit(e.target.value as CadUnit)} className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm">
-                <option value="auto">تلقائي — من الملف، ويُصحَّح إن خالف أبعاد الرسم</option>
-                <option value="mm">مليمتر</option>
-                <option value="cm">سنتيمتر</option>
-                <option value="m">متر</option>
-                <option value="in">بوصة</option>
+                <option value="auto">{t("تلقائي — من الملف، ويُصحَّح إن خالف أبعاد الرسم")}</option>
+                <option value="mm">{t("مليمتر")}</option>
+                <option value="cm">{t("سنتيمتر")}</option>
+                <option value="m">{t("متر")}</option>
+                <option value="in">{t("بوصة")}</option>
               </select>
-              <p className="text-[11px] text-slate-500 mt-1 leading-5">خطأ الوحدة يضرب المساحات بمليون. إن عرفت وحدة الرسم فاخترها؛ الوحدة المستخدمة ومعامل التحويل يظهران مع كل كمية.</p>
+              <p className="text-[11px] text-slate-500 mt-1 leading-5">{t("خطأ الوحدة يضرب المساحات بمليون. إن عرفت وحدة الرسم فاخترها؛ الوحدة المستخدمة ومعامل التحويل يظهران مع كل كمية.")}</p>
             </div>
           )}
 
@@ -396,20 +397,20 @@ export const UploadModal: React.FC<UploadModalProps> = ({
 
           {fileType === "model" && file && (
             <div className="p-3 rounded-xl bg-teal-50 border border-teal-200 text-xs text-teal-900 leading-6">
-              نموذج إنشائي: تُحسب خرسانة الأعمدة والكمرات والبلاطات والجدران (ETABS) والقواعد (SAFE) من أبعاد النموذج نفسه، دوراً دوراً، وتُضاف للجدول مباشرة.
+              {t("نموذج إنشائي: تُحسب خرسانة الأعمدة والكمرات والبلاطات والجدران (ETABS) والقواعد (SAFE) من أبعاد النموذج نفسه، دوراً دوراً، وتُضاف للجدول مباشرة.")}
             </div>
           )}
 
           {file && /\.dwg$/i.test(file.name) && (
             <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-6">
-              قراءة DWG مباشرة <b>تجريبية</b>. راجع الطبقات والكميات قبل الاعتماد، وإن بدت الأرقام غريبة فاحفظ الملف DXF من AutoCAD وأعد رفعه.
+              {t("قراءة DWG مباشرة")} <b>{t("تجريبية")}</b>{t(". راجع الطبقات والكميات قبل الاعتماد، وإن بدت الأرقام غريبة فاحفظ الملف DXF من AutoCAD وأعد رفعه.")}
             </div>
           )}
 
           {batch.length > 1 && (
             <div className="rounded-xl border border-teal-200 bg-teal-50 p-3 text-xs leading-6 text-teal-900">
-              <b>{batch.length} ملفات تُقرأ دفعة واحدة</b> وتظهر كمياتها كلها في جدول واحد. ملفات PDF تُقرأ كل صفحاتها (حتى 40 صفحة للملف).
-              <ul className="mt-1 max-h-32 list-disc overflow-y-auto pr-5 font-mono text-[11px]">
+              <b>{t("{0} ملفات تُقرأ دفعة واحدة", [batch.length])}</b> {t("وتظهر كمياتها كلها في جدول واحد. ملفات PDF تُقرأ كل صفحاتها (حتى 40 صفحة للملف).")}
+              <ul className="mt-1 max-h-32 list-disc overflow-y-auto ps-5 font-mono text-[11px]">
                 {batch.map((f) => <li key={f.name + f.size}>{f.name}</li>)}
               </ul>
               {progress && <div className="mt-2 font-bold">{progress}</div>}
@@ -421,7 +422,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-cyan-900 flex items-center gap-1.5">
                   <Layers className="w-4 h-4 text-cyan-600" />
-                  ملف PDF متعدد الصفحات ({pdfTotalPages} صفحة)
+                  {t("ملف PDF متعدد الصفحات ({0} صفحة)", [pdfTotalPages])}
                 </span>
                 <label className="flex items-center gap-2 text-xs font-bold text-cyan-900 cursor-pointer">
                   <input
@@ -430,13 +431,13 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                     onChange={(e) => setImportAllPages(e.target.checked)}
                     className="rounded"
                   />
-                  <span>استيراد نطاق صفحات دفعة واحدة</span>
+                  <span>{t("استيراد نطاق صفحات دفعة واحدة")}</span>
                 </label>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-[11px] font-bold text-slate-600 block mb-1">
-                    {importAllPages ? "من صفحة:" : "رقم الصفحة:"}
+                    {importAllPages ? t("من صفحة:") : t("رقم الصفحة:")}
                   </label>
                   <input
                     type="number"
@@ -449,7 +450,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                 </div>
                 {importAllPages && (
                   <div>
-                    <label className="text-[11px] font-bold text-slate-600 block mb-1">إلى صفحة:</label>
+                    <label className="text-[11px] font-bold text-slate-600 block mb-1">{t("إلى صفحة:")}</label>
                     <input
                       type="number"
                       min={selectedPage}
@@ -465,30 +466,30 @@ export const UploadModal: React.FC<UploadModalProps> = ({
           )}
 
           {batch.length <= 1 && file && (<details className="rounded-xl border border-slate-200 p-3">
-            <summary className="text-xs font-bold text-slate-700 cursor-pointer">تفاصيل اللوحة (اختياري): {sheetCode || "—"} · {discipline}</summary>
+            <summary className="text-xs font-bold text-slate-700 cursor-pointer">{t("تفاصيل اللوحة (اختياري): {0} · {1}", [sheetCode || "—", td(discipline)])}</summary>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
             <div>
-              <label className="text-xs font-bold text-slate-600 block mb-1">كود اللوحة</label>
+              <label className="text-xs font-bold text-slate-600 block mb-1">{t("كود اللوحة")}</label>
               <input type="text" value={sheetCode} onChange={(e) => { setSheetCode(e.target.value); setCodeEdited(e.target.value.trim() !== ""); }} className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-sm" />
             </div>
             <div>
-              <label className="text-xs font-bold text-slate-600 block mb-1">مقياس الرسم</label>
+              <label className="text-xs font-bold text-slate-600 block mb-1">{t("مقياس الرسم")}</label>
               <input type="text" value={scale} onChange={(e) => setScale(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-sm" />
             </div>
             <div>
-              <label className="text-xs font-bold text-slate-600 block mb-1">عنوان اللوحة</label>
+              <label className="text-xs font-bold text-slate-600 block mb-1">{t("عنوان اللوحة")}</label>
               <input type="text" value={sheetTitle} onChange={(e) => setSheetTitle(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
             </div>
             <div>
-              <label className="text-xs font-bold text-slate-600 block mb-1">التخصص</label>
+              <label className="text-xs font-bold text-slate-600 block mb-1">{t("التخصص")}</label>
               <select value={discipline} onChange={(e) => setDiscipline(e.target.value as DisciplineType)} className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm">
-                <option value="إنشائي">إنشائي</option>
-                <option value="معماري">معماري</option>
-                <option value="صحي وتغذية">صحي وتغذية</option>
-                <option value="كهرباء وإنارة">كهرباء وإنارة</option>
-                <option value="ميكانيك وتكييف">ميكانيك وتكييف</option>
-                <option value="تشطيبات وديكور">تشطيبات وديكور</option>
-                <option value="أعمال الموقع العام">أعمال الموقع العام</option>
+                <option value="إنشائي">{t("إنشائي")}</option>
+                <option value="معماري">{t("معماري")}</option>
+                <option value="صحي وتغذية">{t("صحي وتغذية")}</option>
+                <option value="كهرباء وإنارة">{t("كهرباء وإنارة")}</option>
+                <option value="ميكانيك وتكييف">{t("ميكانيك وتكييف")}</option>
+                <option value="تشطيبات وديكور">{t("تشطيبات وديكور")}</option>
+                <option value="أعمال الموقع العام">{t("أعمال الموقع العام")}</option>
               </select>
             </div>
             </div>
@@ -503,14 +504,14 @@ export const UploadModal: React.FC<UploadModalProps> = ({
 
           <div className="flex justify-end gap-2 pt-2">
             <button onClick={onClose} className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">
-              إلغاء
+              {t("إلغاء")}
             </button>
             <button
               onClick={handleUploadSubmit}
               disabled={isLoading || (!file && batch.length < 2)}
               className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 text-xs sm:text-sm font-bold"
             >
-              {isLoading ? "جاري المعالجة والفهرسة..." : batch.length > 1 ? `إضافة ${batch.length} ملفات وبدء الحصر` : "إضافة اللوحة وبدء الحصر"}
+              {isLoading ? t("جاري المعالجة والفهرسة...") : batch.length > 1 ? t("إضافة {0} ملفات وبدء الحصر", [batch.length]) : t("إضافة اللوحة وبدء الحصر")}
             </button>
           </div>
         </div>

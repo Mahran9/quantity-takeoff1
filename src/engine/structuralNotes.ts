@@ -1,4 +1,5 @@
 import { BlueprintSheet } from "../types";
+import { t as tr } from "../i18n";
 
 export interface DetectedStructural { storeyHeight?: number; slabThickness?: number; source: string[] }
 
@@ -16,10 +17,10 @@ export function detectStructural(sheets: BlueprintSheet[]): DetectedStructural {
     const text = tokens.join("\n");
     // Slab thickness: only an explicit "thick 200mm" / "SLAB THK 20 cm" / "سمك البلاطة 20 سم" counts (a bare number after the word
     // "slab" is often a span ratio such as "depth = L/15"). The value written most often across the sheets wins.
-    for (const m of text.matchAll(/\bthick(?:ness)?\.?\s*[:=]?\s*(\d{2,3}(?:[.,]\d)?)\s*(mm|cm|مم|سم)\b/gi)) slabVotes.push([num(m[1]), (m[2] || "").toLowerCase(), s.code || "لوحة"]);
-    for (const m of text.matchAll(/(?:slab|بلاطة|البلاطة)[^\d\n/]{0,12}(?:thk\.?|thick(?:ness)?|سمك)[^\d\n/]{0,6}(\d{2,3}(?:[.,]\d)?)\s*(mm|cm|مم|سم)?/gi)) slabVotes.push([num(m[1]), (m[2] || "").toLowerCase(), s.code || "لوحة"]);
-    for (const m of text.matchAll(/(?:سمك)[^\d\n]{0,14}(\d{2,3}(?:[.,]\d)?)\s*(mm|cm|مم|سم)?/g)) slabVotes.push([num(m[1]), (m[2] || "").toLowerCase(), s.code || "لوحة"]);
-    for (const m of text.matchAll(/\bT\s*=\s*(\d{2,3})\s*(mm|cm|مم|سم)/g)) slabVotes.push([num(m[1]), (m[2] || "").toLowerCase(), s.code || "لوحة"]);
+    for (const m of text.matchAll(/\bthick(?:ness)?\.?\s*[:=]?\s*(\d{2,3}(?:[.,]\d)?)\s*(mm|cm|مم|سم)\b/gi)) slabVotes.push([num(m[1]), (m[2] || "").toLowerCase(), s.code || tr("لوحة")]);
+    for (const m of text.matchAll(/(?:slab|بلاطة|البلاطة)[^\d\n/]{0,12}(?:thk\.?|thick(?:ness)?|سمك)[^\d\n/]{0,6}(\d{2,3}(?:[.,]\d)?)\s*(mm|cm|مم|سم)?/gi)) slabVotes.push([num(m[1]), (m[2] || "").toLowerCase(), s.code || tr("لوحة")]);
+    for (const m of text.matchAll(/(?:سمك)[^\d\n]{0,14}(\d{2,3}(?:[.,]\d)?)\s*(mm|cm|مم|سم)?/g)) slabVotes.push([num(m[1]), (m[2] || "").toLowerCase(), s.code || tr("لوحة")]);
+    for (const m of text.matchAll(/\bT\s*=\s*(\d{2,3})\s*(mm|cm|مم|سم)/g)) slabVotes.push([num(m[1]), (m[2] || "").toLowerCase(), s.code || tr("لوحة")]);
     if (out.storeyHeight == null) {
       const m = /(?:(?:storey|story|floor|typical)\s*(?:to\s*(?:storey|floor)\s*)?height|ارتفاع\s*(?:الدور|الطابق))[^\d\n]{0,6}(\d+(?:[.,]\d+)?)\s*(mm|cm|m|مم|سم|م)?/i.exec(text);
       if (m) {
@@ -27,7 +28,7 @@ export function detectStructural(sheets: BlueprintSheet[]): DetectedStructural {
         const unit = (m[2] || "").toLowerCase();
         if (unit === "mm" || unit === "مم" || (!unit && v > 100)) v /= 1000;
         else if (unit === "cm" || unit === "سم") v /= 100;
-        if (v >= 2.2 && v <= 8) { out.storeyHeight = Math.round(v * 100) / 100; out.source.push(`ارتفاع الدور ${out.storeyHeight} م (${s.code || "لوحة"})`); }
+        if (v >= 2.2 && v <= 8) { out.storeyHeight = Math.round(v * 100) / 100; out.source.push(tr("ارتفاع الدور {0} م ({1})", [out.storeyHeight, s.code || tr("لوحة")])); }
       }
     }
     for (const t of tokens) {
@@ -46,7 +47,7 @@ export function detectStructural(sheets: BlueprintSheet[]): DetectedStructural {
   }
   let bestK = 0, bestN = 0;
   tally.forEach((t, k) => { if (t.n > bestN) { bestN = t.n; bestK = k; } });
-  if (bestK) { out.slabThickness = bestK / 100; out.source.push(`سمك البلاطة ${bestK} سم (${tally.get(bestK)!.code})`); }
+  if (bestK) { out.slabThickness = bestK / 100; out.source.push(tr("سمك البلاطة {0} سم ({1})", [bestK, tally.get(bestK)!.code])); }
   if (out.storeyHeight == null && levels.length >= 3) {
     const u = [...new Set(levels.map((l) => Math.round(l * 100) / 100))].sort((a, b) => a - b);
     const counts = new Map<number, number>();
@@ -56,7 +57,7 @@ export function detectStructural(sheets: BlueprintSheet[]): DetectedStructural {
     }
     let best = 0, bc = 0;
     counts.forEach((c, d) => { if (c > bc) { bc = c; best = d; } });
-    if (bc >= 1) { out.storeyHeight = best; out.source.push(`ارتفاع الدور ${best} م من مناسيب المخطط`); }
+    if (bc >= 1) { out.storeyHeight = best; out.source.push(tr("ارتفاع الدور {0} م من مناسيب المخطط", [best])); }
   }
   return out;
 }

@@ -5,6 +5,7 @@
  * layer classification, so the raw bytes are decoded here.
  */
 
+import { t } from "../i18n";
 export type DxfBytesKind = "ascii" | "binary" | "dwg" | "unknown";
 
 const CODEPAGE_TO_ENCODING: Record<string, string> = {
@@ -71,11 +72,11 @@ export function decodeDxfBuffer(buf: ArrayBuffer | Uint8Array): DecodedDxf {
 export function explainUnreadableDxf(bytes: Uint8Array): string | null {
   switch (sniffDxfKind(bytes)) {
     case "dwg":
-      return "هذا ملف DWG وهو غير مدعوم. افتحه في AutoCAD أو برنامج مجاني (مثل ODA File Converter) واحفظه بصيغة DXF ASCII ثم ارفعه.";
+      return t("هذا ملف DWG وهو غير مدعوم. افتحه في AutoCAD أو برنامج مجاني (مثل ODA File Converter) واحفظه بصيغة DXF ASCII ثم ارفعه.");
     case "binary":
-      return "هذا ملف DXF ثنائي (Binary) وهو غير مدعوم. احفظه من AutoCAD بصيغة DXF نصية (ASCII) ثم ارفعه.";
+      return t("هذا ملف DXF ثنائي (Binary) وهو غير مدعوم. احفظه من AutoCAD بصيغة DXF نصية (ASCII) ثم ارفعه.");
     case "unknown":
-      return "تعذّر التعرف على الملف كـ DXF نصي. تأكد من أنه ملف DXF ASCII وليس DWG أو ملفاً تالفاً.";
+      return t("تعذّر التعرف على الملف كـ DXF نصي. تأكد من أنه ملف DXF ASCII وليس DWG أو ملفاً تالفاً.");
     default:
       return null;
   }

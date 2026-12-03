@@ -1,5 +1,6 @@
 import { BlueprintSheet } from "../types";
 import { Candidate } from "./candidate";
+import { t as tr } from "../i18n";
 
 /**
  * Reads what is WRITTEN on a drawing (not what is drawn): piece marks (C12, B3, PU5 …) and printed
@@ -7,14 +8,14 @@ import { Candidate } from "./candidate";
  * have no scale at all, so line measuring can never work on them.
  */
 const FAMILY: Record<string, string> = {
-  C: "أعمدة", B: "كمرات", PU: "مدادات سقف (Purlins)", RF: "رافترات / كمرات سقف", SR: "شدادات (Sag rods)",
-  BR: "تكتيف (Bracing)", GT: "كمرات جانبية", EG: "كمرات حافة", ST: "ستيفنرات", P: "بلاطات / صفائح", PL: "صفائح",
+  C: tr("أعمدة"), B: tr("كمرات"), PU: tr("مدادات سقف (Purlins)"), RF: tr("رافترات / كمرات سقف"), SR: tr("شدادات (Sag rods)"),
+  BR: tr("تكتيف (Bracing)"), GT: tr("كمرات جانبية"), EG: tr("كمرات حافة"), ST: tr("ستيفنرات"), P: tr("بلاطات / صفائح"), PL: tr("صفائح"),
 };
 
 /** Reinforced-concrete drawings use the same letters for other members. */
 const RC_FAMILY: Record<string, string> = {
-  C: "أعمدة خرسانية", F: "قواعد", PD: "أعناق/ركائز خرسانية (Pedestals)", CF: "قواعد مشتركة", N: "رقاب أعمدة", GB: "ميدات", TB: "ميدات ربط", B: "كمرات خرسانية",
-  RB: "كمرات سقف", R: "أنواع بلاطات هوردي (R)", S: "أنواع بلاطات مصمتة (S)", SB: "كمرات ثانوية", W: "جدران خرسانية", SW: "جدران قص", ST: "درج",
+  C: tr("أعمدة خرسانية"), F: tr("قواعد"), PD: tr("أعناق/ركائز خرسانية (Pedestals)"), CF: tr("قواعد مشتركة"), N: tr("رقاب أعمدة"), GB: tr("ميدات"), TB: tr("ميدات ربط"), B: tr("كمرات خرسانية"),
+  RB: tr("كمرات سقف"), R: tr("أنواع بلاطات هوردي (R)"), S: tr("أنواع بلاطات مصمتة (S)"), SB: tr("كمرات ثانوية"), W: tr("جدران خرسانية"), SW: tr("جدران قص"), ST: tr("درج"),
 };
 /**
  * In a concrete design set only a column or footing mark stands for one member. Beam, tie-beam and slab marks
@@ -97,12 +98,12 @@ export function readMarkStats(texts: string[]): MarkStats {
     g.set(mk, (g.get(mk) || 0) + 1);
   }
   const beams = [...beamMap].map(([prefix, g]) => ({ prefix, total: [...g.values()].reduce((a, b) => a + b, 0), marks: [...g].map(([label, n]) => ({ label, n })).sort((a, b) => b.n - a.n) }));
-  const rods = tally(/\bROD\s?(\d{2})\s?mm/gi, (m) => `قضيب ${m[1]} مم`);
+  const rods = tally(/\bROD\s?(\d{2})\s?mm/gi, (m) => tr("قضيب {0} مم", [m[1]]));
   // Sag rods (hanger rods between purlins; NOT the cladding, which the trade calls "الشنكو"): drawn with a "D12" tag per rod and a "ROD12" note.
   const sagD = new Map<number, number>();
   for (const t of texts) { const m = /^D(\d{1,2})$/.exec(t.trim()); if (m && +m[1] >= 8 && +m[1] <= 20) sagD.set(+m[1], (sagD.get(+m[1]) || 0) + 1); }
   const hasSag = /SAG\s?ROD|\bROD\s?\d{1,2}\b/i.test(joined);
-  if (hasSag) for (const [d, n] of sagD) if (n >= 3) rods.push({ label: `قضبان تعليق Ø${d} مم`, n });
+  if (hasSag) for (const [d, n] of sagD) if (n >= 3) rods.push({ label: tr("قضبان تعليق Ø{0} مم", [d]), n });
   return { families, bolts: [...bolts.values()].sort((a, b) => b.n - a.n), tokens: texts.length, sections, beams, rods };
 }
 
@@ -146,22 +147,22 @@ export function readMarks(sheet: BlueprintSheet): Candidate[] {
   if (!steel && texts.some((t) => /FLOOR PLAN|ROOF PLAN/i.test(t))) {
     // Some CAD fonts export the tag number as a control character ("D\u0014"), so accept a letter followed by one.
     const tags = texts.map((t) => /^([DW])([\u0000-\u001f]|\d{1,2})?$/.exec(t.trim())).filter(Boolean) as RegExpExecArray[];
-    for (const [ch, name] of [["D", "أبواب"], ["W", "نوافذ"]] as const) {
+    for (const [ch, name] of [["D", tr("أبواب")], ["W", tr("نوافذ")]] as const) {
       const mine = tags.filter((m) => m[1] === ch);
       const n = mine.length;
       const kinds = new Set(mine.map((m) => m[2] || "")).size;
       if (n >= 1) out.push({
-        id: `mrk-tag-${ch}`, description: `${name} (علامة ${ch}) — ${sheet.code}`, category: "أعمال الأبواب والشبابيك والألمنيوم",
+        id: `mrk-tag-${ch}`, description: tr("{0} (علامة {1}) — {2}", [name, ch, sheet.code]), category: "أعمال الأبواب والشبابيك والألمنيوم",
         dim: "count", unit: "عدد", quantity: n, count: n, sources: ["mark"], confidence: "low", selected: false,
-        evidence: `نص مكتوب على اللوحة ${sheet.code}: علامة «${ch}» مكتوبة ${n} مرة (${kinds} نوع/رقم مختلف)`,
-        checks: ["رقم النوع غير مقروء من الملف: طابق العدد والمقاسات مع جدول الأبواب والشبابيك على اللوحة"],
-        layer: `علامات ${ch}`,
+        evidence: tr("نص مكتوب على اللوحة {0}: علامة «{1}» مكتوبة {2} مرة ({3} نوع/رقم مختلف)", [sheet.code, ch, n, kinds]),
+        checks: [tr("رقم النوع غير مقروء من الملف: طابق العدد والمقاسات مع جدول الأبواب والشبابيك على اللوحة")],
+        layer: tr("علامات {0}", [ch]),
       });
     }
   }
-  const where = `نص مكتوب على اللوحة ${sheet.code}`;
+  const where = tr("نص مكتوب على اللوحة {0}", [sheet.code]);
   const sample = (marks: { mark: string; n: number }[]) =>
-    marks.slice(0, 12).map((m) => (m.n > 1 ? `${m.mark}×${m.n}` : m.mark)).join("، ") + (marks.length > 12 ? " …" : "");
+    marks.slice(0, 12).map((m) => (m.n > 1 ? `${m.mark}×${m.n}` : m.mark)).join(tr("، ")) + (marks.length > 12 ? " …" : "");
   // Concrete plans: member marks are counted only on the drawing area above the schedule tables and typical details,
   // where each mark is repeated for the table row and the section detail as well.
   let planFamilies = s.families;
@@ -174,23 +175,23 @@ export function readMarks(sheet: BlueprintSheet): Candidate[] {
   for (const f of planFamilies) {
     // A steel set also carries concrete marks (GB, F, PD …) on its elevations and base details: not steel quantities.
     if (steel && !FAMILY[f.prefix]) continue;
-    const name = (steel ? FAMILY[f.prefix] : RC_FAMILY[f.prefix]) || `علامات ${f.prefix}`;
+    const name = (steel ? FAMILY[f.prefix] : RC_FAMILY[f.prefix]) || tr("علامات {0}", [f.prefix]);
     out.push({
       id: `mrk-${f.prefix}`,
       description: steel
-        ? `${name} (${sheet.code}) — ${f.marks.length} علامة مختلفة`
-        : f.prefix === "PD" ? `أعناق القواعد ${f.marks.map((m) => m.mark).join("، ")}`
-        : `عدد ${name} حسب العلامات (${f.marks.map((m) => m.mark).slice(0, 8).join("، ")}${f.marks.length > 8 ? "…" : ""})`,
+        ? tr("{0} ({1}) — {2} علامة مختلفة", [name, sheet.code, f.marks.length])
+        : f.prefix === "PD" ? tr("أعناق القواعد {0}", [f.marks.map((m) => m.mark).join(tr("، "))])
+        : tr("عدد {0} حسب العلامات ({1}{2})", [name, f.marks.map((m) => m.mark).slice(0, 8).join(tr("، ")), f.marks.length > 8 ? "…" : ""]),
       category: steel ? STEEL_CAT : RC_CAT,
       dim: "count", unit: "عدد", quantity: f.total, count: f.total,
       sources: ["mark"], confidence: "medium", selected: steel || RC_MEMBER_MARKS.has(f.prefix),
-      evidence: `${where}: ظهرت علامات ${f.prefix} ${f.total} مرة (${sample(f.marks)})${!steel && hasSchedule ? " (فوق الجداول والتفاصيل النموذجية فقط)" : ""}`,
+      evidence: tr("{0}: ظهرت علامات {1} {2} مرة ({3}){4}", [where, f.prefix, f.total, sample(f.marks), !steel && hasSchedule ? tr(" (فوق الجداول والتفاصيل النموذجية فقط)") : ""]),
       checks: steel
-        ? ["العدد = عدد مرات ظهور العلامة في هذا المنظر؛ لا تجمعه مع لوحة تعرض نفس العناصر من زاوية أخرى"]
+        ? [tr("العدد = عدد مرات ظهور العلامة في هذا المنظر؛ لا تجمعه مع لوحة تعرض نفس العناصر من زاوية أخرى")]
         : RC_MEMBER_MARKS.has(f.prefix)
-          ? ["عدد العناصر فقط: حجم الخرسانة يحتاج مقاس كل علامة من جدول القواعد/الأعمدة على اللوحة"]
-          : ["عدد مرات كتابة العلامة، لا عدد ولا طول العناصر: الكمرات والميدات تُحسب بالطول والبلاطات بالمساحة"],
-      layer: `علامات ${f.prefix}`,
+          ? [tr("عدد العناصر فقط: حجم الخرسانة يحتاج مقاس كل علامة من جدول القواعد/الأعمدة على اللوحة")]
+          : [tr("عدد مرات كتابة العلامة، لا عدد ولا طول العناصر: الكمرات والميدات تُحسب بالطول والبلاطات بالمساحة")],
+      layer: tr("علامات {0}", [f.prefix]),
       // Per-mark counts so the same members shown on several sheets can be merged (largest per mark, never the sum).
       perMark: Object.fromEntries(f.marks.map((m) => [m.mark, m.n])),
     } as Candidate);
@@ -198,13 +199,13 @@ export function readMarks(sheet: BlueprintSheet): Candidate[] {
   for (const b of s.bolts) {
     out.push({
       id: `mrk-bolt-${b.dia}x${b.len}`,
-      description: `براغي/أنكر M${b.dia}×${b.len} مم (${sheet.code})`,
+      description: tr("براغي/أنكر M{0}×{1} مم ({2})", [b.dia, b.len, sheet.code]),
       category: "أعمال الهياكل المعدنية والهناجر",
       dim: "count", unit: "عدد", quantity: b.n, count: b.n,
       sources: ["mark"], confidence: "medium", selected: true,
-      evidence: `${where}: ${b.notes} ملاحظة مكتوبة بصيغة «عدد XM قطر X طول» مجموعها ${b.n}`,
-      checks: ["الرقم مكتوب صراحة على اللوحة، لكن تأكد أن كل مجموعة براغي لم تُذكر في منظرين"],
-      layer: "براغي",
+      evidence: tr("{0}: {1} ملاحظة مكتوبة بصيغة «عدد XM قطر X طول» مجموعها {2}", [where, b.notes, b.n]),
+      checks: [tr("الرقم مكتوب صراحة على اللوحة، لكن تأكد أن كل مجموعة براغي لم تُذكر في منظرين")],
+      layer: tr("براغي"),
     });
   }
   const lab = (id: string, description: string, n: number, evidence: string) =>
@@ -212,27 +213,27 @@ export function readMarks(sheet: BlueprintSheet): Candidate[] {
       id, description: `${description} (${sheet.code})`, category: "أعمال الهياكل المعدنية والهناجر",
       dim: "count", unit: "عدد", quantity: n, count: n, sources: ["mark"], confidence: "low", selected: false,
       evidence: `${where}: ${evidence}`,
-      checks: ["رسم تصميمي: العدد = مرات كتابة التسمية، وليس بالضرورة عدد القطع (قد تُكتب مرة لعدة قطع). القياس الفعلي يحتاج المقياس أو قائمة المواد"],
-      layer: "تسميات المقاطع",
+      checks: [tr("رسم تصميمي: العدد = مرات كتابة التسمية، وليس بالضرورة عدد القطع (قد تُكتب مرة لعدة قطع). القياس الفعلي يحتاج المقياس أو قائمة المواد")],
+      layer: tr("تسميات المقاطع"),
     });
   const ROLLED = /^(IPE|HEA|HEB|HEM|UPN)\d+$/;
   for (const x of s.sections) {
     const nCol = bandN(x.label) ?? x.n;
     if (ROLLED.test(x.label) && isAnchorPlan && nCol > 0) {
       out.push({
-        id: `mrk-col-${x.label}`, description: `أعمدة ${x.label} (${sheet.code})`, category: STEEL_CAT,
+        id: `mrk-col-${x.label}`, description: tr("أعمدة {0} ({1})", [x.label, sheet.code]), category: STEEL_CAT,
         dim: "count", unit: "عدد", quantity: nCol, count: nCol, sources: ["mark"], confidence: "medium", selected: true,
-        evidence: `${where}: على مخطط براغي التثبيت تُكتب تسمية المقطع «${x.label}» مرة عند كل قاعدة عمود، فظهرت ${nCol} مرة${band ? " داخل مخطط براغي التثبيت وحده من بين المخططات على اللوحة" : ""}`,
-        checks: ["كل تسمية = قاعدة عمود واحدة؛ طابقها مع عدد القواعد على المخطط"],
-        layer: "أعمدة",
+        evidence: tr("{0}: على مخطط براغي التثبيت تُكتب تسمية المقطع «{1}» مرة عند كل قاعدة عمود، فظهرت {2} مرة{3}", [where, x.label, nCol, band ? tr(" داخل مخطط براغي التثبيت وحده من بين المخططات على اللوحة") : ""]),
+        checks: [tr("كل تسمية = قاعدة عمود واحدة؛ طابقها مع عدد القواعد على المخطط")],
+        layer: tr("أعمدة"),
       });
     } else if (ROLLED.test(x.label)) {
-      lab(`mrk-sec-${x.label}`, `مقطع ${x.label} (عمود أو جملون/رفتر أو كمرة حسب موضعه)`, x.n, `التسمية «${x.label}» مكتوبة ${x.n} مرة، بعضها في المناظر الجانبية أيضاً`);
+      lab(`mrk-sec-${x.label}`, tr("مقطع {0} (عمود أو جملون/رفتر أو كمرة حسب موضعه)", [x.label]), x.n, tr("التسمية «{0}» مكتوبة {1} مرة، بعضها في المناظر الجانبية أيضاً", [x.label, x.n]));
     } else if (/^ZZ/.test(x.label)) {
-      lab(`mrk-sec-${x.label}`, `مدادات (Purlins) ${x.label}`, x.n, `النوع «${x.label}» مذكور ${x.n} مرة في ملاحظات اللوحة، وطول المدادات غير مكتوب`);
+      lab(`mrk-sec-${x.label}`, tr("مدادات (Purlins) {0}", [x.label]), x.n, tr("النوع «{0}» مذكور {1} مرة في ملاحظات اللوحة، وطول المدادات غير مكتوب", [x.label, x.n]));
     } else if (/^(SHS|RHS|CHS)/.test(x.label)) {
-      lab(`mrk-sec-${x.label}`, `تكتيف / أنابيب ${x.label}`, x.n, `التسمية «${x.label}» مكتوبة ${x.n} مرة`);
-    } else lab(`mrk-sec-${x.label}`, `مقطع ${x.label}`, x.n, `التسمية «${x.label}» مكتوبة ${x.n} مرة`);
+      lab(`mrk-sec-${x.label}`, tr("تكتيف / أنابيب {0}", [x.label]), x.n, tr("التسمية «{0}» مكتوبة {1} مرة", [x.label, x.n]));
+    } else lab(`mrk-sec-${x.label}`, tr("مقطع {0}", [x.label]), x.n, tr("التسمية «{0}» مكتوبة {1} مرة", [x.label, x.n]));
   }
   // Main portal frames: one frame = two columns on its two grid lines, confirmed against the grid numbers 1…N.
   if (isAnchorPlan) {
@@ -242,26 +243,26 @@ export function readMarks(sheet: BlueprintSheet): Candidate[] {
     while (nums.has(N + 1)) N++;
     if (N >= 3 && cols === 2 * N) {
       out.push({
-        id: "mrk-frames", description: `جملونات (إطارات رئيسية) — ${N} إطار (${sheet.code})`, category: STEEL_CAT,
+        id: "mrk-frames", description: tr("جملونات (إطارات رئيسية) — {0} إطار ({1})", [N, sheet.code]), category: STEEL_CAT,
         dim: "count", unit: "عدد", quantity: N, count: N, sources: ["mark"], confidence: "medium", selected: true,
-        evidence: `${where}: محاور الإطارات 1 إلى ${N} و${cols} عموداً = ${N} × 2`,
-        checks: ["عدد الأعمدة يساوي ضعف عدد المحاور المرقمة، فكل محور إطار بعمودين"],
-        layer: "جملونات",
+        evidence: tr("{0}: محاور الإطارات 1 إلى {1} و{2} عموداً = {3} × 2", [where, N, cols, N]),
+        checks: [tr("عدد الأعمدة يساوي ضعف عدد المحاور المرقمة، فكل محور إطار بعمودين")],
+        layer: tr("جملونات"),
       });
     }
   }
-  for (const g of s.beams) lab(`mrk-beam-${g.prefix}`, `كمرات ${g.prefix}`, g.total, `${g.marks.map((m) => `${m.label}×${m.n}`).join("، ")}`);
-  for (const x of s.rods) lab(`mrk-rod-${x.label}`, /قضبان تعليق/.test(x.label) ? `${x.label} (Sag rods)` : `تكتيف ${x.label}`, x.n, /قضبان تعليق/.test(x.label) ? `الوسم «${x.label.replace(/.*Ø/, "D").replace(" مم", "")}» مكتوب ${x.n} مرة، وهو يُكرَّر في المنظر والتفصيل` : `«${x.label}» مكتوب ${x.n} مرة`);
+  for (const g of s.beams) lab(`mrk-beam-${g.prefix}`, tr("كمرات {0}", [g.prefix]), g.total, `${g.marks.map((m) => `${m.label}×${m.n}`).join(tr("، "))}`);
+  for (const x of s.rods) lab(`mrk-rod-${x.label}`, /قضبان تعليق|Sag rods/.test(x.label) ? `${x.label} (Sag rods)` : tr("تكتيف {0}", [x.label]), x.n, /قضبان تعليق|Sag rods/.test(x.label) ? tr("الوسم «{0}» مكتوب {1} مرة، وهو يُكرَّر في المنظر والتفصيل", [x.label.replace(/.*Ø/, "D").replace(/ (مم|mm)$/, ""), x.n]) : tr("«{0}» مكتوب {1} مرة", [x.label, x.n]));
   const plates = readPlateList(texts);
   if (plates) {
     const ok = plates.printedTotal !== undefined;
     out.push({
-      id: "mrk-plates", description: `ألواح فولاذية حسب قائمة الألواح (${plates.rows.length} سطر) — ${sheet.code}`,
+      id: "mrk-plates", description: tr("ألواح فولاذية حسب قائمة الألواح ({0} سطر) — {1}", [plates.rows.length, sheet.code]),
       category: "أعمال الهياكل المعدنية والهناجر", dim: "count", unit: "طن", quantity: plates.tons,
       sources: ["mark"], confidence: ok ? "high" : "medium", selected: ok,
-      evidence: `قائمة الألواح على اللوحة ${sheet.code}: ${plates.rows.length} سطراً، كل وزن = السماكة×العرض×الطول×7.85 ${ok ? `والمجموع ${plates.printedTotal} طن مطبوع ويطابق` : "(لا يوجد مجموع مطبوع للمقارنة)"}`,
-      checks: [ok ? "المجموع المحسوب يطابق المجموع المطبوع في القائمة" : "راجع المجموع مع القائمة المطبوعة"],
-      layer: "قائمة الألواح",
+      evidence: tr("قائمة الألواح على اللوحة {0}: {1} سطراً، كل وزن = السماكة×العرض×الطول×7.85 {2}", [sheet.code, plates.rows.length, ok ? tr("والمجموع {0} طن مطبوع ويطابق", [plates.printedTotal]) : tr("(لا يوجد مجموع مطبوع للمقارنة)")]),
+      checks: [ok ? tr("المجموع المحسوب يطابق المجموع المطبوع في القائمة") : tr("راجع المجموع مع القائمة المطبوعة")],
+      layer: tr("قائمة الألواح"),
     });
   }
   return out;
@@ -308,7 +309,7 @@ export function buildMarksTable(sheets: BlueprintSheet[]): { rows: MarkRow[]; co
     const v = Object.values(r.perSheet);
     r.total = v.reduce((a, b) => a + b, 0);
     r.best = Math.max(...v);
-    if (v.length > 1) r.warning = `مكتوبة في ${v.length} لوحات: غالباً نفس العناصر من منظر آخر، لا تجمعها (الأرجح ${r.best})`;
+    if (v.length > 1) r.warning = tr("مكتوبة في {0} لوحات: غالباً نفس العناصر من منظر آخر، لا تجمعها (الأرجح {1})", [v.length, r.best]);
     return r;
   });
   rows.sort((a, b) => a.kind.localeCompare(b.kind, "ar") || a.label.localeCompare(b.label, undefined, { numeric: true }));

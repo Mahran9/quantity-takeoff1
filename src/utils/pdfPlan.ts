@@ -1,5 +1,6 @@
 import { PdfPath } from "./pdfVector";
 import { PdfVectorGroupSummary, PdfVectorSummary, TakeoffItem } from "../types";
+import { t as tr } from "../i18n";
 
 /**
  * Turns raw PDF vector paths into reviewable groups, finds/validates the drawing scale,
@@ -90,7 +91,7 @@ export function analyzePdfPaths(
     if (!g) {
       g = {
         id: `pdfg-${map.size + 1}`,
-        label: p.layer ? `طبقة ${p.layer}${p.isDashed ? ' (متقطع)' : ''}` : `لون #${p.color} · سُمك ${lwBucket.toFixed(2)} مم${p.stroked ? "" : " · تعبئة"}${p.isDashed ? ' · متقطع' : ''}`,
+        label: p.layer ? tr("طبقة {0}{1}", [p.layer, p.isDashed ? tr(" (متقطع)") : '']) : tr("لون #{0} · سُمك {1} مم{2}{3}", [p.color, lwBucket.toFixed(2), p.stroked ? "" : tr(" · تعبئة"), p.isDashed ? tr(" · متقطع") : '']),
         layer: p.layer,
         color: p.color,
         lineWidthMm: lwBucket,
@@ -128,10 +129,10 @@ export function analyzePdfPaths(
   const groups = [...map.values()].sort((a, b) => b.lengthPt - a.lengthPt);
   groups.forEach((g) => g.sizeClusters.sort((a, b) => b.count - a.count));
 
-  if (excluded.duplicates > 0) warnings.push(`تم تجاهل ${excluded.duplicates} عنصراً مكرراً (خطوط مرسومة فوق بعضها) حتى لا تُحسب الكمية مرتين.`);
-  if (excluded.frame > 0) warnings.push(`تم استبعاد ${excluded.frame} إطار/حدود لوحة من الحصر.`);
-  if (groups.length === 0) warnings.push("لم يُعثر على رسم متجهي في هذه الصفحة. غالباً الملف صورة ممسوحة ضوئياً؛ استخدم المعايرة اليدوية والقياس بالنقر.");
-  if (paths.length > 0 && groups.length > 40) warnings.push("عدد المجموعات كبير؛ الملف غالباً مُصدَّر بدون طبقات. ركّز على أكبر المجموعات طولاً.");
+  if (excluded.duplicates > 0) warnings.push(tr("تم تجاهل {0} عنصراً مكرراً (خطوط مرسومة فوق بعضها) حتى لا تُحسب الكمية مرتين.", [excluded.duplicates]));
+  if (excluded.frame > 0) warnings.push(tr("تم استبعاد {0} إطار/حدود لوحة من الحصر.", [excluded.frame]));
+  if (groups.length === 0) warnings.push(tr("لم يُعثر على رسم متجهي في هذه الصفحة. غالباً الملف صورة ممسوحة ضوئياً؛ استخدم المعايرة اليدوية والقياس بالنقر."));
+  if (paths.length > 0 && groups.length > 40) warnings.push(tr("عدد المجموعات كبير؛ الملف غالباً مُصدَّر بدون طبقات. ركّز على أكبر المجموعات طولاً."));
 
   return { groups, excluded, warnings };
 }
@@ -166,7 +167,7 @@ export function parseDimensionNumbers(texts: string[]): number[] {
   const out: number[] = [];
   for (const raw of texts) {
     const t = raw
-      .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
+      .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))) // i18n-keep
       .replace(/٫/g, ".")
       .replace(/٬/g, "")
       .trim();
@@ -209,14 +210,14 @@ export function calibrateScale(
       const common = COMMON_SCALES.find((d) => Math.abs(raw - d) <= d * 0.006);
       const den = common ?? Math.round(raw * 10) / 10;
       const best: ScaleCandidate = { denominator: den, unit, matches: dl.agree, total: dl.paired };
-      const reduced = !common ? " (مقياس غير قياسي: غالباً لوحة صُغّرت عند الطباعة)" : "";
-      const textNote = textScale && Math.abs(textScale - den) > den * 0.01 ? ` المكتوب 1:${textScale} لا يطابق خطوط الأبعاد (غالباً لتفصيلة أو قبل التصغير).` : "";
+      const reduced = !common ? tr(" (مقياس غير قياسي: غالباً لوحة صُغّرت عند الطباعة)") : "";
+      const textNote = textScale && Math.abs(textScale - den) > den * 0.01 ? tr(" المكتوب 1:{0} لا يطابق خطوط الأبعاد (غالباً لتفصيلة أو قبل التصغير).", [textScale]) : "";
       return {
         textScale,
         best,
         candidates: [best],
         confidence: byText || (dl.agree >= 12 && dl.agree >= 2 * dl.rival) ? "high" : "medium",
-        message: `المقياس 1:${den}${reduced} من ${dl.agree} بُعداً يطابق كلٌّ منها خط البعد المرسوم بجانبه.${textNote} تحقق بقياس بُعد معروف.`,
+        message: tr("المقياس 1:{0}{1} من {2} بُعداً يطابق كلٌّ منها خط البعد المرسوم بجانبه.{3} تحقق بقياس بُعد معروف.", [den, reduced, dl.agree, textNote]),
       };
     }
   }
@@ -367,7 +368,7 @@ export function calibrateScale(
         best: free,
         candidates: [free, ...cands.slice(0, 4)],
         confidence: "medium",
-        message: `مقياس غير قياسي ≈1:${Math.round(den)} من مطابقة ${top.matches} من ${top.total} بُعداً مع الرسم (اللوحة مصغّرة على الورقة).${textScale ? ` المكتوب 1:${textScale} يخص تفصيلة على اللوحة لا المسقط.` : ""} تحقق بقياس بُعد معروف.`,
+        message: tr("مقياس غير قياسي ≈1:{0} من مطابقة {1} من {2} بُعداً مع الرسم (اللوحة مصغّرة على الورقة).{3} تحقق بقياس بُعد معروف.", [Math.round(den), top.matches, top.total, textScale ? tr(" المكتوب 1:{0} يخص تفصيلة على اللوحة لا المسقط.", [textScale]) : ""]),
       };
     }
   }
@@ -378,18 +379,18 @@ export function calibrateScale(
   const textMatches = textScale ? allCands.find((c) => c.denominator === textScale) : undefined;
 
   if (trustText && textMatches && textMatches.matches >= 3) {
-    return { textScale, best: textMatches, candidates: cands.slice(0, 5), confidence: "high", message: `المقياس 1:${textScale} مكتوب في اللوحة ومطابق للأبعاد المقروءة (${textMatches.matches} بُعداً).` };
+    return { textScale, best: textMatches, candidates: cands.slice(0, 5), confidence: "high", message: tr("المقياس 1:{0} مكتوب في اللوحة ومطابق للأبعاد المقروءة ({1} بُعداً).", [textScale, textMatches.matches]) };
   }
   if (textScale && best && dimsAgree && best.denominator !== textScale) {
-    return { textScale, best, candidates: cands.slice(0, 5), confidence: "low", message: `تحذير: مكتوب 1:${textScale} لكن الأبعاد المرسومة تطابق 1:${best.denominator}. تحقق من المقياس قبل الاعتماد.` };
+    return { textScale, best, candidates: cands.slice(0, 5), confidence: "low", message: tr("تحذير: مكتوب 1:{0} لكن الأبعاد المرسومة تطابق 1:{1}. تحقق من المقياس قبل الاعتماد.", [textScale, best.denominator]) };
   }
   if (dimsAgree) {
-    return { textScale, best, candidates: cands.slice(0, 5), confidence: "medium", message: `المقياس المحتمل 1:${best!.denominator} من مطابقة ${best!.matches} بُعداً مع الرسم${textScale ? "" : " (لم يُكتب مقياس في اللوحة)"}.` };
+    return { textScale, best, candidates: cands.slice(0, 5), confidence: "medium", message: tr("المقياس المحتمل 1:{0} من مطابقة {1} بُعداً مع الرسم{2}.", [best!.denominator, best!.matches, textScale ? "" : tr(" (لم يُكتب مقياس في اللوحة)")]) };
   }
   if (textScale) {
-    return { textScale, candidates: cands.slice(0, 5), confidence: "medium", message: `المقياس 1:${textScale} مكتوب في اللوحة ولم يمكن التحقق منه بالأبعاد. عاير بقياس بُعد معروف.` };
+    return { textScale, candidates: cands.slice(0, 5), confidence: "medium", message: tr("المقياس 1:{0} مكتوب في اللوحة ولم يمكن التحقق منه بالأبعاد. عاير بقياس بُعد معروف.", [textScale]) };
   }
-  return { candidates: cands.slice(0, 5), confidence: "low", message: "تعذر تحديد المقياس تلقائياً. أدخله يدوياً أو عاير بقياس بُعد معروف." };
+  return { candidates: cands.slice(0, 5), confidence: "low", message: tr("تعذر تحديد المقياس تلقائياً. أدخله يدوياً أو عاير بقياس بُعد معروف.") };
 }
 
 /** Manual calibration: user says "this measured length is really X metres". */
@@ -461,22 +462,22 @@ export function buildPdfItems(args: {
         quantity = r2(m.lengthM * a.height);
         unit = "م²";
         dimensionType = "area";
-        formula = `${r2(m.lengthM)} م × ${a.height} م`;
+        formula = tr("{0} م × {1} م", [r2(m.lengthM), a.height]);
       } else {
         quantity = r2(m.lengthM);
         unit = "م.ط";
-        formula = `${r2(m.lengthM)} م`;
+        formula = tr("{0} م", [r2(m.lengthM)]);
       }
     } else if (a.mode === "area") {
       quantity = r2(m.areaM2);
       unit = "م²";
       dimensionType = "area";
-      formula = `${r2(m.areaM2)} م²`;
+      formula = tr("{0} م²", [r2(m.areaM2)]);
     } else {
       quantity = m.count;
       unit = "عدد";
       dimensionType = "count";
-      formula = `${m.count} عدد`;
+      formula = tr("{0} عدد", [m.count]);
     }
     if (!(quantity > 0)) continue;
     items.push({
@@ -487,18 +488,18 @@ export function buildPdfItems(args: {
       description: a.description || g.label,
       category: a.category,
       dimensionType,
-      location: `صفحة ${pageNumber}`,
+      location: tr("صفحة {0}", [pageNumber]),
       count: a.mode === "count" ? m.count : 1,
       quantity,
       unit,
       unitPrice: a.unitPrice || 0,
       totalPrice: r2(quantity * (a.unitPrice || 0)),
       formula,
-      notes: `مستخرج من رسم PDF المتجه بمقياس 1:${denominator} — يتطلب مراجعة هندسية`,
+      notes: tr("مستخرج من رسم PDF المتجه بمقياس 1:{0} — يتطلب مراجعة هندسية", [denominator]),
       isVerified: false,
       reviewStatus: "needs_review",
       extractionSource: "pdf_vector",
-      sourceEvidence: `${g.label} — ${g.pathCount} عنصر`,
+      sourceEvidence: tr("{0} — {1} عنصر", [g.label, g.pathCount]),
       sourceDetails: { layer: g.layer || g.label, entityType: "pdf_path", pageNumber },
     } as TakeoffItem);
   }
@@ -515,26 +516,26 @@ export function suggestRole(g: PdfVectorGroupSummary, denominator: number): { mo
   const layerName = (g.layer || "").toLowerCase();
 
   if (/(^|[^a-z])(cols?\d*|colum\w*|colmn\w*)([^a-z]|$)|أعمدة|قواعد|عمود/.test(layerName)) {
-    return { mode: "count", hint: "يُصنف كأعمدة أو قواعد بناءً على اسم الطبقة (عدد/حجم)" };
+    return { mode: "count", hint: tr("يُصنف كأعمدة أو قواعد بناءً على اسم الطبقة (عدد/حجم)") };
   }
   if (/wall|جدار|حائط|جدران|مباني/.test(layerName)) {
-    return { mode: "length", hint: "يُصنف كجدران بناءً على اسم الطبقة (طول/مساحة بناء)" };
+    return { mode: "length", hint: tr("يُصنف كجدران بناءً على اسم الطبقة (طول/مساحة بناء)") };
   }
   if (/door|window|أبواب|شبابيك|نافذة|باب/.test(layerName)) {
-    return { mode: "count", hint: "يُصنف كأبواب/شبابيك بناءً على اسم الطبقة (عدد)" };
+    return { mode: "count", hint: tr("يُصنف كأبواب/شبابيك بناءً على اسم الطبقة (عدد)") };
   }
   if (/slab|floor|بلاط|سقف|أرضيات/.test(layerName)) {
-    return { mode: "area", hint: "يُصنف كبلاطات/أرضيات بناءً على اسم الطبقة (مساحة)" };
+    return { mode: "area", hint: tr("يُصنف كبلاطات/أرضيات بناءً على اسم الطبقة (مساحة)") };
   }
 
   // Geometric heuristics fallback
   if (top && top.count >= 2 && top.wPt * k >= 0.15 && top.hPt * k <= 1.5 && g.rectCount >= g.pathCount * 0.6) {
-    return { mode: "count", hint: `يبدو أعمدة/قواعد: ${top.count} عنصراً بمقاس ${(top.wPt * k).toFixed(2)}×${(top.hPt * k).toFixed(2)} م` };
+    return { mode: "count", hint: tr("يبدو أعمدة/قواعد: {0} عنصراً بمقاس {1}×{2} م", [top.count, (top.wPt * k).toFixed(2), (top.hPt * k).toFixed(2)]) };
   }
   if (g.closedCount >= g.pathCount * 0.6 && g.areaPt2 > 0) {
-    return { mode: "area", hint: "أشكال مغلقة كبيرة — غالباً غرف/بلاطات (مساحة)" };
+    return { mode: "area", hint: tr("أشكال مغلقة كبيرة — غالباً غرف/بلاطات (مساحة)") };
   }
-  return { mode: "length", hint: "خطوط ممتدة — غالباً جدران/جسور/تمديدات (طول)" };
+  return { mode: "length", hint: tr("خطوط ممتدة — غالباً جدران/جسور/تمديدات (طول)") };
 }
 
 /** Compact, persistable summary of one page (no raw paths). */
@@ -576,7 +577,7 @@ export function summarizePdfPage(args: {
       preview: buildPreview(paths, args.page),
     })),
     excluded: analysis.excluded,
-    warnings: [...analysis.warnings, ...(args.truncated ? ["الرسم كبير جداً؛ قُرئ جزء منه فقط. قسّم المخطط أو صدّر طبقات أقل."] : [])],
+    warnings: [...analysis.warnings, ...(args.truncated ? [tr("الرسم كبير جداً؛ قُرئ جزء منه فقط. قسّم المخطط أو صدّر طبقات أقل.")] : [])],
     truncated: args.truncated,
     textScale: scale.textScale,
     detectedDenominator: scale.best?.denominator,

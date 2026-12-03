@@ -1,4 +1,5 @@
 import { TakeoffItem } from "../types";
+import { t, isEn } from "../i18n";
 
 /** A saved unit price for one kind of item, with the earlier prices kept so any of them can be brought back. */
 export interface PriceEntry {
@@ -15,7 +16,7 @@ export interface LaborRate { price: number; basis: LaborBasis; }
 /** One price for a whole group of lines: every concrete line, every rebar line, the three steel-frame groups, and the two labour lines. */
 export interface Rates { concrete?: number; rebar?: number; frame?: number; purlin?: number; cladding?: number; masonry?: number; masonryInsulated?: number; laborBone?: LaborRate; laborMasonry?: LaborRate; laborSteel?: LaborRate; }
 export interface PriceBook { entries: PriceEntry[]; autoFill: boolean; rates?: Rates; }
-export const LABOR_CATEGORY = "أعمال الأجور (شغل اليد)";
+export const LABOR_CATEGORY = t("أعمال الأجور (شغل اليد)");
 
 const KEY = "qto_pricebook_v1";
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -99,7 +100,7 @@ export function groupOf(it: TakeoffItem): RateGroup | null {
   if (u === "طن" && steelCat) return /مداد|purlin|ZZ\d/i.test(d) ? "purlin" : "frame";
   if (u === "م²" && /تكسية|شنكو|clad|sheeting/i.test(`${cat} ${d}`)) return "cladding";
   if (u === "م²" && /مباني|بلوك|طابوق|block|masonry/i.test(`${cat} ${d}`)) return /معزول|عازل|insulat|thermal/i.test(d) ? "masonryInsulated" : "masonry";
-  if (u === "م³" && !steelCat && (/خرسان/.test(cat) || /خرسانة|قواعد|أعناق|رقاب|ميدة|ميدات|كمرات|بلاطة/.test(d))) return "concrete";
+  if (u === "م³" && !steelCat && (/خرسان/.test(cat) || (isEn() ? /خرسانة|قواعد|أعناق|رقاب|ميدة|ميدات|كمرات|بلاطة|concrete|footing|neck|grade beam|beams|slab/i : /خرسانة|قواعد|أعناق|رقاب|ميدة|ميدات|كمرات|بلاطة/).test(d))) return "concrete";
   return null;
 }
 
@@ -107,18 +108,18 @@ const sumBy = (items: TakeoffItem[], g: RateGroup[]) =>
   r2(items.filter((i) => i.reviewStatus !== "rejected" && g.includes(groupOf(i) as RateGroup)).reduce((a, i) => a + (Number(i.quantity) || 0), 0));
 
 export const LABOR_BASES: Record<"bone" | "steel" | "masonry", { id: LaborBasis; label: string; unit: string }[]> = {
-  bone: [{ id: "m3", label: "لكل م³ خرسانة", unit: "م³" }, { id: "ton", label: "لكل طن حديد تسليح", unit: "طن" }, { id: "lump", label: "مقطوعية", unit: "مقطوعية" }],
-  masonry: [{ id: "m2", label: "لكل م² بلوك (عادي ومعزول)", unit: "م²" }, { id: "lump", label: "مقطوعية", unit: "مقطوعية" }],
-  steel: [{ id: "ton", label: "لكل طن حديد الهيكل", unit: "طن" }, { id: "m2", label: "لكل م² شنكو", unit: "م²" }, { id: "lump", label: "مقطوعية", unit: "مقطوعية" }],
+  bone: [{ id: "m3", label: t("لكل م³ خرسانة"), unit: "م³" }, { id: "ton", label: t("لكل طن حديد تسليح"), unit: "طن" }, { id: "lump", label: "مقطوعية", unit: "مقطوعية" }],
+  masonry: [{ id: "m2", label: t("لكل م² بلوك (عادي ومعزول)"), unit: "م²" }, { id: "lump", label: "مقطوعية", unit: "مقطوعية" }],
+  steel: [{ id: "ton", label: t("لكل طن حديد الهيكل"), unit: "طن" }, { id: "m2", label: t("لكل م² شنكو"), unit: "م²" }, { id: "lump", label: "مقطوعية", unit: "مقطوعية" }],
 };
 
 /** Keep the two workmanship lines (عظم, هيكل معدني) in step with the project's quantities and the saved labour rates. */
 export function syncLabor(items: TakeoffItem[], book: PriceBook, sheetId: string): { items: TakeoffItem[]; changed: boolean } {
   const rates = book.rates || {};
   const defs: { id: string; desc: string; rate?: LaborRate; kind: "bone" | "steel" | "masonry" }[] = [
-    { id: "auto-labor-bone", desc: "أجور شغل اليد - أعمال العظم (خرسانة وتسليح)", rate: rates.laborBone, kind: "bone" },
-    { id: "auto-labor-masonry", desc: "أجور شغل اليد - أعمال الطابوق والبلوك", rate: rates.laborMasonry, kind: "masonry" },
-    { id: "auto-labor-steel", desc: "أجور شغل اليد - الهيكل المعدني", rate: rates.laborSteel, kind: "steel" },
+    { id: "auto-labor-bone", desc: t("أجور شغل اليد - أعمال العظم (خرسانة وتسليح)"), rate: rates.laborBone, kind: "bone" },
+    { id: "auto-labor-masonry", desc: t("أجور شغل اليد - أعمال الطابوق والبلوك"), rate: rates.laborMasonry, kind: "masonry" },
+    { id: "auto-labor-steel", desc: t("أجور شغل اليد - الهيكل المعدني"), rate: rates.laborSteel, kind: "steel" },
   ];
   let out = items.slice(), changed = false;
   for (const d of defs) {
@@ -135,7 +136,7 @@ export function syncLabor(items: TakeoffItem[], book: PriceBook, sheetId: string
       if (o.quantity !== qty || o.unit !== b.unit || o.unitPrice !== price) { out[idx] = { ...o, ...line, description: d.desc }; changed = true; }
     } else {
       out.push({ id: d.id, sheetId, itemCode: "L", description: d.desc, category: LABOR_CATEGORY, dimensionType: b.id === "m2" ? "area" : "count", location: "", count: 1, ...line,
-        isVerified: true, reviewStatus: "approved", extractionSource: "manual_input", notes: b.id === "lump" ? "مبلغ مقطوع" : b.label } as TakeoffItem);
+        isVerified: true, reviewStatus: "approved", extractionSource: "manual_input", notes: b.id === "lump" ? t("مبلغ مقطوع") : b.label } as TakeoffItem);
       changed = true;
     }
   }

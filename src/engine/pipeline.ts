@@ -12,6 +12,7 @@ import { crossCheckLabelledSteel, readLabelledSteel, readPurlinFamily } from "./
 import { LabelledQty } from "../utils/ocrLabels";
 import { readBasePlates } from "./basePlates";
 import { earthworks } from "./earthworks";
+import { t } from "../i18n";
 
 export interface TakeoffRun {
   perSheet: { sheetId: string; cands: Candidate[] }[];
@@ -90,7 +91,7 @@ export async function runTakeoff(
     for (const c of f.cands)
       if (c.id.startsWith("lbl-") && stlSections.has(c.id.slice(4))) {
         c.selected = false;
-        c.checks = [...c.checks, "نفس المقطع محسوب في بند حديد آخر من مخطط التثبيت والمناسيب؛ لا يُجمع معه"];
+        c.checks = [...c.checks, t("نفس المقطع محسوب في بند حديد آخر من مخطط التثبيت والمناسيب؛ لا يُجمع معه")];
       }
   crossCheckLabelledSteel(final.map((f) => ({ ...f, code: sheetList.find((s) => s.id === f.sheetId)?.code || f.sheetId })));
   // Base plates and anchors: the plate table × the count of the mark the person named as one steel column base.

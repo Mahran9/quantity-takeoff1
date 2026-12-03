@@ -1,4 +1,5 @@
 import { PhaseUpdate, ProjectContract, ProjectFileRef, ProjectPhase, SavedTable } from "../types";
+import { t, t as tr } from "../i18n";
 
 /* Contract and execution phases of a project: pure logic, used by the screens, storage and tests. */
 
@@ -12,16 +13,16 @@ const newId = (p: string) => `${p}-${Date.now().toString(36)}-${Math.random().to
 
 /** A typical building contract, in execution order. Weights add up to 100; every name and weight can be changed. */
 export const SUGGESTED_PHASES: [string, number][] = [
-  ["استلام الموقع والتجهيز", 5],
-  ["الأعمال الإنشائية (الهيكل)", 35],
-  ["أعمال المباني واللياسة", 15],
-  ["الأعمال الكهربائية والميكانيكية", 20],
-  ["أعمال التشطيبات", 20],
-  ["الاختبارات والتسليم", 5],
+  [t("استلام الموقع والتجهيز"), 5],
+  [t("الأعمال الإنشائية (الهيكل)"), 35],
+  [t("أعمال المباني واللياسة"), 15],
+  [t("الأعمال الكهربائية والميكانيكية"), 20],
+  [t("أعمال التشطيبات"), 20],
+  [t("الاختبارات والتسليم"), 5],
 ];
 
 export function makePhase(name: string, weight = 0): ProjectPhase {
-  return { id: newId("ph"), name: name.trim() || "مرحلة جديدة", weight: clampPct(weight), progress: 0, updates: [] };
+  return { id: newId("ph"), name: name.trim() || t("مرحلة جديدة"), weight: clampPct(weight), progress: 0, updates: [] };
 }
 
 export function suggestedPhases(): ProjectPhase[] {
@@ -42,7 +43,7 @@ export function overallProgress(phases: ProjectPhase[]): number {
 }
 
 export type PhaseState = "not_started" | "active" | "late" | "done";
-export const PHASE_STATE_LABEL: Record<PhaseState, string> = { not_started: "لم تبدأ", active: "جارية", late: "متأخرة", done: "مكتملة" };
+export const PHASE_STATE_LABEL: Record<PhaseState, string> = { not_started: t("لم تبدأ"), active: t("جارية"), late: t("متأخرة"), done: t("مكتملة") };
 
 export function phaseState(p: ProjectPhase, on = today()): PhaseState {
   if (p.progress >= 100) return "done";
@@ -99,7 +100,7 @@ export function normalizeFileRef(f: any): ProjectFileRef | null {
   if (!f || typeof f.id !== "string" || !f.id) return null;
   return {
     id: f.id,
-    name: String(f.name || "ملف"),
+    name: String(f.name || t("ملف")),
     type: String(f.type || "application/octet-stream"),
     size: Math.max(0, Number(f.size) || 0),
     addedAt: String(f.addedAt || new Date().toISOString()),
@@ -135,7 +136,7 @@ export function normalizePhases(raw: any): ProjectPhase[] | undefined {
         .sort((a: PhaseUpdate, b: PhaseUpdate) => a.date.localeCompare(b.date));
       return {
         id: p.id,
-        name: String(p.name || "مرحلة"),
+        name: String(p.name || t("مرحلة")),
         weight: clampPct(p.weight),
         progress: clampPct(p.progress),
         ...(isDate(p.plannedStart) ? { plannedStart: p.plannedStart } : {}),
@@ -145,7 +146,7 @@ export function normalizePhases(raw: any): ProjectPhase[] | undefined {
     });
 }
 
-export const fmtSize = (b: number) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} م.ب` : `${Math.max(1, Math.round(b / 1024))} ك.ب`);
+export const fmtSize = (b: number) => (b >= 1048576 ? tr("{0} م.ب", [(b / 1048576).toFixed(1)]) : tr("{0} ك.ب", [Math.max(1, Math.round(b / 1024))]));
 
 export function normalizeTables(raw: any): SavedTable[] | undefined {
   if (!Array.isArray(raw)) return undefined;

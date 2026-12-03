@@ -1,5 +1,6 @@
 import { Candidate } from "./candidate";
 import { DEFAULT_COLUMN_HEIGHT } from "./schedules";
+import { t as tr } from "../i18n";
 
 /**
  * Concrete beams measured from CAD geometry (DWG/DXF in model space).
@@ -18,13 +19,13 @@ import { DEFAULT_COLUMN_HEIGHT } from "./schedules";
 const RC_CAT = "أعمال خرسانية مسلحة وعادية";
 const BEAM_MARK = /^(GB|TB|DB|SB|RB|LB|B)(\d{1,2})$/;
 const FAMILY_DESC: Record<string, string> = {
-  GB: "توريد وصب خرسانة مسلحة للميدات (الكمرات الأرضية)",
-  TB: "توريد وصب خرسانة مسلحة للشدادات (ميدات الربط بين القواعد)",
-  DB: "توريد وصب خرسانة مسلحة للكمرات الساقطة",
-  B: "توريد وصب خرسانة مسلحة للكمرات",
-  SB: "توريد وصب خرسانة مسلحة للكمرات الثانوية",
-  RB: "توريد وصب خرسانة مسلحة لكمرات السطح",
-  LB: "توريد وصب خرسانة مسلحة للأعتاب (Lintel)",
+  GB: tr("توريد وصب خرسانة مسلحة للميدات (الكمرات الأرضية)"),
+  TB: tr("توريد وصب خرسانة مسلحة للشدادات (ميدات الربط بين القواعد)"),
+  DB: tr("توريد وصب خرسانة مسلحة للكمرات الساقطة"),
+  B: tr("توريد وصب خرسانة مسلحة للكمرات"),
+  SB: tr("توريد وصب خرسانة مسلحة للكمرات الثانوية"),
+  RB: tr("توريد وصب خرسانة مسلحة لكمرات السطح"),
+  LB: tr("توريد وصب خرسانة مسلحة للأعتاب (Lintel)"),
 };
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const r1 = (v: number) => Math.round(v * 10) / 10;
@@ -70,9 +71,9 @@ function rebarLine(id: string, description: string, kg: number, concreteM3: numb
   return {
     id, description, category: "أعمال حديد التسليح", dim: "count", unit: "طن",
     quantity: Math.round(kg) / 1000, sources: ["cad"], confidence: "medium",
-    evidence: `${evidence}${ratio ? ` — ${Math.round(ratio)} كجم لكل م³ خرسانة` : ""}`,
-    checks: [...checks, "الوزن من جداول التسليح مع افتراضات أطوال الربط والإضافي المذكورة؛ راجعها مع مخططات التفاصيل"],
-    selected: true, formula: "Σ عدد × الطول × ق²/162", review: true,
+    evidence: `${evidence}${ratio ? tr(" — {0} كجم لكل م³ خرسانة", [Math.round(ratio)]) : ""}`,
+    checks: [...checks, tr("الوزن من جداول التسليح مع افتراضات أطوال الربط والإضافي المذكورة؛ راجعها مع مخططات التفاصيل")],
+    selected: true, formula: tr("Σ عدد × الطول × ق²/162"), review: true,
   };
 }
 
@@ -337,7 +338,7 @@ export function readCadFootings(world: Txt[], titles: Txt[]): Candidate[] {
     const title = titles
       .filter((t) => t.x > Math.min(...xs) - 8 && t.x < Math.max(...xs) + 8 && t.y > y0 - 19 && t.y < Math.max(...ys) + 9)
       .sort((a, b) => Math.hypot(a.x - cx, a.y - y0) - Math.hypot(b.x - cx, b.y - y0))[0]?.s;
-    const where = title || `مخطط القواعد ${gi + 1}`;
+    const where = title || tr("مخطط القواعد {0}", [gi + 1]);
     let rc = 0, pc = 0, kg = 0;
     const rcParts: string[] = [], pcParts: string[] = [], missing: string[] = [], rParts: string[] = [], noBars: string[] = [];
     let count = 0;
@@ -349,28 +350,28 @@ export function readCadFootings(world: Txt[], titles: Txt[]): Candidate[] {
       if (s.rc && s.bars) {
         const w = k * footingRebarKg(s.rc, s.bars);
         kg += w;
-        const f = (m?: Mesh) => (m ? (m.perM ? `${m.perM}Ø${m.d}/م` : `${m.n}Ø${m.d}`) : "—");
-        rParts.push(`${mark}×${k} ${Math.round(w)} كجم (قصير ${f(s.bars.sl)}/${f(s.bars.su)}، طويل ${f(s.bars.ll)}/${f(s.bars.lu)})`);
+        const f = (m?: Mesh) => (m ? (m.perM ? tr("{0}Ø{1}/م", [m.perM, m.d]) : `${m.n}Ø${m.d}`) : "—");
+        rParts.push(tr("{0}×{1} {2} كجم (قصير {3}/{4}، طويل {5}/{6})", [mark, k, Math.round(w), f(s.bars.sl), f(s.bars.su), f(s.bars.ll), f(s.bars.lu)]));
       } else if (s.rc) noBars.push(mark);
     }
-    if (kg > 0) out.push(rebarLine(`cadfr-${gi}`, `حديد تسليح القواعد — ${where}`, kg, rc,
-      `${rParts.join("، ")}. الأسياخ بطول القاعدة أو عرضها ناقص غطاء 7.5 سم من كل طرف، مثنية بعمق القاعدة عند الطرفين`,
-      noBars.length ? [`بلا تسليح مقروء في الجدول: ${noBars.join("، ")}`] : []));
+    if (kg > 0) out.push(rebarLine(`cadfr-${gi}`, tr("حديد تسليح القواعد — {0}", [where]), kg, rc,
+      tr("{0}. الأسياخ بطول القاعدة أو عرضها ناقص غطاء 7.5 سم من كل طرف، مثنية بعمق القاعدة عند الطرفين", [rParts.join(tr("، "))]),
+      noBars.length ? [tr("بلا تسليح مقروء في الجدول: {0}", [noBars.join(tr("، "))])] : []));
     if (rc > 0) out.push({
       id: `cadf-${gi}-rc`,
-      description: `توريد وصب خرسانة مسلحة للقواعد — ${where} (${count} قاعدة)`,
+      description: tr("توريد وصب خرسانة مسلحة للقواعد — {0} ({1} قاعدة)", [where, count]),
       category: RC_CAT, dim: "volume", unit: "م³", quantity: r3(rc), sources: ["cad"],
       confidence: missing.length ? "medium" : "high",
-      evidence: `عدد كل قاعدة من علاماتها على المخطط × أبعادها من جدول القواعد: ${rcParts.join("، ")}`,
-      checks: missing.length ? [`قواعد بلا أبعاد خرسانة مسلحة في الجدول: ${missing.join("، ")}`] : [],
-      selected: true, formula: "Σ عدد × الطول × العرض × العمق", count,
+      evidence: tr("عدد كل قاعدة من علاماتها على المخطط × أبعادها من جدول القواعد: {0}", [rcParts.join(tr("، "))]),
+      checks: missing.length ? [tr("قواعد بلا أبعاد خرسانة مسلحة في الجدول: {0}", [missing.join(tr("، "))])] : [],
+      selected: true, formula: tr("Σ عدد × الطول × العرض × العمق"), count,
     });
     if (pc > 0) out.push({
       id: `cadf-${gi}-pc`,
-      description: `توريد وصب خرسانة عادية (نظافة) تحت القواعد — ${where}`,
+      description: tr("توريد وصب خرسانة عادية (نظافة) تحت القواعد — {0}", [where]),
       category: RC_CAT, dim: "volume", unit: "م³", quantity: r3(pc), sources: ["cad"], confidence: "high",
-      evidence: `أبعاد الخرسانة العادية من جدول القواعد × عدد القواعد: ${pcParts.join("، ")}`,
-      checks: [], selected: true, formula: "Σ عدد × الطول × العرض × السماكة",
+      evidence: tr("أبعاد الخرسانة العادية من جدول القواعد × عدد القواعد: {0}", [pcParts.join(tr("، "))]),
+      checks: [], selected: true, formula: tr("Σ عدد × الطول × العرض × السماكة"),
     });
   });
   return out;
@@ -494,7 +495,7 @@ export function readCadMembers(dxf: any, a: MemberAssumptions = {}): Candidate[]
     const title = titles
       .filter((t) => t.x > bb[0] - 5 && t.x < bb[2] + 5 && t.y > bb[1] - 16 && t.y < bb[3] + 6)
       .sort((a, b) => Math.hypot(a.x - cx, a.y - bb[1]) - Math.hypot(b.x - cx, b.y - bb[1]))[0]?.s;
-    const where = title || `مخطط ${gi + 1}`;
+    const where = title || tr("مخطط {0}", [gi + 1]);
     for (const [fam, fm] of byFam) {
       const list = [...fm].sort((a, b) => markNo(a[0]) - markNo(b[0]));
       const dropped = fam === "DB" || fam === "B" || fam === "SB" || fam === "RB";
@@ -508,19 +509,19 @@ export function readCadMembers(dxf: any, a: MemberAssumptions = {}): Candidate[]
         let b = sec.b;
         if (off.length > r.widths.length / 2) {
           b = Math.round(off.sort((p, q) => p - q)[Math.floor(off.length / 2)] * 100) / 100;
-          checks.push(`${mark} مرسوم بعرض ${b.toFixed(2)} م والجدول يقول ${sec.b.toFixed(2)} — أُخذ العرض المرسوم`);
+          checks.push(tr("{0} مرسوم بعرض {1} م والجدول يقول {2} — أُخذ العرض المرسوم", [mark, b.toFixed(2), sec.b.toFixed(2)]));
         }
         vol += r.L * b * sec.h; len += r.L;
-        parts.push(`${mark}: ${r1(r.L)} م × ${b.toFixed(2)} × ${sec.h.toFixed(2)}`);
+        parts.push(tr("{0}: {1} م × {2} × {3}", [mark, r1(r.L), b.toFixed(2), sec.h.toFixed(2)]));
         if (sec.bars) {
           const w = beamRebarKg(r.L, r.widths.length, b, sec.h, sec.bars);
           kg += w;
           const bb = sec.bars, f = (x?: Bar) => (x ? `${x.n}Ø${x.d}` : "—");
-          rParts.push(`${mark} ${Math.round(w)} كجم (سفلي ${f(bb.bot)}+${f(bb.botAdd)}، علوي ${f(bb.top)}+${f(bb.topAdd)}${bb.stirrup ? `، كانات Ø${bb.stirrup.d} ${r1(bb.stirrup.perM)}/م` : ""})`);
+          rParts.push(tr("{0} {1} كجم (سفلي {2}+{3}، علوي {4}+{5}{6})", [mark, Math.round(w), f(bb.bot), f(bb.botAdd), f(bb.top), f(bb.topAdd), bb.stirrup ? tr("، كانات Ø{0} {1}/م", [bb.stirrup.d, r1(bb.stirrup.perM)]) : ""]));
         } else noBars.push(mark);
       }
-      if (dropped) checks.push("العمق الكامل من جدول الكمرات (شاملاً سمك البلاطة)");
-      if (unlabelled > 1) checks.push(`${r1(unlabelled)} م من الخطوط المزدوجة بلا علامة قريبة لم تُحسب`);
+      if (dropped) checks.push(tr("العمق الكامل من جدول الكمرات (شاملاً سمك البلاطة)"));
+      if (unlabelled > 1) checks.push(tr("{0} م من الخطوط المزدوجة بلا علامة قريبة لم تُحسب", [r1(unlabelled)]));
       out.push({
         id: `cadm-${gi}-${fam}`,
         description: `${FAMILY_DESC[fam] || FAMILY_DESC.B} — ${where}`,
@@ -530,17 +531,17 @@ export function readCadMembers(dxf: any, a: MemberAssumptions = {}): Candidate[]
         quantity: r3(vol),
         sources: ["cad"],
         confidence: checks.length > (dropped ? 1 : 0) ? "medium" : "high",
-        evidence: `أطوال الكمرات مقاسة من الخطوط المزدوجة في الرسم (${r1(len)} م بين وجوه الأعمدة) × مقاطعها من جدول الكمرات: ${parts.join("، ")}`,
+        evidence: tr("أطوال الكمرات مقاسة من الخطوط المزدوجة في الرسم ({0} م بين وجوه الأعمدة) × مقاطعها من جدول الكمرات: {1}", [r1(len), parts.join(tr("، "))]),
         checks,
         selected: true,
-        layer: used.map((l) => l.layer).join("، "),
-        formula: "Σ الطول × العرض × العمق",
+        layer: used.map((l) => l.layer).join(tr("، ")),
+        formula: tr("Σ الطول × العرض × العمق"),
         length: r3(len),
         review: false,
       });
-      if (kg > 0) out.push(rebarLine(`cadr-${gi}-${fam}`, `${(FAMILY_DESC[fam] || FAMILY_DESC.B).replace("توريد وصب خرسانة مسلحة", "حديد تسليح")} — ${where}`, kg, vol,
-        `${rParts.join("، ")}. الأسياخ المستمرة بطول الكمرات + ربط ${ANCHOR}Ø عند طرفي كل بحر، الإضافي السفلي 0.7 من البحر، والعلوي 0.5 منه، والكانات بغطاء 4 سم`,
-        noBars.length ? [`بلا تسليح مقروء في الجدول: ${noBars.join("، ")}`] : []));
+      if (kg > 0) out.push(rebarLine(`cadr-${gi}-${fam}`, `${(FAMILY_DESC[fam] || FAMILY_DESC.B).replace(tr("توريد وصب خرسانة مسلحة"), tr("حديد تسليح"))} — ${where}`, kg, vol,
+        tr("{0}. الأسياخ المستمرة بطول الكمرات + ربط {1}Ø عند طرفي كل بحر، الإضافي السفلي 0.7 من البحر، والعلوي 0.5 منه، والكانات بغطاء 4 سم", [rParts.join(tr("، ")), ANCHOR]),
+        noBars.length ? [tr("بلا تسليح مقروء في الجدول: {0}", [noBars.join(tr("، "))])] : []));
     }
 
     const fams = new Set(g.map((m) => familyOf(m.s)));
@@ -573,26 +574,26 @@ export function readCadMembers(dxf: any, a: MemberAssumptions = {}): Candidate[]
         if (s.vert || s.stirrup) {
           const w = k * columnRebarKg(H, s);
           kg += w;
-          rParts.push(`${mark}×${k} ${Math.round(w)} كجم (${s.vert ? `${s.vert.n}Ø${s.vert.d}` : "—"}${s.stirrup ? `، كانات Ø${s.stirrup.d} ${r1(s.stirrup.perM)}/م${s.sets && s.sets > 1 ? ` × ${s.sets} أطقم` : ""}` : ""})`);
+          rParts.push(tr("{0}×{1} {2} كجم ({3}{4})", [mark, k, Math.round(w), s.vert ? `${s.vert.n}Ø${s.vert.d}` : "—", s.stirrup ? tr("، كانات Ø{0} {1}/م{2}", [s.stirrup.d, r1(s.stirrup.perM), s.sets && s.sets > 1 ? tr(" × {0} أطقم", [s.sets]) : ""]) : ""]));
         } else noBars.push(mark);
       }
-      if (kg > 0) out.push(rebarLine(`cadr-${gi}-C`, `حديد تسليح الأعمدة — ${where}`, kg, area * H,
-        `${rParts.join("، ")}. الأسياخ الرأسية بارتفاع ${H.toFixed(2)} م + وصلة ${ANCHOR}Ø، والكانات بغطاء 4 سم`,
-        noBars.length ? [`بلا تسليح مقروء في الجدول: ${noBars.join("، ")}`] : []));
+      if (kg > 0) out.push(rebarLine(`cadr-${gi}-C`, tr("حديد تسليح الأعمدة — {0}", [where]), kg, area * H,
+        tr("{0}. الأسياخ الرأسية بارتفاع {1} م + وصلة {2}Ø، والكانات بغطاء 4 سم", [rParts.join(tr("، ")), H.toFixed(2), ANCHOR]),
+        noBars.length ? [tr("بلا تسليح مقروء في الجدول: {0}", [noBars.join(tr("، "))])] : []));
       if (count) out.push({
         id: `cadm-${gi}-C`,
-        description: `توريد وصب خرسانة مسلحة للأعمدة — ${where} (${count} عمود)`,
+        description: tr("توريد وصب خرسانة مسلحة للأعمدة — {0} ({1} عمود)", [where, count]),
         category: RC_CAT, dim: "volume", unit: "م³",
         quantity: r3(area * H),
         sources: ["cad"],
         confidence: a.storeyHeight && !missing.length && !gradeOnly ? "high" : "medium",
-        evidence: `عدد كل عمود من علاماته على المخطط × مقطعه من جدول الأعمدة × ارتفاع ${H.toFixed(2)} م: ${parts.join("، ")}`,
+        evidence: tr("عدد كل عمود من علاماته على المخطط × مقطعه من جدول الأعمدة × ارتفاع {0} م: {1}", [H.toFixed(2), parts.join(tr("، "))]),
         checks: [
-          ...(a.storeyHeight ? [] : [`الارتفاع ${H.toFixed(2)} م مفترض — أدخل ارتفاع الدور`]),
-          ...(gradeOnly ? ["أعمدة مخطط الميدات: ارتفاعها من الميدة حتى السقف غير مكتوب، أُخذ ارتفاع الدور — تأكد ألا تكون نفس أعمدة مخطط الدور الأول"] : []),
-          ...(missing.length ? [`أعمدة بلا مقاس في الجدول لم تُحسب: ${missing.join("، ")}`] : []),
+          ...(a.storeyHeight ? [] : [tr("الارتفاع {0} م مفترض — أدخل ارتفاع الدور", [H.toFixed(2)])]),
+          ...(gradeOnly ? [tr("أعمدة مخطط الميدات: ارتفاعها من الميدة حتى السقف غير مكتوب، أُخذ ارتفاع الدور — تأكد ألا تكون نفس أعمدة مخطط الدور الأول")] : []),
+          ...(missing.length ? [tr("أعمدة بلا مقاس في الجدول لم تُحسب: {0}", [missing.join(tr("، "))])] : []),
         ],
-        selected: true, formula: "Σ عدد × العرض × العمق × الارتفاع", count, height: H, perMark: n,
+        selected: true, formula: tr("Σ عدد × العرض × العمق × الارتفاع"), count, height: H, perMark: n,
         review: !a.storeyHeight || gradeOnly,
       });
     }
@@ -605,24 +606,24 @@ export function readCadMembers(dxf: any, a: MemberAssumptions = {}): Candidate[]
       if (area > 20) {
         if (suspended) out.push({
           id: `cadm-${gi}-S`,
-          description: t ? `توريد وصب خرسانة مسلحة للبلاطة سمك ${Math.round(t * 100)} سم — ${where}` : `مساحة البلاطة — ${where}`,
+          description: t ? tr("توريد وصب خرسانة مسلحة للبلاطة سمك {0} سم — {1}", [Math.round(t * 100), where]) : tr("مساحة البلاطة — {0}", [where]),
           category: RC_CAT, dim: t ? "volume" : "area", unit: t ? "م³" : "م²",
           quantity: r3(t ? area * t : area),
           sources: ["cad"], confidence: "medium",
-          evidence: `مساحة الدور داخل محيط الكمرات الخارجية = ${r1(area)} م²${t ? ` × سمك ${t.toFixed(2)} م` : ""}`,
+          evidence: tr("مساحة الدور داخل محيط الكمرات الخارجية = {0} م²{1}", [r1(area), t ? tr(" × سمك {0} م", [t.toFixed(2)]) : ""]),
           checks: [
-            "الفتحات (سلالم، مناور) لا تُطرح تلقائياً — اطرحها إن وُجدت",
-            ...(t ? [] : ["أدخل سمك البلاطة ليصبح البند بالمتر المكعب"]),
+            tr("الفتحات (سلالم، مناور) لا تُطرح تلقائياً — اطرحها إن وُجدت"),
+            ...(t ? [] : [tr("أدخل سمك البلاطة ليصبح البند بالمتر المكعب")]),
           ],
-          selected: true, formula: t ? "المساحة × السمك" : "المساحة", review: true,
+          selected: true, formula: t ? tr("المساحة × السمك") : tr("المساحة"), review: true,
         });
         else out.push({
           id: `cadm-${gi}-SOG`,
-          description: `مساحة الأرضيات (بلاطة على التربة) داخل الميدات — ${where}`,
+          description: tr("مساحة الأرضيات (بلاطة على التربة) داخل الميدات — {0}", [where]),
           category: RC_CAT, dim: "area", unit: "م²", quantity: r3(area),
           sources: ["cad"], confidence: "medium",
-          evidence: `المساحة داخل محيط الميدات الخارجية = ${r1(area)} م² — اضربها في سمك الأرضية`,
-          checks: ["سمك الأرضية غير مأخوذ من الرسم"], selected: true, formula: "المساحة", review: true,
+          evidence: tr("المساحة داخل محيط الميدات الخارجية = {0} م² — اضربها في سمك الأرضية", [r1(area)]),
+          checks: [tr("سمك الأرضية غير مأخوذ من الرسم")], selected: true, formula: tr("المساحة"), review: true,
           // Outline length of the floor: the earthworks read the building footprint and its working margin from it.
           length: r3(perimeter),
         });
@@ -640,7 +641,7 @@ export function readCadMembers(dxf: any, a: MemberAssumptions = {}): Candidate[]
  */
 function crossCheckColumns(out: Candidate[]) {
   const cols = out.filter((c) => /^cadm-\d+-C$/.test(c.id) && c.perMark);
-  const grade = cols.filter((c) => c.checks.some((k) => k.startsWith("أعمدة مخطط الميدات")));
+  const grade = cols.filter((c) => c.checks.some((k) => k.startsWith(tr("أعمدة مخطط الميدات"))));
   const floors = cols.filter((c) => !grade.includes(c));
   if (!grade.length || !floors.length) return;
   const above = new Set(floors.flatMap((c) => Object.keys(c.perMark!)));
@@ -649,9 +650,9 @@ function crossCheckColumns(out: Candidate[]) {
     const only = marks.filter(([m]) => !above.has(m));
     const shared = marks.filter(([m]) => above.has(m));
     if (only.length)
-      g.checks = [...g.checks, `${only.map(([m, k]) => `${m}×${k}`).join("، ")} لا تظهر في أي مخطط دور علوي: غالباً رقاب قواعد أو قواعد أعمدة معدنية، ارتفاعها من القاعدة إلى الميدة وليس ارتفاع الدور`];
+      g.checks = [...g.checks, tr("{0} لا تظهر في أي مخطط دور علوي: غالباً رقاب قواعد أو قواعد أعمدة معدنية، ارتفاعها من القاعدة إلى الميدة وليس ارتفاع الدور", [only.map(([m, k]) => `${m}×${k}`).join(tr("، "))])];
     if (shared.length)
-      g.checks = [...g.checks, `${shared.map(([m, k]) => `${m}×${k}`).join("، ")} موجودة أيضاً في مخططات الأدوار: إن كانت نفس الأعمدة فلا تُجمع مرتين`];
+      g.checks = [...g.checks, tr("{0} موجودة أيضاً في مخططات الأدوار: إن كانت نفس الأعمدة فلا تُجمع مرتين", [shared.map(([m, k]) => `${m}×${k}`).join(tr("، "))])];
     g.confidence = "low";
     g.review = true;
   }

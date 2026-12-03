@@ -21,6 +21,7 @@ import { exportBoqToExcel, exportBoqToCsv, getExportWarnings } from "../utils/bo
 import { buildQuotation, sectionName } from "../utils/quotation";
 import { LaborCard } from "./LaborCard";
 import { sheetScaleLabel } from "../utils/sheetScale";
+import { t, td, isEn } from "../i18n";
 
 interface BOQViewProps {
   metadata: ProjectMetadata;
@@ -126,15 +127,15 @@ export const BOQView: React.FC<BOQViewProps> = ({
           <div>
             <div className="hidden sm:flex items-center gap-2 text-amber-600 font-bold text-xs">
               <Building2 className="w-4 h-4" />
-              <span><span className="sm:hidden">جدول الكميات (BOQ)</span><span className="hidden sm:inline">جدول الكميات والمواصفات المعتمد (Bill of Quantities - BOQ)</span></span>
+              <span><span className="sm:hidden">{t("جدول الكميات (BOQ)")}</span><span className="hidden sm:inline">{t("جدول الكميات والمواصفات المعتمد (Bill of Quantities - BOQ)")}</span></span>
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 mt-1">
               {metadata.projectName}
             </h1>
             <p className="text-xs text-slate-500 mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
-              {metadata.projectCode && <span>كود المشروع: <span className="font-mono font-bold text-slate-700">{metadata.projectCode}</span></span>}
-              {metadata.clientName && <span>المالك: <span className="text-slate-700">{metadata.clientName}</span></span>}
-              {metadata.consultantName && <span>الاستشاري: <span className="text-slate-700">{metadata.consultantName}</span></span>}
+              {metadata.projectCode && <span>{t("كود المشروع:")} <span className="font-mono font-bold text-slate-700">{metadata.projectCode}</span></span>}
+              {metadata.clientName && <span>{t("المالك:")} <span className="text-slate-700">{metadata.clientName}</span></span>}
+              {metadata.consultantName && <span>{t("الاستشاري:")} <span className="text-slate-700">{metadata.consultantName}</span></span>}
             </p>
           </div>
 
@@ -143,16 +144,16 @@ export const BOQView: React.FC<BOQViewProps> = ({
             <button
               onClick={onOpenQuotation}
               className="flex items-center justify-center gap-2 whitespace-nowrap px-4 py-3 sm:py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-xl text-sm sm:text-xs font-bold transition-all"
-              title="معاينة عرض السعر وطباعته على الورق الرسمي أو حفظه PDF"
+              title={t("معاينة عرض السعر وطباعته على الورق الرسمي أو حفظه PDF")}
             >
               <FileCheck className="w-4 h-4" />
-              <span>عرض السعر / PDF</span>
+              <span>{t("عرض السعر / PDF")}</span>
             </button>
 
             <button
               onClick={() => (onExportExcel ? onExportExcel() : exportBoqToExcel(metadata, sheets, takeoffItems, company))}
               className="flex items-center justify-center gap-2 whitespace-nowrap order-first sm:order-none px-3.5 py-3 sm:py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-sm sm:text-xs font-bold transition-all"
-              title="تصدير ملف Excel شامل (عرض السعر + الموحد + صفحة لكل مخطط)"
+              title={t("تصدير ملف Excel شامل (عرض السعر + الموحد + صفحة لكل مخطط)")}
             >
               <Download className="w-4 h-4" />
               <span>Excel</span>
@@ -163,72 +164,72 @@ export const BOQView: React.FC<BOQViewProps> = ({
               className="hidden sm:flex items-center justify-center gap-2 whitespace-nowrap px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition-all border border-slate-200"
             >
               <FileSpreadsheet className="w-4 h-4" />
-              <span>تصدير CSV</span>
+              <span>{t("تصدير CSV")}</span>
             </button>
 
             <button
               onClick={() => window.print()}
               className="hidden sm:flex items-center justify-center gap-2 whitespace-nowrap px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold transition-all"
-              title="طباعة جدول الكميات الظاهر على الشاشة"
+              title={t("طباعة جدول الكميات الظاهر على الشاشة")}
             >
               <Printer className="w-4 h-4" />
-              <span>طباعة BOQ</span>
+              <span>{t("طباعة BOQ")}</span>
             </button>
           </div>
         </div>
 
         {/* Financial KPI Dashboard Cards */}
         <div className="sm:hidden rounded-xl bg-slate-50 border border-slate-200/80 p-4">
-          <span className="text-xs text-slate-500">{hasPending ? "الإجمالي المعتمد شامل الضريبة" : "الإجمالي شامل الضريبة"}</span>
+          <span className="text-xs text-slate-500">{hasPending ? t("الإجمالي المعتمد شامل الضريبة") : t("الإجمالي شامل الضريبة")}</span>
           <div key={headline} className="qto-tick mt-0.5 text-2xl font-black font-mono text-slate-900">
             {headline.toLocaleString("en-US", { maximumFractionDigits: 1 })}{" "}
-            <span className="text-xs font-normal text-slate-500">{metadata.currencySymbol}</span>
+            <span className="text-xs font-normal text-slate-500">{td(metadata.currencySymbol)}</span>
           </div>
           <div className="mt-1.5 text-[12px] text-slate-500 font-mono">
             {hasPending
-              ? <>مع {pendingReviewItems.length} بند غير معتمد: {grandTotal.toLocaleString("en-US", { maximumFractionDigits: 1 })} — رقم غير نهائي</>
-              : <>قبل الضريبة {totalCostBeforeTax.toLocaleString("en-US", { maximumFractionDigits: 1 })} · الضريبة {taxAmount.toLocaleString("en-US", { maximumFractionDigits: 1 })}</>}
+              ? <>{t("مع {0} بند غير معتمد: {1} — رقم غير نهائي", [pendingReviewItems.length, grandTotal.toLocaleString("en-US", { maximumFractionDigits: 1 })])}</>
+              : <>{t("قبل الضريبة {0} · الضريبة {1}", [totalCostBeforeTax.toLocaleString("en-US", { maximumFractionDigits: 1 }), taxAmount.toLocaleString("en-US", { maximumFractionDigits: 1 })])}</>}
           </div>
         </div>
         <div className="hidden sm:grid grid-cols-4 gap-4 qto-stagger">
           <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
-            <span className="text-xs text-slate-500 block">إجمالي الكميات قبل الضريبة</span>
+            <span className="text-xs text-slate-500 block">{t("إجمالي الكميات قبل الضريبة")}</span>
             <span key={totalCostBeforeTax} className="qto-tick text-lg sm:text-xl font-bold font-mono text-slate-900 mt-1 block">
               {totalCostBeforeTax.toLocaleString("en-US", { maximumFractionDigits: 1 })}{" "}
-              <span className="text-xs font-normal text-slate-500">{metadata.currencySymbol}</span>
+              <span className="text-xs font-normal text-slate-500">{td(metadata.currencySymbol)}</span>
             </span>
           </div>
 
           <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
             <span className="text-xs text-slate-500 block">
-              ضريبة القيمة المضافة ({metadata.taxRate}%)
+              {t("ضريبة القيمة المضافة ({0}%)", [metadata.taxRate])}
             </span>
             <span className="text-lg sm:text-xl font-bold font-mono text-slate-900 mt-1 block">
               {taxAmount.toLocaleString("en-US", { maximumFractionDigits: 1 })}{" "}
-              <span className="text-xs font-normal text-slate-500">{metadata.currencySymbol}</span>
+              <span className="text-xs font-normal text-slate-500">{td(metadata.currencySymbol)}</span>
             </span>
           </div>
 
           <div className="p-4 rounded-lg bg-amber-50">
             <span className="text-xs text-amber-800 font-medium block">
-              {hasPending ? "الإجمالي المعتمد شامل الضريبة" : "الإجمالي العام شامل الضريبة"}
+              {hasPending ? t("الإجمالي المعتمد شامل الضريبة") : t("الإجمالي العام شامل الضريبة")}
             </span>
             <span key={headline} className="qto-tick text-lg sm:text-xl font-black font-mono text-amber-900 mt-1 block">
               {headline.toLocaleString("en-US", { maximumFractionDigits: 1 })}{" "}
-              <span className="text-xs font-normal text-amber-700">{metadata.currencySymbol}</span>
+              <span className="text-xs font-normal text-amber-700">{td(metadata.currencySymbol)}</span>
             </span>
             {hasPending && (
-              <span className="text-[11px] text-amber-800 block mt-0.5">مع غير المعتمد: {grandTotal.toLocaleString("en-US", { maximumFractionDigits: 1 })} (غير نهائي)</span>
+              <span className="text-[11px] text-amber-800 block mt-0.5">{t("مع غير المعتمد: {0} (غير نهائي)", [grandTotal.toLocaleString("en-US", { maximumFractionDigits: 1 })])}</span>
             )}
           </div>
 
           <div className="p-4 rounded-lg bg-slate-100">
-            <span className="text-xs text-emerald-800 font-medium block">المعتمد مقابل قيد المراجعة</span>
+            <span className="text-xs text-emerald-800 font-medium block">{t("المعتمد مقابل قيد المراجعة")}</span>
             <div className="text-xs font-mono text-emerald-950 font-bold mt-1">
-              معتمد: {approvedSubtotal.toLocaleString("en-US", { maximumFractionDigits: 1 })} {metadata.currencySymbol} ({approvedItems.length})
+              {t("معتمد: {0} {1} ({2})", [approvedSubtotal.toLocaleString("en-US", { maximumFractionDigits: 1 }), td(metadata.currencySymbol), approvedItems.length])}
             </div>
             <div className="text-[11px] font-mono text-amber-800 mt-0.5">
-              قيد المراجعة: {pendingSubtotal.toLocaleString("en-US", { maximumFractionDigits: 1 })} {metadata.currencySymbol} ({pendingReviewItems.length})
+              {t("قيد المراجعة: {0} {1} ({2})", [pendingSubtotal.toLocaleString("en-US", { maximumFractionDigits: 1 }), td(metadata.currencySymbol), pendingReviewItems.length])}
             </div>
           </div>
         </div>
@@ -236,10 +237,10 @@ export const BOQView: React.FC<BOQViewProps> = ({
         {(quotation.zeroPriceCount > 0 || exportWarnings.rejectedExcluded > 0) && (
           <div className="mt-4 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 flex flex-wrap items-center gap-x-4 gap-y-1 print:hidden">
             {quotation.zeroPriceCount > 0 && (
-              <span>⚠ {quotation.zeroPriceCount} بند في العرض بلا سعر وحدة، وسيظهر بقيمة 0.</span>
+              <span>{t("⚠ {0} بند في العرض بلا سعر وحدة، وسيظهر بقيمة 0.", [quotation.zeroPriceCount])}</span>
             )}
             {exportWarnings.rejectedExcluded > 0 && (
-              <span>{exportWarnings.rejectedExcluded} بند مرفوض مستبعد من الأرقام والملفات.</span>
+              <span>{t("{0} بند مرفوض مستبعد من الأرقام والملفات.", [exportWarnings.rejectedExcluded])}</span>
             )}
           </div>
         )}
@@ -247,22 +248,22 @@ export const BOQView: React.FC<BOQViewProps> = ({
         {pendingReviewItems.length > 0 && (
           <div className="mt-4 p-3 rounded-lg bg-amber-50 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
             <span className="sm:hidden">
-              <strong>{pendingReviewItems.length}</strong> بند لم يُعتمد بعد · المعتمد حالياً{" "}
-              <strong className="font-mono">{approvedGrandTotal.toLocaleString("en-US", { maximumFractionDigits: 1 })} {metadata.currencySymbol}</strong>
+              <strong>{pendingReviewItems.length}</strong> {t("بند لم يُعتمد بعد · المعتمد حالياً{0}", [" "])}
+              <strong className="font-mono">{approvedGrandTotal.toLocaleString("en-US", { maximumFractionDigits: 1 })} {td(metadata.currencySymbol)}</strong>
             </span>
             <span className="hidden sm:inline">
-              تنبيه اعتماد: يوجد <strong>{pendingReviewItems.length}</strong> بند غير معتمد بعد (أو مستعاد للمراجعة) بقيمة تقديرية{" "}
-              <strong className="font-mono">{pendingSubtotal.toLocaleString("en-US", { maximumFractionDigits: 1 })} {metadata.currencySymbol}</strong> — الإجمالي المعتمد حالياً:{" "}
-              <strong className="font-mono text-emerald-800">{approvedGrandTotal.toLocaleString("en-US", { maximumFractionDigits: 1 })} {metadata.currencySymbol}</strong> شامل الضريبة.
+              {t("تنبيه اعتماد: يوجد")} <strong>{pendingReviewItems.length}</strong> {t("بند غير معتمد بعد (أو مستعاد للمراجعة) بقيمة تقديرية{0}", [" "])}
+              <strong className="font-mono">{pendingSubtotal.toLocaleString("en-US", { maximumFractionDigits: 1 })} {td(metadata.currencySymbol)}</strong> {t("— الإجمالي المعتمد حالياً:{0}", [" "])}
+              <strong className="font-mono text-emerald-800">{approvedGrandTotal.toLocaleString("en-US", { maximumFractionDigits: 1 })} {td(metadata.currencySymbol)}</strong> {t("شامل الضريبة.")}
             </span>
           </div>
         )}
       </div>
 
       {onOpenPriceBook && (
-        <button onClick={onOpenPriceBook} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white text-sm font-extrabold text-slate-800 print:hidden">قائمة الأسعار المحفوظة</button>
+        <button onClick={onOpenPriceBook} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white text-sm font-extrabold text-slate-800 print:hidden">{t("قائمة الأسعار المحفوظة")}</button>
       )}
-      {onAddItem && sheets.length > 0 && <LaborCard items={takeoffItems} currencySymbol={metadata.currencySymbol} onAdd={onAddItem} />}
+      {onAddItem && sheets.length > 0 && <LaborCard items={takeoffItems} currencySymbol={td(metadata.currencySymbol)} onAdd={onAddItem} />}
 
       {/* Mode Switcher & Filter Bar (hidden on print) */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3 sm:p-4 rounded-xl border border-slate-200 shadow-2xs print:hidden">
@@ -277,7 +278,7 @@ export const BOQView: React.FC<BOQViewProps> = ({
             }`}
           >
             <FileCheck className="w-3.5 h-3.5" />
-            <span>عرض السعر</span>
+            <span>{t("عرض السعر")}</span>
           </button>
 
           <button
@@ -289,7 +290,7 @@ export const BOQView: React.FC<BOQViewProps> = ({
             }`}
           >
             <ShieldCheck className="w-4 h-4 text-emerald-600" />
-            <span><span className="sm:hidden">حسب المخطط</span><span className="hidden sm:inline">حسب كل مخطط منفصل (معزول)</span></span>
+            <span><span className="sm:hidden">{t("حسب المخطط")}</span><span className="hidden sm:inline">{t("حسب كل مخطط منفصل (معزول)")}</span></span>
           </button>
 
           <button
@@ -301,20 +302,20 @@ export const BOQView: React.FC<BOQViewProps> = ({
             }`}
           >
             <Layers className="w-4 h-4 text-blue-600" />
-            <span><span className="sm:hidden">مجمّع</span><span className="hidden sm:inline">مجمع حسب تصنيف الأعمال مع كود المخطط</span></span>
+            <span><span className="sm:hidden">{t("مجمّع")}</span><span className="hidden sm:inline">{t("مجمع حسب تصنيف الأعمال مع كود المخطط")}</span></span>
           </button>
         </div>
 
         {/* Search & Discipline Filter (the quotation always shows the complete list) */}
         <div className={`flex items-center gap-2 w-full sm:w-auto ${displayMode === "quotation" ? "hidden" : ""}`}>
           <div className="relative flex-1 sm:flex-none">
-            <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="بحث في جدول الكميات..."
+              placeholder={t("بحث في جدول الكميات...")}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pr-9 pl-3 py-1.5 text-xs rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:border-amber-500 w-full sm:w-52"
+              className="ps-9 pe-3 py-1.5 text-xs rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:border-amber-500 w-full sm:w-52"
             />
           </div>
 
@@ -323,11 +324,11 @@ export const BOQView: React.FC<BOQViewProps> = ({
             onChange={(e) => setFilterDiscipline(e.target.value)}
             className="bg-slate-50 border border-slate-200 text-slate-700 rounded-xl px-3 py-1.5 text-xs focus:outline-none focus:border-amber-500"
           >
-            <option value="all">جميع التخصصات</option>
-            <option value="إنشائي">إنشائي</option>
-            <option value="معماري">معماري</option>
-            <option value="صحي وتغذية">صحي وتغذية</option>
-            <option value="كهرباء وإنارة">كهرباء وإنارة</option>
+            <option value="all">{t("جميع التخصصات")}</option>
+            <option value="إنشائي">{t("إنشائي")}</option>
+            <option value="معماري">{t("معماري")}</option>
+            <option value="صحي وتغذية">{t("صحي وتغذية")}</option>
+            <option value="كهرباء وإنارة">{t("كهرباء وإنارة")}</option>
           </select>
         </div>
       </div>
@@ -337,24 +338,24 @@ export const BOQView: React.FC<BOQViewProps> = ({
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden print:border-none print:shadow-none qto-fade-in">
           <div className="px-4 py-2.5 sm:p-4 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 print:hidden">
             <div className="hidden sm:block text-xs font-bold text-slate-700">
-              عرض السعر — مقسّم إلى أقسام حسب تسلسل التنفيذ بالموقع، وهو نفس ما يُطبع ويُصدَّر
+              {t("عرض السعر — مقسّم إلى أقسام حسب تسلسل التنفيذ بالموقع، وهو نفس ما يُطبع ويُصدَّر")}
             </div>
             <button
               onClick={onOpenSettings}
               className="text-xs font-semibold text-amber-700 hover:text-amber-600 underline underline-offset-4"
             >
-              {company.name || company.nameEn ? "تعديل بيانات الشركة والورق الرسمي" : "أدخل بيانات شركتك وورقك الرسمي"}
+              {company.name || company.nameEn ? t("تعديل بيانات الشركة والورق الرسمي") : t("أدخل بيانات شركتك وورقك الرسمي")}
             </button>
           </div>
 
                     {/* Phone: one card per line so quantity, price and total are all visible */}
           <div className="sm:hidden print:hidden">
             {quotation.sections.length === 0 && (
-              <p className="py-10 text-center text-slate-400 text-sm">لا توجد بنود بعد. أضف بنوداً من شاشة «المخططات والحصر».</p>
+              <p className="py-10 text-center text-slate-400 text-sm">{t("لا توجد بنود بعد. أضف بنوداً من شاشة «المخططات والحصر».")}</p>
             )}
             {quotation.sections.map((section) => (
               <div key={section.title}>
-                <div className="border-y border-slate-300 text-slate-900 px-4 py-2.5 text-[13px] font-extrabold">{section.title}</div>
+                <div className="border-y border-slate-300 text-slate-900 px-4 py-2.5 text-[13px] font-extrabold">{td(section.title)}</div>
                 {section.rows.map((row) => {
                   const item = takeoffItems.find((i) => i.id === row.id);
                   return (
@@ -365,14 +366,14 @@ export const BOQView: React.FC<BOQViewProps> = ({
                       </div>
                       <div className="mt-2 grid grid-cols-3 gap-2 items-end text-center">
                         <div>
-                          <div className="text-[10px] text-slate-500">الكمية</div>
+                          <div className="text-[10px] text-slate-500">{t("الكمية")}</div>
                           <div className="font-mono font-bold text-slate-900 text-sm">{n2(row.quantity)}</div>
-                          <div className="text-[11px] text-slate-500">{row.unit}</div>
+                          <div className="text-[11px] text-slate-500">{td(row.unit)}</div>
                         </div>
                         <label>
-                          <div className="text-[10px] text-slate-500">سعر الوحدة</div>
+                          <div className="text-[10px] text-slate-500">{t("سعر الوحدة")}</div>
                           <input
-                            type="number" min={0} step="any" inputMode="decimal" value={row.unitPrice} aria-label="سعر الوحدة"
+                            type="number" min={0} step="any" inputMode="decimal" value={row.unitPrice} aria-label={t("سعر الوحدة")}
                             onChange={(e) => {
                               if (!item) return;
                               setRowPrice(row.ids, Math.max(0, Number(e.target.value) || 0));
@@ -381,55 +382,55 @@ export const BOQView: React.FC<BOQViewProps> = ({
                           />
                         </label>
                         <div>
-                          <div className="text-[10px] text-slate-500">الإجمالي</div>
+                          <div className="text-[10px] text-slate-500">{t("الإجمالي")}</div>
                           <div className="font-mono font-bold text-slate-900 text-sm">{n2(row.total)}</div>
-                          <div className="text-[11px] text-slate-500">{metadata.currencySymbol}</div>
+                          <div className="text-[11px] text-slate-500">{td(metadata.currencySymbol)}</div>
                         </div>
                       </div>
                     </div>
                   );
                 })}
                 <div className="flex items-center justify-between bg-blue-50/70 px-4 py-2 text-xs font-bold text-slate-800 border-b border-slate-200">
-                  <span>الإجمالي الفرعي</span>
-                  <span className="font-mono">{n2(section.subtotal)} {metadata.currencySymbol}</span>
+                  <span>{t("الإجمالي الفرعي")}</span>
+                  <span className="font-mono">{n2(section.subtotal)} {td(metadata.currencySymbol)}</span>
                 </div>
               </div>
             ))}
             <div className="border-t-2 border-slate-300 bg-slate-100 px-4 py-3 flex justify-between text-sm font-bold text-slate-900">
-              <span>إجمالي قيمة الأعمال</span><span className="font-mono">{n2(totalCostBeforeTax)} {metadata.currencySymbol}</span>
+              <span>{t("إجمالي قيمة الأعمال")}</span><span className="font-mono">{n2(totalCostBeforeTax)} {td(metadata.currencySymbol)}</span>
             </div>
             <div className="bg-slate-50 px-4 py-2.5 flex justify-between text-sm text-slate-700">
-              <span>ضريبة القيمة المضافة ({metadata.taxRate}%)</span><span className="font-mono">{n2(taxAmount)} {metadata.currencySymbol}</span>
+              <span>{t("ضريبة القيمة المضافة ({0}%)", [metadata.taxRate])}</span><span className="font-mono">{n2(taxAmount)} {td(metadata.currencySymbol)}</span>
             </div>
             <div className="bg-amber-50 border-t border-amber-300 px-4 py-3.5 flex justify-between text-base font-black text-amber-950">
-              <span>الإجمالي شامل الضريبة</span><span className="font-mono">{n2(grandTotal)} {metadata.currencySymbol}</span>
+              <span>{t("الإجمالي شامل الضريبة")}</span><span className="font-mono">{n2(grandTotal)} {td(metadata.currencySymbol)}</span>
             </div>
           </div>
 
           <div className="overflow-x-auto hidden sm:block print:block">
-            <table className="w-full text-right text-sm border-collapse">
+            <table className="w-full text-start text-sm border-collapse">
               <thead>
                 <tr className="border-b-2 border-slate-900 text-slate-900 text-xs">
-                  <th className="py-3 px-3 font-bold text-center w-12">م</th>
-                  <th className="py-3 px-4 font-bold">البيان</th>
-                  <th className="py-3 px-3 font-bold text-center w-24">الوحدة</th>
-                  <th className="py-3 px-3 font-bold text-center w-28">الكمية</th>
-                  <th className="py-3 px-3 font-bold text-center w-32">سعر الوحدة ({metadata.currencySymbol})</th>
-                  <th className="py-3 px-4 font-bold text-left w-36">الإجمالي ({metadata.currencySymbol})</th>
+                  <th className="py-3 px-3 font-bold text-center w-12">{isEn() ? "No." : "م"}</th>
+                  <th className="py-3 px-4 font-bold">{t("البيان")}</th>
+                  <th className="py-3 px-3 font-bold text-center w-24">{t("الوحدة")}</th>
+                  <th className="py-3 px-3 font-bold text-center w-28">{t("الكمية")}</th>
+                  <th className="py-3 px-3 font-bold text-center w-32">{t("سعر الوحدة ({0})", [td(metadata.currencySymbol)])}</th>
+                  <th className="py-3 px-4 font-bold text-end w-36">{t("الإجمالي ({0})", [td(metadata.currencySymbol)])}</th>
                 </tr>
               </thead>
               <tbody>
                 {quotation.sections.length === 0 && (
                   <tr>
                     <td colSpan={6} className="py-10 text-center text-slate-400 text-sm">
-                      لا توجد بنود بعد. أضف بنوداً من شاشة «المخططات والحصر».
+                      {t("لا توجد بنود بعد. أضف بنوداً من شاشة «المخططات والحصر».")}
                     </td>
                   </tr>
                 )}
                 {quotation.sections.map((section) => (
                   <React.Fragment key={section.title}>
                     <tr className="border-y border-slate-300 text-slate-900">
-                      <td colSpan={6} className="py-2.5 px-4 text-[13px] font-extrabold">{section.title}</td>
+                      <td colSpan={6} className="py-2.5 px-4 text-[13px] font-extrabold">{td(section.title)}</td>
                     </tr>
                     {section.rows.map((row) => {
                       const item = takeoffItems.find((i) => i.id === row.id);
@@ -437,7 +438,7 @@ export const BOQView: React.FC<BOQViewProps> = ({
                         <tr key={row.id} className="hover:bg-slate-50 border-b border-slate-100">
                           <td className="py-2.5 px-3 text-center text-slate-400 font-mono text-xs">{row.code ?? row.index}</td>
                           <td className="py-2.5 px-4 font-medium text-slate-900">{row.description}</td>
-                          <td className="py-2.5 px-3 text-center text-slate-600">{row.unit}</td>
+                          <td className="py-2.5 px-3 text-center text-slate-600">{td(row.unit)}</td>
                           <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-900">
                             {row.quantity.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </td>
@@ -447,7 +448,7 @@ export const BOQView: React.FC<BOQViewProps> = ({
                               min={0}
                               step="any"
                               value={row.unitPrice}
-                              aria-label="سعر الوحدة"
+                              aria-label={t("سعر الوحدة")}
                               onChange={(e) => {
                                 if (!item) return;
                                 setRowPrice(row.ids, Math.max(0, Number(e.target.value) || 0));
@@ -457,15 +458,15 @@ export const BOQView: React.FC<BOQViewProps> = ({
                               }`}
                             />
                           </td>
-                          <td className="py-2.5 px-4 text-left font-mono font-bold text-slate-900">
+                          <td className="py-2.5 px-4 text-end font-mono font-bold text-slate-900">
                             {row.total.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </td>
                         </tr>
                       );
                     })}
                     <tr className="bg-blue-50/70 font-bold text-slate-800 border-b border-slate-200">
-                      <td colSpan={5} className="py-2 px-4 text-left text-xs">الإجمالي الفرعي - {sectionName(section.title)}</td>
-                      <td className="py-2 px-4 text-left font-mono text-xs">
+                      <td colSpan={5} className="py-2 px-4 text-end text-xs">{t("الإجمالي الفرعي - {0}", [sectionName(section.title)])}</td>
+                      <td className="py-2 px-4 text-end font-mono text-xs">
                         {section.subtotal.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </td>
                     </tr>
@@ -474,21 +475,21 @@ export const BOQView: React.FC<BOQViewProps> = ({
               </tbody>
               <tfoot>
                 <tr className="bg-slate-100 font-bold text-slate-900 border-t-2 border-slate-300">
-                  <td colSpan={5} className="py-3 px-4 text-left">إجمالي قيمة الأعمال</td>
-                  <td className="py-3 px-4 text-left font-mono">
-                    {totalCostBeforeTax.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {metadata.currencySymbol}
+                  <td colSpan={5} className="py-3 px-4 text-end">{t("إجمالي قيمة الأعمال")}</td>
+                  <td className="py-3 px-4 text-end font-mono">
+                    {totalCostBeforeTax.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {td(metadata.currencySymbol)}
                   </td>
                 </tr>
                 <tr className="bg-slate-50 text-slate-700">
-                  <td colSpan={5} className="py-2.5 px-4 text-left">ضريبة القيمة المضافة ({metadata.taxRate}%)</td>
-                  <td className="py-2.5 px-4 text-left font-mono">
-                    {taxAmount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {metadata.currencySymbol}
+                  <td colSpan={5} className="py-2.5 px-4 text-end">{t("ضريبة القيمة المضافة ({0}%)", [metadata.taxRate])}</td>
+                  <td className="py-2.5 px-4 text-end font-mono">
+                    {taxAmount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {td(metadata.currencySymbol)}
                   </td>
                 </tr>
                 <tr className="bg-amber-50 font-black text-amber-950 text-base border-t border-amber-300">
-                  <td colSpan={5} className="py-3.5 px-4 text-left">الإجمالي الكلي شامل الضريبة</td>
-                  <td className="py-3.5 px-4 text-left font-mono">
-                    {grandTotal.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {metadata.currencySymbol}
+                  <td colSpan={5} className="py-3.5 px-4 text-end">{t("الإجمالي الكلي شامل الضريبة")}</td>
+                  <td className="py-3.5 px-4 text-end font-mono">
+                    {grandTotal.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {td(metadata.currencySymbol)}
                   </td>
                 </tr>
               </tfoot>
@@ -523,47 +524,46 @@ export const BOQView: React.FC<BOQViewProps> = ({
                         {sheet.title}
                       </h3>
                       <span className="text-[11px] text-slate-400">
-                        التخصص: {sheet.discipline} | المقياس: {sheetScaleLabel(sheet)} | الملف: {sheet.fileName}
+                        {t("التخصص: {0} | المقياس: {1} | الملف: {2}", [td(sheet.discipline), sheetScaleLabel(sheet), sheet.fileName])}
                       </span>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-3 text-xs font-mono">
                     <span className="text-slate-400">
-                      عدد البنود: <span className="text-white font-bold">{sheetItems.length}</span>
+                      {t("عدد البنود:")} <span className="text-white font-bold">{sheetItems.length}</span>
                     </span>
                     <span className="text-slate-600">|</span>
                     <span className="text-amber-400 font-bold">
-                      إجمالي اللوحة: {sheetTotal.toLocaleString("en-US", { maximumFractionDigits: 1 })}{" "}
-                      {metadata.currencySymbol}
+                      {t("إجمالي اللوحة: {0}{1} {2}", [sheetTotal.toLocaleString("en-US", { maximumFractionDigits: 1 }), " ", td(metadata.currencySymbol)])}
                     </span>
                   </div>
                 </div>
 
                 {/* Items Table for this Sheet */}
                 <div className="overflow-x-auto">
-                  <table className="w-full text-right text-xs border-collapse">
+                  <table className="w-full text-start text-xs border-collapse">
                     <thead>
                       <tr className="bg-slate-100/90 text-slate-700 font-semibold border-b border-slate-200">
                         <th className="py-2.5 px-3 w-10 text-center">#</th>
-                        <th className="py-2.5 px-3 w-20">كود البند</th>
-                        <th className="py-2.5 px-2 text-center w-24">نوع القياس</th>
-                        <th className="py-2.5 px-3 min-w-[200px]">الوصف الهندسي والمواصفات الفنية</th>
-                        <th className="py-2.5 px-3 min-w-[120px]">الموقع والمحاور</th>
-                        <th className="py-2.5 px-3 min-w-[130px]">معادلة الحساب والأبعاد</th>
-                        <th className="py-2.5 px-3 text-center">الخصومات</th>
-                        <th className="py-2.5 px-3 text-center font-bold text-slate-900">الكمية الصافية</th>
-                        <th className="py-2.5 px-3 text-center">الوحدة</th>
-                        <th className="py-2.5 px-3 text-center">سعر الوحدة ({metadata.currencySymbol})</th>
-                        <th className="py-2.5 px-3 text-center font-bold text-slate-900">الإجمالي ({metadata.currencySymbol})</th>
-                        <th className="py-2.5 px-3 min-w-[120px]">ملاحظات ومصدر الحصر</th>
+                        <th className="py-2.5 px-3 w-20">{t("كود البند")}</th>
+                        <th className="py-2.5 px-2 text-center w-24">{t("نوع القياس")}</th>
+                        <th className="py-2.5 px-3 min-w-[200px]">{t("الوصف الهندسي والمواصفات الفنية")}</th>
+                        <th className="py-2.5 px-3 min-w-[120px]">{t("الموقع والمحاور")}</th>
+                        <th className="py-2.5 px-3 min-w-[130px]">{t("معادلة الحساب والأبعاد")}</th>
+                        <th className="py-2.5 px-3 text-center">{t("الخصومات")}</th>
+                        <th className="py-2.5 px-3 text-center font-bold text-slate-900">{t("الكمية الصافية")}</th>
+                        <th className="py-2.5 px-3 text-center">{t("الوحدة")}</th>
+                        <th className="py-2.5 px-3 text-center">{t("سعر الوحدة ({0})", [td(metadata.currencySymbol)])}</th>
+                        <th className="py-2.5 px-3 text-center font-bold text-slate-900">{t("الإجمالي ({0})", [td(metadata.currencySymbol)])}</th>
+                        <th className="py-2.5 px-3 min-w-[120px]">{t("ملاحظات ومصدر الحصر")}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {sheetItems.length === 0 ? (
                         <tr>
                           <td colSpan={12} className="py-6 text-center text-slate-400">
-                            لا توجد بنود حصر في هذا المخطط
+                            {t("لا توجد بنود حصر في هذا المخطط")}
                           </td>
                         </tr>
                       ) : (
@@ -581,26 +581,26 @@ export const BOQView: React.FC<BOQViewProps> = ({
                               <td className="py-2 px-2 text-center">
                                 {item.dimensionType === "volume" || item.unit === "م³" ? (
                                   <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 text-[10px] font-semibold">
-                                    <Box className="w-2.5 h-2.5" /> حجم
+                                    <Box className="w-2.5 h-2.5" /> {t("حجم")}
                                   </span>
                                 ) : item.dimensionType === "area" || item.unit === "م²" ? (
                                   <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-semibold">
-                                    <Square className="w-2.5 h-2.5" /> مساحة
+                                    <Square className="w-2.5 h-2.5" /> {t("مساحة")}
                                   </span>
                                 ) : item.dimensionType === "linear" || item.unit === "م.ط" ? (
                                   <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold">
-                                    <Ruler className="w-2.5 h-2.5" /> طول
+                                    <Ruler className="w-2.5 h-2.5" /> {t("طول")}
                                   </span>
                                 ) : (
                                   <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-semibold">
-                                    <Hash className="w-2.5 h-2.5" /> عدد
+                                    <Hash className="w-2.5 h-2.5" /> {t("عدد")}
                                   </span>
                                 )}
                               </td>
                               <td className="py-2 px-3 font-medium text-slate-800">
                                 <div>{item.description}</div>
                                 <span className="text-[10px] text-slate-400 block mt-0.5">
-                                  {item.category}
+                                  {td(item.category)}
                                 </span>
                               </td>
                               <td className="py-2 px-3 text-slate-600">{item.location}</td>
@@ -614,7 +614,7 @@ export const BOQView: React.FC<BOQViewProps> = ({
                                 {item.quantity}
                               </td>
                               <td className="py-2 px-3 text-center text-slate-600">
-                                {item.unit}
+                                {td(item.unit)}
                               </td>
                               <td className="py-2 px-3 text-center font-mono">
                                 <input
@@ -648,12 +648,12 @@ export const BOQView: React.FC<BOQViewProps> = ({
                     </tbody>
                     <tfoot>
                       <tr className="bg-slate-50 border-t border-slate-200 font-bold text-slate-800">
-                        <td colSpan={10} className="py-2.5 px-4 text-left">
-                          إجمالي لوحة {sheet.code}:
+                        <td colSpan={10} className="py-2.5 px-4 text-end">
+                          {t("إجمالي لوحة {0}:", [sheet.code])}
                         </td>
                         <td className="py-2.5 px-3 text-center font-mono text-amber-900">
                           {sheetTotal.toLocaleString("en-US", { maximumFractionDigits: 1 })}{" "}
-                          <span className="text-[10px] font-normal">{metadata.currencySymbol}</span>
+                          <span className="text-[10px] font-normal">{td(metadata.currencySymbol)}</span>
                         </td>
                         <td></td>
                       </tr>
@@ -681,32 +681,31 @@ export const BOQView: React.FC<BOQViewProps> = ({
                 <div className="border-b border-slate-300 text-slate-900 px-5 py-3 flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
-                    <h3 className="text-sm font-extrabold text-slate-900">{category}</h3>
+                    <h3 className="text-sm font-extrabold text-slate-900">{td(category)}</h3>
                     <span className="text-xs text-slate-400 font-mono">
-                      ({catItems.length} بنود)
+                      {t("({0} بنود)", [catItems.length])}
                     </span>
                   </div>
 
                   <div className="font-mono text-xs text-amber-400 font-bold">
-                    المجموع: {catTotal.toLocaleString("en-US", { maximumFractionDigits: 1 })}{" "}
-                    {metadata.currencySymbol}
+                    {t("المجموع: {0}{1} {2}", [catTotal.toLocaleString("en-US", { maximumFractionDigits: 1 }), " ", td(metadata.currencySymbol)])}
                   </div>
                 </div>
 
                 <div className="overflow-x-auto">
-                  <table className="w-full text-right text-xs border-collapse">
+                  <table className="w-full text-start text-xs border-collapse">
                     <thead>
                       <tr className="bg-slate-100 text-slate-700 font-semibold border-b border-slate-200">
                         <th className="py-2.5 px-3 w-10 text-center">#</th>
-                        <th className="py-2.5 px-3 w-20">كود البند</th>
-                        <th className="py-2.5 px-3 w-24 text-center">المخطط المصدري</th>
-                        <th className="py-2.5 px-2 text-center w-24">نوع القياس</th>
-                        <th className="py-2.5 px-3 min-w-[220px]">الوصف الهندسي والمواصفات</th>
-                        <th className="py-2.5 px-3 min-w-[120px]">الموقع / المحاور</th>
-                        <th className="py-2.5 px-3 text-center font-bold text-slate-900">الكمية الصافية</th>
-                        <th className="py-2.5 px-3 text-center">الوحدة</th>
-                        <th className="py-2.5 px-3 text-center">سعر الوحدة</th>
-                        <th className="py-2.5 px-3 text-center font-bold text-slate-900">الإجمالي ({metadata.currencySymbol})</th>
+                        <th className="py-2.5 px-3 w-20">{t("كود البند")}</th>
+                        <th className="py-2.5 px-3 w-24 text-center">{t("المخطط المصدري")}</th>
+                        <th className="py-2.5 px-2 text-center w-24">{t("نوع القياس")}</th>
+                        <th className="py-2.5 px-3 min-w-[220px]">{t("الوصف الهندسي والمواصفات")}</th>
+                        <th className="py-2.5 px-3 min-w-[120px]">{t("الموقع / المحاور")}</th>
+                        <th className="py-2.5 px-3 text-center font-bold text-slate-900">{t("الكمية الصافية")}</th>
+                        <th className="py-2.5 px-3 text-center">{t("الوحدة")}</th>
+                        <th className="py-2.5 px-3 text-center">{t("سعر الوحدة")}</th>
+                        <th className="py-2.5 px-3 text-center font-bold text-slate-900">{t("الإجمالي ({0})", [td(metadata.currencySymbol)])}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -730,19 +729,19 @@ export const BOQView: React.FC<BOQViewProps> = ({
                             <td className="py-2 px-2 text-center">
                               {item.dimensionType === "volume" || item.unit === "م³" ? (
                                 <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 text-[10px] font-semibold">
-                                  <Box className="w-2.5 h-2.5" /> حجم
+                                  <Box className="w-2.5 h-2.5" /> {t("حجم")}
                                 </span>
                               ) : item.dimensionType === "area" || item.unit === "م²" ? (
                                 <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-semibold">
-                                  <Square className="w-2.5 h-2.5" /> مساحة
+                                  <Square className="w-2.5 h-2.5" /> {t("مساحة")}
                                 </span>
                               ) : item.dimensionType === "linear" || item.unit === "م.ط" ? (
                                 <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold">
-                                  <Ruler className="w-2.5 h-2.5" /> طول
+                                  <Ruler className="w-2.5 h-2.5" /> {t("طول")}
                                 </span>
                               ) : (
                                 <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-semibold">
-                                  <Hash className="w-2.5 h-2.5" /> عدد
+                                  <Hash className="w-2.5 h-2.5" /> {t("عدد")}
                                 </span>
                               )}
                             </td>
@@ -758,7 +757,7 @@ export const BOQView: React.FC<BOQViewProps> = ({
                             <td className="py-2 px-3 text-center font-mono font-bold text-slate-900">
                               {item.quantity}
                             </td>
-                            <td className="py-2 px-3 text-center text-slate-600">{item.unit}</td>
+                            <td className="py-2 px-3 text-center text-slate-600">{td(item.unit)}</td>
                             <td className="py-2 px-3 text-center font-mono">
                               <input
                                 type="number"
@@ -791,31 +790,31 @@ export const BOQView: React.FC<BOQViewProps> = ({
       {/* Engineering Signatures Block (Standard in official engineering BOQs) */}
       <div className="hidden sm:block print:block bg-white rounded-xl border border-slate-200 p-6 print:border-t-2 print:border-slate-800 print:mt-8">
         <div className="text-xs font-bold text-slate-800 mb-6 border-b border-slate-100 pb-2">
-          اعتمادات وتواقيع جدول الكميات الهندسي:
+          {t("اعتمادات وتواقيع جدول الكميات الهندسي:")}
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-8 text-center text-xs text-slate-600">
           <div className="space-y-4">
-            <div className="font-semibold text-slate-800">مهندس حصر الكميات والمكتب الفني</div>
+            <div className="font-semibold text-slate-800">{t("مهندس حصر الكميات والمكتب الفني")}</div>
             <div className="h-16 border-b border-dashed border-slate-300 flex items-center justify-center text-slate-400 italic">
-              التوقيع والختم
+              {t("التوقيع والختم")}
             </div>
-            <div>التاريخ: {metadata.date}</div>
+            <div>{t("التاريخ: {0}", [metadata.date])}</div>
           </div>
 
           <div className="space-y-4">
-            <div className="font-semibold text-slate-800">مدير المشروع - المقاول العام</div>
+            <div className="font-semibold text-slate-800">{t("مدير المشروع - المقاول العام")}</div>
             <div className="h-16 border-b border-dashed border-slate-300 flex items-center justify-center text-slate-400 italic">
-              التوقيع والختم
+              {t("التوقيع والختم")}
             </div>
-            <div>الاعتماد: {metadata.contractorName}</div>
+            <div>{t("الاعتماد: {0}", [metadata.contractorName])}</div>
           </div>
 
           <div className="space-y-4">
-            <div className="font-semibold text-slate-800">المهندس الاستشاري المشرف</div>
+            <div className="font-semibold text-slate-800">{t("المهندس الاستشاري المشرف")}</div>
             <div className="h-16 border-b border-dashed border-slate-300 flex items-center justify-center text-slate-400 italic">
-              التوقيع والختم المعتمد
+              {t("التوقيع والختم المعتمد")}
             </div>
-            <div>المكتب: {metadata.consultantName}</div>
+            <div>{t("المكتب: {0}", [metadata.consultantName])}</div>
           </div>
         </div>
       </div>

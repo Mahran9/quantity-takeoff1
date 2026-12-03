@@ -4,6 +4,7 @@ import { kgPerMetre } from "../utils/steelWeights";
 import { rebarKgPerM } from "../utils/steelCatalog";
 import { ptToMetres, stagePxPerPt } from "../utils/pdfPlan";
 import { pdfScaleDenominator } from "../utils/sheetScale";
+import { t as tr } from "../i18n";
 
 const STEEL_CAT = "أعمال الهياكل المعدنية والهناجر";
 /** The drawing stage the person calibrates on (BlueprintViewer): the page fitted into 1000 × 700 pixels. */
@@ -27,11 +28,11 @@ export function pageMetresPerPt(sheet: BlueprintSheet): { mpp: number; how: stri
   const v = sheet.pdfVector;
   if (!v?.pageWidthPt || !v.pageHeightPt) return null;
   if (sheet.calibration?.metersPerPixel) {
-    return { mpp: sheet.calibration.metersPerPixel * stagePxPerPt(v, STAGE_W, STAGE_H), how: `معايرتك على اللوحة (${sheet.calibration.referenceMeters} م)` };
+    return { mpp: sheet.calibration.metersPerPixel * stagePxPerPt(v, STAGE_W, STAGE_H), how: tr("معايرتك على اللوحة ({0} م)", [sheet.calibration.referenceMeters]) };
   }
   const den = pdfScaleDenominator(v);
   if (den)
-    return { mpp: ptToMetres(1, den, v.userUnit || 1), how: `المقياس 1:${Number(den.toFixed(1))} من مطابقة أبعاد اللوحة (${v.scaleConfidence === "high" ? "مؤكد" : "محتمل"})` };
+    return { mpp: ptToMetres(1, den, v.userUnit || 1), how: tr("المقياس 1:{0} من مطابقة أبعاد اللوحة ({1})", [Number(den.toFixed(1)), v.scaleConfidence === "high" ? tr("مؤكد") : tr("محتمل")]) };
   return null;
 }
 
@@ -52,17 +53,17 @@ export function readLabelledSteel(sheet: BlueprintSheet): Candidate[] {
     const metres = m.lengthPt * scale.mpp;
     const tons = r2((metres * kg) / 1000);
     if (!(tons > 0)) continue;
-    const name = m.section.replace(/^ROD(\d+)$/, "قضبان Ø$1").replace(/^TUBE/, "TUBE ").replace(/^(IPE|HEA|HEB|UPN)/, "$1 ");
+    const name = m.section.replace(/^ROD(\d+)$/, tr("قضبان Ø$1")).replace(/^TUBE/, "TUBE ").replace(/^(IPE|HEA|HEB|UPN)/, "$1 ");
     const missed = m.labels - m.matched;
     out.push({
       id: `lbl-${m.section}`,
-      description: `حديد ${name} — من علاماته على المخطط`,
+      description: tr("حديد {0} — من علاماته على المخطط", [name]),
       category: STEEL_CAT, dim: "count", unit: "طن", quantity: tons, count: 1,
       sources: ["pdf"], confidence: "medium", selected: true, review: true,
-      evidence: `${m.matched} من ${m.labels} علامة «${name}» وُجد بجانبها خط مرسوم؛ ${m.lines} خطاً مميزاً طولها ${r2(metres)} م بـ${scale.how} × ${kg} كجم/م`,
+      evidence: tr("{0} من {1} علامة «{2}» وُجد بجانبها خط مرسوم؛ {3} خطاً مميزاً طولها {4} م بـ{5} × {6} كجم/م", [m.matched, m.labels, name, m.lines, r2(metres), scale.how, kg]),
       checks: [
-        ...(missed > 0 ? [`${missed} علامة بلا خط موازٍ قريب لم تُحسب أطوالها`] : []),
-        "الطول المرسوم بين المحاور؛ لا يشمل الوصلات والصفائح والتراكب",
+        ...(missed > 0 ? [tr("{0} علامة بلا خط موازٍ قريب لم تُحسب أطوالها", [missed])] : []),
+        tr("الطول المرسوم بين المحاور؛ لا يشمل الوصلات والصفائح والتراكب"),
       ],
       formula: `${r2(metres)} × ${kg} ÷ 1000`, length: r2(metres), layer: m.section,
     });
@@ -80,12 +81,12 @@ export function crossCheckLabelledSteel(perSheet: { sheetId: string; code: strin
     for (const c of s.cands) {
       if (!c.id.startsWith("lbl-") && !c.id.startsWith("prl-")) continue;
       // Labelled members compare by label count; a purlin family by its drawn length.
-      const n = c.id.startsWith("prl-") ? Math.round(c.length || 0) : Number(/من (\d+) علامة/.exec(c.evidence)?.[1] || 0);
+      const n = c.id.startsWith("prl-") ? Math.round(c.length || 0) : Number(/من (\d+) علامة|of (\d+) “/.exec(c.evidence)?.slice(1).find(Boolean) || 0);
       const prev = seen.get(c.id);
       if (prev && n && Math.abs(prev.n - n) <= 0.1 * Math.max(prev.n, n)) {
         c.selected = false;
         c.confidence = "low";
-        c.checks = [...c.checks, `اللوحة ${prev.code} تحمل نفس المقطع بمقدار قريب (${prev.n})؛ غالباً نفس الأعضاء مرسومة مرتين فلا تُجمع`];
+        c.checks = [...c.checks, tr("اللوحة {0} تحمل نفس المقطع بمقدار قريب ({1})؛ غالباً نفس الأعضاء مرسومة مرتين فلا تُجمع", [prev.code, prev.n])];
       } else if (!prev) seen.set(c.id, { code: s.code, n });
     }
 }
@@ -123,20 +124,20 @@ export function readPurlinFamily(sheet: BlueprintSheet, sheetList: BlueprintShee
     category: STEEL_CAT, dim: "count" as const, count: 1, sources: ["pdf" as const], confidence: "medium" as const,
     selected: true, review: true, layer: "purlins",
   };
-  const how = `${fam.count} خطاً متوازياً بتباعد ${r2(pitch)} م، طولها المرسوم ${r2(metres)} م بـ${scale.how}`;
+  const how = tr("{0} خطاً متوازياً بتباعد {1} م، طولها المرسوم {2} م بـ{3}", [fam.count, r2(pitch), r2(metres), scale.how]);
   const checks = [
-    "المدادات لا تحمل اسماً على المسقط: عُرفت من التباعد المنتظم للخطوط، فتأكد أنها المدادات لا التكسية أو الشبكة",
-    "الطول المرسوم؛ لا يشمل التراكب والوصلات",
+    tr("المدادات لا تحمل اسماً على المسقط: عُرفت من التباعد المنتظم للخطوط، فتأكد أنها المدادات لا التكسية أو الشبكة"),
+    tr("الطول المرسوم؛ لا يشمل التراكب والوصلات"),
   ];
   if (!secs.length)
-    return [{ ...base, dim: "linear", id: "prl-length", description: "مدادات السقف — أطوال من المخطط (المقطع غير مكتوب)", unit: "م.ط", quantity: r2(metres),
-      evidence: how, checks: [...checks, "لم يُكتب مقطع المداد في اللوحات؛ أدخل وزن المتر لتحويلها إلى طن"], formula: `${fam.totalPt} نقطة × ${scale.mpp.toFixed(5)} م/نقطة`, length: r2(metres) }];
+    return [{ ...base, dim: "linear", id: "prl-length", description: tr("مدادات السقف — أطوال من المخطط (المقطع غير مكتوب)"), unit: "م.ط", quantity: r2(metres),
+      evidence: how, checks: [...checks, tr("لم يُكتب مقطع المداد في اللوحات؛ أدخل وزن المتر لتحويلها إلى طن")], formula: tr("{0} نقطة × {1} م/نقطة", [fam.totalPt, scale.mpp.toFixed(5)]), length: r2(metres) }];
   const sec = secs[0].section;
   const kg = labelKgPerM(sec)!;
   return [{
-    ...base, id: `prl-${sec}`, description: `مدادات ${name(sec)} — خطوط متوازية على المخطط`, unit: "طن", quantity: r2((metres * kg) / 1000),
-    evidence: `${how} × ${kg} كجم/م (المقطع الأكثر كتابة في اللوحات: ${secs[0].labels} مرة)`,
-    checks: [...checks, ...(others.length ? [`مقاطع خفيفة أخرى مكتوبة في اللوحات: ${others.join("، ")} — قد تكون مدادات جانبية أو أجزاء بمقطع مختلف`] : [])],
+    ...base, id: `prl-${sec}`, description: tr("مدادات {0} — خطوط متوازية على المخطط", [name(sec)]), unit: "طن", quantity: r2((metres * kg) / 1000),
+    evidence: tr("{0} × {1} كجم/م (المقطع الأكثر كتابة في اللوحات: {2} مرة)", [how, kg, secs[0].labels]),
+    checks: [...checks, ...(others.length ? [tr("مقاطع خفيفة أخرى مكتوبة في اللوحات: {0} — قد تكون مدادات جانبية أو أجزاء بمقطع مختلف", [others.join(tr("، "))])] : [])],
     formula: `${r2(metres)} × ${kg} ÷ 1000`, length: r2(metres),
   }];
 }

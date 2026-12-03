@@ -4,6 +4,7 @@
  * Pure and defensive: field aliases are accepted because DWG readers differ slightly in naming.
  */
 
+import { t as tr } from "../i18n";
 type P = { x: number; y: number; z?: number };
 
 const num = (v: any, d = 0): number => (typeof v === "number" && Number.isFinite(v) ? v : d);
@@ -123,7 +124,7 @@ export function dwgDatabaseToDxfObject(db: any): { parsed: any; stats: DwgConver
         out.push(c);
         stats.converted++;
       } else {
-        const t = String(raw?.type ?? "؟");
+        const t = String(raw?.type ?? tr("؟"));
         stats.skippedTypes[t] = (stats.skippedTypes[t] || 0) + 1;
       }
     }

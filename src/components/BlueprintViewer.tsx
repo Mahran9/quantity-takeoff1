@@ -48,6 +48,7 @@ import { pdfScaleDenominator, staleScale } from "../utils/sheetScale";
 import { loadGeometry, pageGeometryKey, PageGeometry } from "../utils/sheetGeometry";
 import { closedShapeAt, similarLines, similarSymbols, textMatches } from "../utils/smartTakeoff";
 import { buildDxfToolData, sameBlockInserts, pickPrim } from "../utils/dxfGeometry";
+import { t as tr, dir, td } from "../i18n";
 
 interface BlueprintViewerProps {
   sheet: BlueprintSheet;
@@ -70,10 +71,10 @@ type ToolMode = "select" | "calibrate" | "count" | "length" | "area" | SmartMode
 type SmartMode = "symbols" | "lines" | "shape" | "text";
 const SMART_MODES: string[] = ["symbols", "lines", "shape", "text"];
 const SMART_HINT: Record<SmartMode, string> = {
-  symbols: "اضغط على رمز واحد (عمود، قاعدة، نقطة إنارة…) فيُعدّ كل رمز مطابق له في اللوحة",
-  lines: "اضغط على خط واحد فيُجمع طول كل الخطوط المرسومة بنفس اللون والنوع",
-  shape: "اضغط داخل شكل مغلق مرسوم (غرفة، بلاطة، تهشير) فتُحسب مساحته",
-  text: "اضغط على علامة مكتوبة (مثل C2 أو D1) فيُعدّ كل مكان كُتبت فيه في اللوحة",
+  symbols: tr("اضغط على رمز واحد (عمود، قاعدة، نقطة إنارة…) فيُعدّ كل رمز مطابق له في اللوحة"),
+  lines: tr("اضغط على خط واحد فيُجمع طول كل الخطوط المرسومة بنفس اللون والنوع"),
+  shape: tr("اضغط داخل شكل مغلق مرسوم (غرفة، بلاطة، تهشير) فتُحسب مساحته"),
+  text: tr("اضغط على علامة مكتوبة (مثل C2 أو D1) فيُعدّ كل مكان كُتبت فيه في اللوحة"),
 };
 /** What a smart tool found (stage fractions), waiting for the person to name and add it. */
 interface SmartResult {
@@ -91,8 +92,8 @@ interface SmartResult {
 /** Short Arabic unit name for the scale chip (e.g. "مم"), marked when it was inferred rather than written in the file. */
 function dxfUnitShort(d: ParsedDxfResult): string {
   const u = d.unitInfo;
-  const name = u?.code === 4 ? "مم" : u?.code === 5 ? "سم" : u?.code === 6 ? "م" : u?.code === 1 ? "بوصة" : u?.code === 2 ? "قدم" : "؟";
-  return u?.guessed ? `${name}، مستنتج` : name;
+  const name = u?.code === 4 ? td("مم") : u?.code === 5 ? td("سم") : u?.code === 6 ? td("م") : u?.code === 1 ? tr("بوصة") : u?.code === 2 ? tr("قدم") : tr("؟");
+  return u?.guessed ? tr("{0}، مستنتج", [name]) : name;
 }
 
 const STAGE_W = 1000;
@@ -101,25 +102,25 @@ const STAGE_H = 700;
 /** Quick names for a measurement, with the BOQ section each one belongs to. */
 const QUICK: Record<"length" | "area" | "count", { name: string; category: string }[]> = {
   length: [
-    { name: "جدار بلوك", category: "أعمال المباني والبلوك" },
-    { name: "ميدة خرسانية", category: "أعمال خرسانية مسلحة وعادية" },
-    { name: "أنبوب صرف", category: "أعمال التغذية والصرف الصحي" },
-    { name: "تمديد كهرباء", category: "أعمال التمديدات الكهربائية والإنارة" },
+    { name: tr("جدار بلوك"), category: "أعمال المباني والبلوك" },
+    { name: tr("ميدة خرسانية"), category: "أعمال خرسانية مسلحة وعادية" },
+    { name: tr("أنبوب صرف"), category: "أعمال التغذية والصرف الصحي" },
+    { name: tr("تمديد كهرباء"), category: "أعمال التمديدات الكهربائية والإنارة" },
   ],
   area: [
-    { name: "أرضية", category: "أعمال الأرضيات والرخام والبورسلين" },
-    { name: "لياسة", category: "أعمال البياض والتشطيبات الداخلية" },
-    { name: "دهان", category: "أعمال الدهانات والديكورات" },
-    { name: "بلاطة سقف", category: "أعمال خرسانية مسلحة وعادية" },
+    { name: tr("أرضية"), category: "أعمال الأرضيات والرخام والبورسلين" },
+    { name: tr("لياسة"), category: "أعمال البياض والتشطيبات الداخلية" },
+    { name: tr("دهان"), category: "أعمال الدهانات والديكورات" },
+    { name: tr("بلاطة سقف"), category: "أعمال خرسانية مسلحة وعادية" },
   ],
   count: [
-    { name: "باب", category: "أعمال الأبواب والشبابيك والألمنيوم" },
-    { name: "نافذة", category: "أعمال الأبواب والشبابيك والألمنيوم" },
-    { name: "نقطة إنارة", category: "أعمال التمديدات الكهربائية والإنارة" },
-    { name: "عمود", category: "أعمال خرسانية مسلحة وعادية" },
+    { name: tr("باب"), category: "أعمال الأبواب والشبابيك والألمنيوم" },
+    { name: tr("نافذة"), category: "أعمال الأبواب والشبابيك والألمنيوم" },
+    { name: tr("نقطة إنارة"), category: "أعمال التمديدات الكهربائية والإنارة" },
+    { name: tr("عمود"), category: "أعمال خرسانية مسلحة وعادية" },
   ],
 };
-const TYPE_LABEL = { length: "مسافة", area: "مساحة", count: "عدّ" } as const;
+const TYPE_LABEL = { length: tr("مسافة"), area: tr("مساحة"), count: tr("عدّ") } as const;
 
 export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
   sheet,
@@ -439,16 +440,16 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
     if (mode === "text") {
       const toks = dxfTool ? dxfTool.tokens : (sheet.visualTokens || []).filter((t) => t.source === "pdf_text");
       const r = textMatches(toks, f, tolStagePx / imgW);
-      if (!r) return miss("لا توجد كتابة هنا؛ اضغط على العلامة نفسها");
+      if (!r) return miss(tr("لا توجد كتابة هنا؛ اضغط على العلامة نفسها"));
       setSmartMsg("");
       setSmart({
         kind: mode, type: "count", value: r.hits.length, unit: "عدد", label: r.text,
-        note: `«${r.text}» مكتوبة ${r.hits.length} مرة في هذه اللوحة`,
+        note: tr("«{0}» مكتوبة {1} مرة في هذه اللوحة", [r.text, r.hits.length]),
         points: r.hits.map((t) => fracToStage({ x: t.x + t.w / 2, y: t.y + t.h / 2 })),
       });
       return;
     }
-    if (!toolGeom) return miss(toolGeom === undefined ? "جارٍ تحميل خطوط اللوحة…" : "هذه الأداة تحتاج خطوط اللوحة: ارفع ملف PDF من جديد (اللوحات المرفوعة قبل الإصدار 8.63 لم تُحفظ خطوطها)");
+    if (!toolGeom) return miss(toolGeom === undefined ? tr("جارٍ تحميل خطوط اللوحة…") : tr("هذه الأداة تحتاج خطوط اللوحة: ارفع ملف PDF من جديد (اللوحات المرفوعة قبل الإصدار 8.63 لم تُحفظ خطوطها)"));
     const mPerPt = metersPerPixel * (imgW / toolGeom.vpW);
     const tolPt = tolStagePx * (toolGeom.vpW / imgW);
     if (mode === "symbols") {
@@ -456,30 +457,30 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
       const b = dxfTool ? sameBlockInserts(dxfTool.inserts, f, tolStagePx / STAGE_W) : null;
       if (b) {
         setSmartMsg("");
-        setSmart({ kind: mode, type: "count", value: b.hits.length, unit: "عدد", label: b.name, note: `${b.hits.length} نسخة من البلوك «${b.name}» في الملف`, points: b.hits.map(fracToStage) });
+        setSmart({ kind: mode, type: "count", value: b.hits.length, unit: "عدد", label: b.name, note: tr("{0} نسخة من البلوك «{1}» في الملف", [b.hits.length, b.name]), points: b.hits.map(fracToStage) });
         return;
       }
       const r = similarSymbols(toolGeom, f, tolPt);
-      if (!r) return miss("لا يوجد رمز صغير هنا؛ اضغط على خط من خطوط الرمز نفسه");
+      if (!r) return miss(tr("لا يوجد رمز صغير هنا؛ اضغط على خط من خطوط الرمز نفسه"));
       setSmartMsg("");
-      setSmart({ kind: mode, type: "count", value: r.count, unit: "عدد", label: "رمز مكرر", note: `${r.count} رمزاً مطابقاً: نفس اللون و${r.pieces} أجزاء بنفس الحجم`, points: r.centres.map(fracToStage) });
+      setSmart({ kind: mode, type: "count", value: r.count, unit: "عدد", label: tr("رمز مكرر"), note: tr("{0} رمزاً مطابقاً: نفس اللون و{1} أجزاء بنفس الحجم", [r.count, r.pieces]), points: r.centres.map(fracToStage) });
     } else if (mode === "lines") {
       const r = similarLines(toolGeom, f, tolPt, dirOnly);
-      if (!r) return miss("لا يوجد خط هنا؛ اضغط على الخط نفسه");
+      if (!r) return miss(tr("لا يوجد خط هنا؛ اضغط على الخط نفسه"));
       setSmartMsg("");
       const d = r.segments
         .map(([a, b]) => { const p = fracToStage(a), q = fracToStage(b); return `M${(p.x * STAGE_W).toFixed(1)} ${(p.y * STAGE_H).toFixed(1)}L${(q.x * STAGE_W).toFixed(1)} ${(q.y * STAGE_H).toFixed(1)}`; })
         .join("");
       setSmart({
-        kind: mode, type: "length", value: Number((r.lengthPt * mPerPt).toFixed(2)), unit: "م.ط", label: "خطوط متشابهة",
-        note: `${r.count} خطاً بنفس اللون والنوع${dirOnly ? " وبنفس الاتجاه" : ""}؛ الخط المكرر يُحسب مرة`, points: [], segs: d,
+        kind: mode, type: "length", value: Number((r.lengthPt * mPerPt).toFixed(2)), unit: "م.ط", label: tr("خطوط متشابهة"),
+        note: tr("{0} خطاً بنفس اللون والنوع{1}؛ الخط المكرر يُحسب مرة", [r.count, dirOnly ? tr(" وبنفس الاتجاه") : ""]), points: [], segs: d,
       });
     } else {
       const r = closedShapeAt(toolGeom, f);
-      if (!r) return miss("لا يوجد شكل مغلق مرسوم حول هذه النقطة؛ استعمل أداة «مساحة» واضغط الزوايا");
+      if (!r) return miss(tr("لا يوجد شكل مغلق مرسوم حول هذه النقطة؛ استعمل أداة «مساحة» واضغط الزوايا"));
       setSmartMsg("");
       const poly = r.outline.map(fracToStage);
-      setSmart({ kind: mode, type: "area", value: Number((r.areaPt2 * mPerPt * mPerPt).toFixed(2)), unit: "م²", label: "مساحة شكل", note: `أصغر شكل مغلق مرسوم حول النقطة (${poly.length} زاوية)`, points: poly, poly });
+      setSmart({ kind: mode, type: "area", value: Number((r.areaPt2 * mPerPt * mPerPt).toFixed(2)), unit: "م²", label: tr("مساحة شكل"), note: tr("أصغر شكل مغلق مرسوم حول النقطة ({0} زاوية)", [poly.length]), points: poly, poly });
     }
   };
 
@@ -501,7 +502,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
 
   const saveDraft = () => {
     if (!draft) return;
-    const name = draftName.trim() || `${TYPE_LABEL[draft.type]} مقاسة`;
+    const name = draftName.trim() || tr("{0} مقاسة", [TYPE_LABEL[draft.type]]);
     const pin: MeasurementPin = {
       id: `pin-${Date.now()}`,
       sheetId: sheet.id,
@@ -604,14 +605,14 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
   return (
     <div ref={rootRef} className="flex flex-col h-full w-full overflow-hidden relative" style={{ background: "var(--surface)" }}>
       {/* Toolbar: same paper as the page, a hairline under it */}
-      <div className="px-2 sm:px-3 py-1.5 border-b border-slate-200 flex items-center justify-between gap-2 z-10" dir="rtl">
+      <div className="px-2 sm:px-3 py-1.5 border-b border-slate-200 flex items-center justify-between gap-2 z-10" dir={dir()}>
         <button
           onClick={() => { setToolMode("calibrate"); setActivePoints([]); setDraft(null); }}
           className={`flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-bold ${scaleState === "none" ? "border-amber-500 text-amber-800" : "border-slate-300 text-slate-700"}`}
-          title="معايرة مقياس الرسم بنقطتين معلومتي المسافة"
+          title={tr("معايرة مقياس الرسم بنقطتين معلومتي المسافة")}
         >
           <SlidersHorizontal className="w-4 h-4" />
-          {scaleState === "manual" ? "المقياس: معاير ✓" : scaleState === "auto" ? (dxfSummary ? `المقياس من الملف (${dxfUnitShort(dxfSummary)})` : `المقياس 1:${Number((pdfScaleDenominator(sheet.pdfVector) || 0).toFixed(1))} (من الرسم)`) : staleScale(sheet.pdfVector) && sheet.pdfVector?.detectedDenominator ? "مقياس قديم: أعد رفع الملف أو عايره" : "المقياس غير معاير"}
+          {scaleState === "manual" ? tr("المقياس: معاير ✓") : scaleState === "auto" ? (dxfSummary ? tr("المقياس من الملف ({0})", [dxfUnitShort(dxfSummary)]) : tr("المقياس 1:{0} (من الرسم)", [Number((pdfScaleDenominator(sheet.pdfVector) || 0).toFixed(1))])) : staleScale(sheet.pdfVector) && sheet.pdfVector?.detectedDenominator ? tr("مقياس قديم: أعد رفع الملف أو عايره") : tr("المقياس غير معاير")}
         </button>
 
         <div className="flex items-center gap-1.5 text-xs text-slate-500">
@@ -622,27 +623,27 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
                 className={`flex h-8 items-center gap-1.5 px-2.5 rounded-lg border text-xs font-bold ${showLayersDropdown ? "border-teal-600 bg-teal-50 text-teal-900" : "border-slate-300 text-slate-700"}`}
               >
                 <Layers className="w-4 h-4" />
-                <span>طبقات {sheet.dxfLayers.length}</span>
+                <span>{tr("طبقات {0}", [sheet.dxfLayers.length])}</span>
               </button>
 
             </div>
           )}
-          <button onClick={() => setCadDark((v) => !v)} className="flex h-8 items-center gap-1.5 rounded-lg border border-slate-300 px-2.5 text-xs font-bold text-slate-700" title="خلفية الرسم: داكنة كبرامج الأوتوكاد أو ورق أبيض">
-            <Contrast className="w-4 h-4" /><span className="hidden sm:inline">{cadDark ? "خلفية داكنة" : "ورق"}</span>
+          <button onClick={() => setCadDark((v) => !v)} className="flex h-8 items-center gap-1.5 rounded-lg border border-slate-300 px-2.5 text-xs font-bold text-slate-700" title={tr("خلفية الرسم: داكنة كبرامج الأوتوكاد أو ورق أبيض")}>
+            <Contrast className="w-4 h-4" /><span className="hidden sm:inline">{cadDark ? tr("خلفية داكنة") : tr("ورق")}</span>
           </button>
-          <button onClick={fitView} className="flex h-8 items-center gap-1.5 rounded-lg border border-slate-300 px-2.5 text-xs font-bold text-slate-700" title="عرض اللوحة كاملة">
-            <Expand className="w-4 h-4" /><span className="hidden sm:inline">عرض الكل</span>
+          <button onClick={fitView} className="flex h-8 items-center gap-1.5 rounded-lg border border-slate-300 px-2.5 text-xs font-bold text-slate-700" title={tr("عرض اللوحة كاملة")}>
+            <Expand className="w-4 h-4" /><span className="hidden sm:inline">{tr("عرض الكل")}</span>
           </button>
-          <button onClick={toggleFull} className="hidden sm:grid h-8 w-8 place-items-center rounded-lg border border-slate-300 text-slate-700" title={isFull ? "خروج من ملء الشاشة" : "ملء الشاشة"} aria-label={isFull ? "خروج من ملء الشاشة" : "ملء الشاشة"}>
+          <button onClick={toggleFull} className="hidden sm:grid h-8 w-8 place-items-center rounded-lg border border-slate-300 text-slate-700" title={isFull ? tr("خروج من ملء الشاشة") : tr("ملء الشاشة")} aria-label={isFull ? tr("خروج من ملء الشاشة") : tr("ملء الشاشة")}>
             {isFull ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
           </button>
-          <button onClick={handleZoomOut} className="hidden sm:grid h-8 w-8 place-items-center rounded-lg text-slate-600 hover:bg-slate-100" title="تصغير" aria-label="تصغير">
+          <button onClick={handleZoomOut} className="hidden sm:grid h-8 w-8 place-items-center rounded-lg text-slate-600 hover:bg-slate-100" title={tr("تصغير")} aria-label={tr("تصغير")}>
             <ZoomOut className="w-4 h-4" />
           </button>
-          <button onClick={handleResetView} className="h-8 min-w-[3rem] px-1 rounded-lg text-xs font-mono font-bold text-slate-700 hover:bg-slate-100" title="ملاءمة الشاشة">
+          <button onClick={handleResetView} className="h-8 min-w-[3rem] px-1 rounded-lg text-xs font-mono font-bold text-slate-700 hover:bg-slate-100" title={tr("ملاءمة الشاشة")}>
             {Math.round(zoom * 100)}%
           </button>
-          <button onClick={handleZoomIn} className="hidden sm:grid h-8 w-8 place-items-center rounded-lg text-slate-600 hover:bg-slate-100" title="تكبير" aria-label="تكبير">
+          <button onClick={handleZoomIn} className="hidden sm:grid h-8 w-8 place-items-center rounded-lg text-slate-600 hover:bg-slate-100" title={tr("تكبير")} aria-label={tr("تكبير")}>
             <ZoomIn className="w-4 h-4" />
           </button>
         </div>
@@ -654,8 +655,8 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
           <div className="flex items-center gap-2">
             <ScanSearch className="w-4 h-4 text-amber-600" />
             <span>
-              تم تحديد <strong>{highlightedTokens.length}</strong> تطابق بصري لـ{" "}
-              <strong className="text-amber-700">"{highlightLabel}"</strong> على المخطط
+              {tr("تم تحديد")} <strong>{highlightedTokens.length}</strong> {tr("تطابق بصري لـ{0}", [" "])}
+              <strong className="text-amber-700">"{highlightLabel}"</strong> {tr("على المخطط")}
             </span>
           </div>
           {onClearHighlights && (
@@ -664,7 +665,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
               className="flex items-center gap-1 px-2 py-0.5 rounded border border-slate-300 text-slate-700"
             >
               <X className="w-3 h-3" />
-              <span>مسح التحديد</span>
+              <span>{tr("مسح التحديد")}</span>
             </button>
           )}
         </div>
@@ -777,13 +778,13 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
             onClick={(e) => e.stopPropagation()}
             className="absolute inset-0 z-30 bg-slate-900/30 flex items-center justify-center p-4"
           >
-            <div className="rounded-xl p-5 max-w-sm w-full border border-slate-300 text-right space-y-3 shadow-xl" style={{ background: "var(--surface)" }}>
+            <div className="rounded-xl p-5 max-w-sm w-full border border-slate-300 text-start space-y-3 shadow-xl" style={{ background: "var(--surface)" }}>
               <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                 <SlidersHorizontal className="w-4 h-4 text-amber-700" />
-                <span>أدخل المسافة الحقيقية بين النقطتين</span>
+                <span>{tr("أدخل المسافة الحقيقية بين النقطتين")}</span>
               </h3>
               <p className="text-xs text-slate-500">
-                أدخل البعد الحقيقي بالمتر (مثال: المسافة بين محورين = 5.0 م) لمعايرة جميع القياسات على هذه اللوحة.
+                {tr("أدخل البعد الحقيقي بالمتر (مثال: المسافة بين محورين = 5.0 م) لمعايرة جميع القياسات على هذه اللوحة.")}
               </p>
               <div className="flex items-center gap-2">
                 <input
@@ -794,20 +795,20 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
                   className="flex-1 px-3 py-2 rounded-xl border border-slate-300 font-mono text-sm text-slate-900"
                   autoFocus
                 />
-                <span className="text-xs font-bold text-slate-600">متر</span>
+                <span className="text-xs font-bold text-slate-600">{tr("متر")}</span>
               </div>
               <div className="flex justify-end gap-2 pt-1">
                 <button
                   onClick={() => setPendingCalibPts(null)}
                   className="px-3 py-1.5 rounded-lg text-xs text-slate-600 hover:bg-slate-100"
                 >
-                  إلغاء
+                  {tr("إلغاء")}
                 </button>
                 <button
                   onClick={confirmCalibration}
                   className="px-4 py-1.5 rounded-lg qto-cta text-xs font-bold"
                 >
-                  اعتماد المعايرة
+                  {tr("اعتماد المعايرة")}
                 </button>
               </div>
             </div>
@@ -815,17 +816,17 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
         )}
 
         {/* Bottom dock: what to do next, then the tools (always labelled, phone first) */}
-        <div className="absolute inset-x-0 bottom-0 md:inset-x-auto md:right-0 md:w-[440px] z-30 flex flex-col gap-2 p-2.5 pointer-events-none" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+        <div className="absolute inset-x-0 bottom-0 md:inset-x-auto md:start-0 md:w-[440px] z-30 flex flex-col gap-2 p-2.5 pointer-events-none" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
           {(() => {
-            const card = "pointer-events-auto rounded-2xl border border-slate-200 p-3.5 shadow-xl text-right";
+            const card = "pointer-events-auto rounded-2xl border border-slate-200 p-3.5 shadow-xl text-start";
             const pin = sheet.measurementPins?.find((q) => q.id === selectedPinId);
             if (draft) {
               const quick = QUICK[draft.type];
               return (
                 <div className={card} style={{ background: "var(--surface)" }}>
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-[13px] font-bold text-slate-500">{TYPE_LABEL[draft.type]}{draft.type !== "count" && scaleState === "none" ? " (المقياس غير معاير: تقريبي)" : ""}</span>
-                    <span className="font-mono text-2xl font-extrabold text-slate-900">{draft.value.toLocaleString("en-US")} <span className="text-sm text-slate-500">{draft.unit}</span></span>
+                    <span className="text-[13px] font-bold text-slate-500">{TYPE_LABEL[draft.type]}{draft.type !== "count" && scaleState === "none" ? tr(" (المقياس غير معاير: تقريبي)") : ""}</span>
+                    <span className="font-mono text-2xl font-extrabold text-slate-900">{draft.value.toLocaleString("en-US")} <span className="text-sm text-slate-500">{td(draft.unit)}</span></span>
                   </div>
                   <div className="mt-2.5 flex flex-wrap gap-1.5">
                     {quick.map((q) => (
@@ -833,11 +834,11 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
                         className={`rounded-full border px-3 py-1.5 text-[13px] font-bold ${draftName === q.name ? "border-teal-600 bg-teal-50 text-teal-900" : "border-slate-300 text-slate-700"}`}>{q.name}</button>
                     ))}
                   </div>
-                  <input value={draftName} onChange={(e) => { setDraftName(e.target.value); setDraftCat(""); }} placeholder="أو اكتب اسم البند"
+                  <input value={draftName} onChange={(e) => { setDraftName(e.target.value); setDraftCat(""); }} placeholder={tr("أو اكتب اسم البند")}
                     className="mt-2.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-[15px]" style={{ background: "var(--surface)" }} />
                   <div className="mt-2.5 grid grid-cols-[1fr_auto] gap-2">
-                    <button onClick={saveDraft} className="qto-cta h-12 rounded-xl text-[15px] flex items-center justify-center gap-2"><PlusCircle className="w-5 h-5" /> إضافة للجدول</button>
-                    <button onClick={() => setDraft(null)} className="h-12 rounded-xl border border-slate-300 px-4 text-sm font-bold text-slate-700">رجوع</button>
+                    <button onClick={saveDraft} className="qto-cta h-12 rounded-xl text-[15px] flex items-center justify-center gap-2"><PlusCircle className="w-5 h-5" /> {tr("إضافة للجدول")}</button>
+                    <button onClick={() => setDraft(null)} className="h-12 rounded-xl border border-slate-300 px-4 text-sm font-bold text-slate-700">{tr("رجوع")}</button>
                   </div>
                 </div>
               );
@@ -847,11 +848,11 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
                 <div className={card} style={{ background: "var(--surface)" }}>
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="font-extrabold text-slate-900 truncate">{pin.label}</span>
-                    <span className="font-mono text-lg font-extrabold text-slate-900">{pin.calculatedValue} <span className="text-sm text-slate-500">{pin.unit}</span></span>
+                    <span className="font-mono text-lg font-extrabold text-slate-900">{pin.calculatedValue} <span className="text-sm text-slate-500">{td(pin.unit)}</span></span>
                   </div>
                   <div className="mt-2.5 grid grid-cols-3 gap-2">
-                    <button onClick={() => { onConvertPinToItem(pin); setSelectedPinId(null); }} className="qto-cta h-11 rounded-xl text-sm col-span-2">إضافة للجدول</button>
-                    <button onClick={() => { onRemoveMeasurementPin(pin.id); setSelectedPinId(null); }} className="h-11 rounded-xl border border-rose-300 text-sm font-bold text-rose-700">حذف</button>
+                    <button onClick={() => { onConvertPinToItem(pin); setSelectedPinId(null); }} className="qto-cta h-11 rounded-xl text-sm col-span-2">{tr("إضافة للجدول")}</button>
+                    <button onClick={() => { onRemoveMeasurementPin(pin.id); setSelectedPinId(null); }} className="h-11 rounded-xl border border-rose-300 text-sm font-bold text-rose-700">{tr("حذف")}</button>
                   </div>
                 </div>
               );
@@ -862,18 +863,18 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
                 <div className={card} style={{ background: "var(--surface)" }}>
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="text-[12px] font-bold text-slate-500">الطبقة</div>
+                      <div className="text-[12px] font-bold text-slate-500">{tr("الطبقة")}</div>
                       <div className="truncate font-extrabold text-slate-900" dir="ltr" style={{ textAlign: "right" }}>{picked.layer}</div>
                     </div>
-                    <div className="text-left font-mono shrink-0">
-                      <div className="text-lg font-extrabold text-slate-900">{sq(picked.length)} <span className="text-xs text-slate-500">م.ط</span></div>
-                      {picked.closed && <div className="text-sm font-bold text-slate-700">{sq(picked.area)} <span className="text-xs text-slate-500">م²</span></div>}
+                    <div className="text-end font-mono shrink-0">
+                      <div className="text-lg font-extrabold text-slate-900">{sq(picked.length)} <span className="text-xs text-slate-500">{tr("م.ط")}</span></div>
+                      {picked.closed && <div className="text-sm font-bold text-slate-700">{sq(picked.area)} <span className="text-xs text-slate-500">{tr("م²")}</span></div>}
                     </div>
                   </div>
                   <div className="mt-2.5 grid grid-cols-3 gap-2">
-                    <button onClick={() => { isolateLayer(picked.layer); }} className="h-10 rounded-xl border border-slate-300 text-[13px] font-bold text-slate-700">عزل الطبقة</button>
-                    <button onClick={() => { toggleLayer(picked.layer); setPicked(null); }} className="h-10 rounded-xl border border-slate-300 text-[13px] font-bold text-slate-700">إخفاء الطبقة</button>
-                    <button onClick={() => setPicked(null)} className="h-10 rounded-xl border border-slate-300 text-[13px] font-bold text-slate-700">إغلاق</button>
+                    <button onClick={() => { isolateLayer(picked.layer); }} className="h-10 rounded-xl border border-slate-300 text-[13px] font-bold text-slate-700">{tr("عزل الطبقة")}</button>
+                    <button onClick={() => { toggleLayer(picked.layer); setPicked(null); }} className="h-10 rounded-xl border border-slate-300 text-[13px] font-bold text-slate-700">{tr("إخفاء الطبقة")}</button>
+                    <button onClick={() => setPicked(null)} className="h-10 rounded-xl border border-slate-300 text-[13px] font-bold text-slate-700">{tr("إغلاق")}</button>
                   </div>
                 </div>
               );
@@ -881,8 +882,8 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
             if (toolMode === "calibrate") {
               return (
                 <div className={`${card} flex items-center gap-3`} style={{ background: "var(--surface)" }}>
-                  <span className="flex-1 text-[13.5px] font-bold text-slate-800 leading-6">{activePoints.length === 0 ? "عاير المقياس: اضغط طرفي بُعد مكتوب على اللوحة (مثلاً 28.00 م)" : "الآن اضغط الطرف الثاني"}</span>
-                  <button onClick={() => { setToolMode("select"); setActivePoints([]); }} className="h-10 rounded-xl border border-slate-300 px-3.5 text-sm font-bold text-slate-700">إلغاء</button>
+                  <span className="flex-1 text-[13.5px] font-bold text-slate-800 leading-6">{activePoints.length === 0 ? tr("عاير المقياس: اضغط طرفي بُعد مكتوب على اللوحة (مثلاً 28.00 م)") : tr("الآن اضغط الطرف الثاني")}</span>
+                  <button onClick={() => { setToolMode("select"); setActivePoints([]); }} className="h-10 rounded-xl border border-slate-300 px-3.5 text-sm font-bold text-slate-700">{tr("إلغاء")}</button>
                 </div>
               );
             }
@@ -897,21 +898,21 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
                     <>
                       <div className="flex items-baseline justify-between gap-2">
                         <span className="text-[13px] font-bold text-slate-600">{smart.note}</span>
-                        <span className="font-mono text-2xl font-extrabold text-slate-900 shrink-0">{fmt2(smart.value)} <span className="text-sm text-slate-500">{smart.unit}</span></span>
+                        <span className="font-mono text-2xl font-extrabold text-slate-900 shrink-0">{fmt2(smart.value)} <span className="text-sm text-slate-500">{td(smart.unit)}</span></span>
                       </div>
                       {smart.type !== "count" && scaleState === "none" && (
-                        <button onClick={() => { setToolMode("calibrate"); setActivePoints([]); setSmart(null); }} className="mt-1 text-[12px] font-bold text-amber-800 underline">المقياس غير معاير: الرقم تقريبي، عايره أولاً</button>
+                        <button onClick={() => { setToolMode("calibrate"); setActivePoints([]); setSmart(null); }} className="mt-1 text-[12px] font-bold text-amber-800 underline">{tr("المقياس غير معاير: الرقم تقريبي، عايره أولاً")}</button>
                       )}
                       {mode === "lines" && (
                         <label className="mt-2 flex items-center gap-2 text-[13px] font-bold text-slate-700">
                           <input type="checkbox" checked={sameDir} onChange={(e) => { setSameDir(e.target.checked); if (lastTapRef.current) runSmart("lines", lastTapRef.current, e.target.checked); }} className="h-4 w-4" />
-                          نفس اتجاه الخط المضغوط فقط
+                          {tr("نفس اتجاه الخط المضغوط فقط")}
                         </label>
                       )}
-                      <p className="mt-1.5 text-[12px] leading-5 text-slate-500">ما عُدّ أو قيس ملوّن على اللوحة؛ راجعه قبل الإضافة. اضغط شيئاً آخر لتغيير الاختيار.</p>
+                      <p className="mt-1.5 text-[12px] leading-5 text-slate-500">{tr("ما عُدّ أو قيس ملوّن على اللوحة؛ راجعه قبل الإضافة. اضغط شيئاً آخر لتغيير الاختيار.")}</p>
                       <div className="mt-2.5 grid grid-cols-[1fr_auto] gap-2">
-                        <button onClick={addSmart} className="qto-cta h-11 rounded-xl text-sm flex items-center justify-center gap-2"><PlusCircle className="w-5 h-5" /> سمِّ البند وأضفه</button>
-                        <button onClick={() => setSmart(null)} className="h-11 rounded-xl border border-slate-300 px-4 text-sm font-bold text-slate-700">مسح</button>
+                        <button onClick={addSmart} className="qto-cta h-11 rounded-xl text-sm flex items-center justify-center gap-2"><PlusCircle className="w-5 h-5" /> {tr("سمِّ البند وأضفه")}</button>
+                        <button onClick={() => setSmart(null)} className="h-11 rounded-xl border border-slate-300 px-4 text-sm font-bold text-slate-700">{tr("مسح")}</button>
                       </div>
                     </>
                   )}
@@ -924,26 +925,26 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
                 <div className="flex-1 min-w-0">
                   <div className="text-[13px] font-bold text-slate-600 leading-5">
                     {n === 0
-                      ? toolMode === "length" ? "اضغط نقاط الخط على اللوحة (يمكن أن ينعطف)" : toolMode === "area" ? "اضغط زوايا المساحة بالترتيب" : "اضغط على كل عنصر لتعدّه"
-                      : toolMode === "count" ? `${n} عنصر` : `${n} نقطة`}
+                      ? toolMode === "length" ? tr("اضغط نقاط الخط على اللوحة (يمكن أن ينعطف)") : toolMode === "area" ? tr("اضغط زوايا المساحة بالترتيب") : tr("اضغط على كل عنصر لتعدّه")
+                      : toolMode === "count" ? tr("{0} عنصر", [n]) : tr("{0} نقطة", [n])}
                   </div>
                   {n >= minPoints && <div className="font-mono text-lg font-extrabold text-slate-900">{liveValue().toLocaleString("en-US", { maximumFractionDigits: 2 })} <span className="text-xs text-slate-500">{toolMode === "length" ? "م.ط" : toolMode === "area" ? "م²" : "عدد"}</span></div>}
                   {toolMode !== "count" && scaleState === "none" && (
-                    <button onClick={() => { setToolMode("calibrate"); setActivePoints([]); }} className="text-[12px] font-bold text-amber-800 underline">المقياس غير معاير: عايره أولاً</button>
+                    <button onClick={() => { setToolMode("calibrate"); setActivePoints([]); }} className="text-[12px] font-bold text-amber-800 underline">{tr("المقياس غير معاير: عايره أولاً")}</button>
                   )}
                 </div>
-                {n > 0 && <button onClick={() => setActivePoints((p) => p.slice(0, -1))} aria-label="تراجع" className="grid h-11 w-11 place-items-center rounded-xl border border-slate-300 text-slate-700"><Undo2 className="w-5 h-5" /></button>}
-                <button disabled={n < minPoints} onClick={finishMeasure} className="qto-cta h-11 rounded-xl px-4 text-sm disabled:opacity-40">إنهاء</button>
+                {n > 0 && <button onClick={() => setActivePoints((p) => p.slice(0, -1))} aria-label={tr("تراجع")} className="grid h-11 w-11 place-items-center rounded-xl border border-slate-300 text-slate-700"><Undo2 className="w-5 h-5" /></button>}
+                <button disabled={n < minPoints} onClick={finishMeasure} className="qto-cta h-11 rounded-xl px-4 text-sm disabled:opacity-40">{tr("إنهاء")}</button>
               </div>
             );
           })()}
 
           <div className="pointer-events-auto grid md:hidden grid-cols-4 gap-1 rounded-2xl border border-slate-200 p-1 shadow-xl" style={{ background: "var(--surface)" }}>
             {([
-              ["select", "تصفح", MousePointer],
-              ["length", "مسافة", Ruler],
-              ["area", "مساحة", Square],
-              ["count", "عدّ", Hash],
+              ["select", tr("تصفح"), MousePointer],
+              ["length", tr("مسافة"), Ruler],
+              ["area", tr("مساحة"), Square],
+              ["count", tr("عدّ"), Hash],
             ] as const).map(([mode, label, Icon]) => (
               <button
                 key={mode}
@@ -958,10 +959,10 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
           {(sheet.fileType === "pdf" || dxfTool) && (
             <div className="pointer-events-auto grid md:hidden grid-cols-4 gap-1 rounded-2xl border border-slate-200 p-1 shadow-xl" style={{ background: "var(--surface)" }}>
               {([
-                ["symbols", "عدّ المتشابه", Copy],
-                ["lines", "أطوال متشابهة", Spline],
-                ["shape", "مساحة شكل", Pentagon],
-                ["text", "عدّ نص", Type],
+                ["symbols", tr("عدّ المتشابه"), Copy],
+                ["lines", tr("أطوال متشابهة"), Spline],
+                ["shape", tr("مساحة شكل"), Pentagon],
+                ["text", tr("عدّ نص"), Type],
               ] as const).map(([mode, label, Icon]) => (
                 <button
                   key={mode}
@@ -976,18 +977,18 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
           )}
         </div>
 
-        <div className="hidden md:flex absolute left-2 top-2 z-30 flex-col gap-1 rounded-2xl border border-slate-200 p-1 shadow-xl" style={{ background: "var(--surface)" }} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+        <div className="hidden md:flex absolute end-2 top-2 z-30 flex-col gap-1 rounded-2xl border border-slate-200 p-1 shadow-xl" style={{ background: "var(--surface)" }} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
           {(([
-            ["select", "تصفح", MousePointer],
-            ["length", "مسافة", Ruler],
-            ["area", "مساحة", Square],
-            ["count", "عدّ", Hash],
-            ["calibrate", "معايرة", Crosshair],
+            ["select", tr("تصفح"), MousePointer],
+            ["length", tr("مسافة"), Ruler],
+            ["area", tr("مساحة"), Square],
+            ["count", tr("عدّ"), Hash],
+            ["calibrate", tr("معايرة"), Crosshair],
           ] as [ToolMode, string, React.ComponentType<{ className?: string }>][]).concat(sheet.fileType === "pdf" || dxfTool ? [
-            ["symbols", "متشابه", Copy],
-            ["lines", "أطوال", Spline],
-            ["shape", "شكل", Pentagon],
-            ["text", "نص", Type],
+            ["symbols", tr("متشابه"), Copy],
+            ["lines", tr("أطوال"), Spline],
+            ["shape", tr("شكل"), Pentagon],
+            ["text", tr("نص"), Type],
           ] : [])).map(([mode, label, Icon], i) => (
             <React.Fragment key={mode}>
               {i === 5 && <div className="mx-1.5 my-0.5 border-t border-slate-200" />}
@@ -1004,33 +1005,33 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
         </div>
 
         {showLayersDropdown && sheet.dxfLayers && sheet.dxfLayers.length > 0 && (
-          <div className="absolute top-2 bottom-2 left-2 md:left-[84px] z-40 w-[min(300px,calc(100%-16px))] flex flex-col rounded-2xl border border-slate-200 shadow-xl text-xs" style={{ background: "var(--surface)" }} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+          <div className="absolute top-2 bottom-2 end-2 md:end-[84px] z-40 w-[min(300px,calc(100%-16px))] flex flex-col rounded-2xl border border-slate-200 shadow-xl text-xs" style={{ background: "var(--surface)" }} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-3 py-2.5">
-              <span className="text-[13px] font-extrabold text-slate-900">الطبقات ({sheet.dxfLayers.filter((l) => dxfLayerState[l.name] !== false).length}/{sheet.dxfLayers.length})</span>
-              <button onClick={() => setShowLayersDropdown(false)} aria-label="إغلاق" className="grid h-8 w-8 place-items-center rounded-lg text-slate-600 hover:bg-slate-100"><X className="w-4 h-4" /></button>
+              <span className="text-[13px] font-extrabold text-slate-900">{tr("الطبقات ({0}/{1})", [sheet.dxfLayers.filter((l) => dxfLayerState[l.name] !== false).length, sheet.dxfLayers.length])}</span>
+              <button onClick={() => setShowLayersDropdown(false)} aria-label={tr("إغلاق")} className="grid h-8 w-8 place-items-center rounded-lg text-slate-600 hover:bg-slate-100"><X className="w-4 h-4" /></button>
             </div>
             <div className="flex items-center gap-1.5 px-2.5 pt-2.5">
               <label className="flex flex-1 items-center gap-1.5 rounded-lg border border-slate-300 px-2">
                 <Search className="w-3.5 h-3.5 text-slate-400" />
-                <input value={layerQuery} onChange={(e) => setLayerQuery(e.target.value)} placeholder="ابحث عن طبقة" className="h-8 w-full bg-transparent text-xs outline-none" />
+                <input value={layerQuery} onChange={(e) => setLayerQuery(e.target.value)} placeholder={tr("ابحث عن طبقة")} className="h-8 w-full bg-transparent text-xs outline-none" />
               </label>
             </div>
             <div className="grid grid-cols-2 gap-1.5 px-2.5 py-2">
-              <button onClick={() => setAllLayers(true)} className="h-8 rounded-lg border border-slate-300 font-bold text-slate-700">إظهار الكل</button>
-              <button onClick={() => setAllLayers(false)} className="h-8 rounded-lg border border-slate-300 font-bold text-slate-700">إخفاء الكل</button>
+              <button onClick={() => setAllLayers(true)} className="h-8 rounded-lg border border-slate-300 font-bold text-slate-700">{tr("إظهار الكل")}</button>
+              <button onClick={() => setAllLayers(false)} className="h-8 rounded-lg border border-slate-300 font-bold text-slate-700">{tr("إخفاء الكل")}</button>
             </div>
             <div className="flex-1 min-h-0 overflow-y-auto px-1.5 pb-1.5">
               {sheet.dxfLayers.filter((l) => !layerQuery.trim() || l.name.toLowerCase().includes(layerQuery.trim().toLowerCase())).map((l) => {
                 const on = dxfLayerState[l.name] !== false;
                 return (
                   <div key={l.name} className="group flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-slate-100">
-                    <button onClick={() => toggleLayer(l.name)} aria-label={on ? `إخفاء ${l.name}` : `إظهار ${l.name}`} className="grid h-7 w-7 shrink-0 place-items-center rounded-md">
+                    <button onClick={() => toggleLayer(l.name)} aria-label={on ? tr("إخفاء {0}", [l.name]) : tr("إظهار {0}", [l.name])} className="grid h-7 w-7 shrink-0 place-items-center rounded-md">
                       {on ? <Eye className="w-3.5 h-3.5 text-teal-700" /> : <EyeOff className="w-3.5 h-3.5 text-slate-400" />}
                     </button>
                     <span className="h-3 w-3 shrink-0 rounded-sm border border-slate-300" style={{ backgroundColor: getLayerColor(l.name, sheet.dxfLayers || [], cadDark) }} />
                     <span className={`flex-1 truncate font-mono ${on ? "text-slate-800" : "text-slate-400"}`} dir="ltr" style={{ textAlign: "right" }} title={l.name}>{l.name}</span>
                     <span className="font-mono text-[10px] text-slate-400">{l.entityCount}</span>
-                    <button onClick={() => isolateLayer(l.name)} className="h-7 rounded-md px-1.5 text-[11px] font-bold text-teal-800 hover:bg-teal-50" title="إظهار هذه الطبقة وحدها">عزل</button>
+                    <button onClick={() => isolateLayer(l.name)} className="h-7 rounded-md px-1.5 text-[11px] font-bold text-teal-800 hover:bg-teal-50" title={tr("إظهار هذه الطبقة وحدها")}>{tr("عزل")}</button>
                   </div>
                 );
               })}
@@ -1045,7 +1046,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
         <span>{Math.round(zoom * 100)}%</span>
         <span className="hidden sm:inline">{dxfSummary ? `unit: ${dxfSummary.unitInfo?.name || "?"}` : scaleState === "none" ? "no scale" : `1 px = ${metersPerPixel.toPrecision(3)} m`}</span>
         {sheet.dxfLayers && sheet.dxfLayers.length > 0 && <span className="hidden sm:inline">layers {sheet.dxfLayers.filter((l) => dxfLayerState[l.name] !== false).length}/{sheet.dxfLayers.length}</span>}
-        <span className="ml-auto font-sans font-bold text-slate-600" dir="rtl">{({ select: "تصفح", calibrate: "معايرة", count: "عدّ", length: "مسافة", area: "مساحة", symbols: "عدّ المتشابه", lines: "أطوال متشابهة", shape: "مساحة شكل", text: "عدّ نص" } as Record<string, string>)[toolMode]}</span>
+        <span className="me-auto font-sans font-bold text-slate-600" dir={dir()}>{({ select: tr("تصفح"), calibrate: tr("معايرة"), count: tr("عدّ"), length: tr("مسافة"), area: tr("مساحة"), symbols: tr("عدّ المتشابه"), lines: tr("أطوال متشابهة"), shape: tr("مساحة شكل"), text: tr("عدّ نص") } as Record<string, string>)[toolMode]}</span>
       </div>
     </div>
   );

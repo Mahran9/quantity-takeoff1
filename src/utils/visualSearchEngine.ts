@@ -1,6 +1,7 @@
 import { importWithRecovery } from "./lazyImport";
 import { BlueprintSheet, VisualSearchToken, TakeoffItem } from "../types";
 import { sampleDrawingsSvg } from "../data/sampleBlueprints";
+import { t as tr } from "../i18n";
 
 export interface PatternMatchGroup {
   id: string;
@@ -199,58 +200,58 @@ export function classifyTradeFromCode(codeOrText: string): {
 } {
   const s = codeOrText.toUpperCase();
   if (/EXCAV|BACKFILL|حفر|ردم/.test(s)) {
-    return { category: "أعمال الحفر والردم والأساسات", labelPrefix: "أعمال حفر وردم للأساسات", defaultUnit: "م³", dimensionType: "volume" };
+    return { category: "أعمال الحفر والردم والأساسات", labelPrefix: tr("أعمال حفر وردم للأساسات"), defaultUnit: "م³", dimensionType: "volume" };
   }
   if (/BLIND|LEAN|نظافة|نظافه|خرسانة عادية/.test(s)) {
-    return { category: "أعمال خرسانية مسلحة وعادية", labelPrefix: "خرسانة نظافة (صبة عادية)", defaultUnit: "م³", dimensionType: "volume" };
+    return { category: "أعمال خرسانية مسلحة وعادية", labelPrefix: tr("خرسانة نظافة (صبة عادية)"), defaultUnit: "م³", dimensionType: "volume" };
   }
   if (/SOG|SLAB_ON_GRADE|GROUND_SLAB|FLOOR_SLAB|خرسانة أرضية|صبة أرضية|خرسانة ارضية|صبة ارضية/.test(s)) {
-    return { category: "أعمال خرسانية مسلحة وعادية", labelPrefix: "خرسانة الأرضية (Slab on Grade)", defaultUnit: "م³", dimensionType: "volume" };
+    return { category: "أعمال خرسانية مسلحة وعادية", labelPrefix: tr("خرسانة الأرضية (Slab on Grade)"), defaultUnit: "م³", dimensionType: "volume" };
   }
   // Steel I-Beam Columns MUST be checked BEFORE concrete columns
   if (/^(SC[0-9]|ST_?COL|STEEL_?COL|H_?COL)/.test(s) || /(عمود.*حديد|عمود.*ايبيم|عمود.*أيبيم)/.test(s)) {
-    return { category: "أعمال الهياكل المعدنية والهناجر", labelPrefix: "عمدان هيكل معدني (أيبيم)", defaultUnit: "طن", dimensionType: "linear" };
+    return { category: "أعمال الهياكل المعدنية والهناجر", labelPrefix: tr("عمدان هيكل معدني (أيبيم)"), defaultUnit: "طن", dimensionType: "linear" };
   }
   if (/^(BP|BASE_?PLATE|ANCHOR|BOLT)/.test(s) || /بيس.*بليت|جاويط/.test(s)) {
-    return { category: "أعمال الهياكل المعدنية والهناجر", labelPrefix: "بيس بليت وجاويط تثبيت", defaultUnit: "طن", dimensionType: "count" };
+    return { category: "أعمال الهياكل المعدنية والهناجر", labelPrefix: tr("بيس بليت وجاويط تثبيت"), defaultUnit: "طن", dimensionType: "count" };
   }
   if (/^(RS|SHUTTER|ROLL)/.test(s) || /رول.*شتر/.test(s)) {
-    return { category: "أعمال الأبواب والشبابيك والألمنيوم", labelPrefix: "أبواب رول شتر للمستودع", defaultUnit: "عدد", dimensionType: "count" };
+    return { category: "أعمال الأبواب والشبابيك والألمنيوم", labelPrefix: tr("أبواب رول شتر للمستودع"), defaultUnit: "عدد", dimensionType: "count" };
   }
   if (/^(F|FTG|ق)/.test(s) || /قاعدة|قواعد|FOOTING/.test(s)) {
-    return { category: "أعمال خرسانية مسلحة وعادية", labelPrefix: "خرسانة مسلحة للقواعد", defaultUnit: "م³", dimensionType: "volume" };
+    return { category: "أعمال خرسانية مسلحة وعادية", labelPrefix: tr("خرسانة مسلحة للقواعد"), defaultUnit: "م³", dimensionType: "volume" };
   }
   if (/NECK|PEDESTAL|رقاب|رقبة/.test(s)) {
-    return { category: "أعمال خرسانية مسلحة وعادية", labelPrefix: "خرسانة مسلحة لرقاب الأعمدة", defaultUnit: "م³", dimensionType: "volume" };
+    return { category: "أعمال خرسانية مسلحة وعادية", labelPrefix: tr("خرسانة مسلحة لرقاب الأعمدة"), defaultUnit: "م³", dimensionType: "volume" };
   }
   if (/^(C|RC_?COL|COL|ع)/.test(s) || /عمود|أعمدة|COLUMN/.test(s)) {
-    return { category: "أعمال خرسانية مسلحة وعادية", labelPrefix: "خرسانة مسلحة للأعمدة الخرسانية", defaultUnit: "م³", dimensionType: "volume" };
+    return { category: "أعمال خرسانية مسلحة وعادية", labelPrefix: tr("خرسانة مسلحة للأعمدة الخرسانية"), defaultUnit: "م³", dimensionType: "volume" };
   }
   if (/^(GB|TB|م)/.test(s) || /ميدة|ميده|ميدات|GRADE|TIE/.test(s)) {
-    return { category: "أعمال خرسانية مسلحة وعادية", labelPrefix: "خرسانة مسلحة للميدة الأرضية", defaultUnit: "م³", dimensionType: "volume" };
+    return { category: "أعمال خرسانية مسلحة وعادية", labelPrefix: tr("خرسانة مسلحة للميدة الأرضية"), defaultUnit: "م³", dimensionType: "volume" };
   }
   if (/^(B|ك)/.test(s) || /كمرة|كمرات|BEAM/.test(s)) {
-    return { category: "أعمال خرسانية مسلحة وعادية", labelPrefix: "خرسانة مسلحة للكمرات", defaultUnit: "م³", dimensionType: "volume" };
+    return { category: "أعمال خرسانية مسلحة وعادية", labelPrefix: tr("خرسانة مسلحة للكمرات"), defaultUnit: "م³", dimensionType: "volume" };
   }
   if (/WALL|BRICK|BLOCK|طابوق|بلوك|مباني|جدار|جدران/.test(s)) {
-    return { category: "أعمال المباني والبلوك", labelPrefix: "أعمال مباني جدران وطابوق/بلوك", defaultUnit: "م²", dimensionType: "area" };
+    return { category: "أعمال المباني والبلوك", labelPrefix: tr("أعمال مباني جدران وطابوق/بلوك"), defaultUnit: "م²", dimensionType: "area" };
   }
   if (/^(S|SLAB|بلاطة)/.test(s) || /سقف|بلاطة/.test(s)) {
-    return { category: "أعمال خرسانية مسلحة وعادية", labelPrefix: "خرسانة مسلحة للأسقف والبلاطات", defaultUnit: "م³", dimensionType: "volume" };
+    return { category: "أعمال خرسانية مسلحة وعادية", labelPrefix: tr("خرسانة مسلحة للأسقف والبلاطات"), defaultUnit: "م³", dimensionType: "volume" };
   }
   if (/IPE|HEB|HEA|UPN|PURLIN|H-BEAM|SHS|RHS|TUBE|تيوب|هنجر|هيكل|أبيام|ابيام/.test(s)) {
-    return { category: "أعمال الهياكل المعدنية والهناجر", labelPrefix: "توريد وتصنيع وتركيب هيكل معدني", defaultUnit: "طن", dimensionType: "linear" };
+    return { category: "أعمال الهياكل المعدنية والهناجر", labelPrefix: tr("توريد وتصنيع وتركيب هيكل معدني"), defaultUnit: "طن", dimensionType: "linear" };
   }
   if (/PANEL|SHINKO|SANDWICH|CLAD|بانل|شينكو|شنكو|كلادينج|صاج/.test(s)) {
-    return { category: "أعمال الساندوتش بانل والكلادينج", labelPrefix: "توريد وتركيب ساندوتش بانل", defaultUnit: "م²", dimensionType: "area" };
+    return { category: "أعمال الساندوتش بانل والكلادينج", labelPrefix: tr("توريد وتركيب ساندوتش بانل"), defaultUnit: "م²", dimensionType: "area" };
   }
   if (/^(D|DR|ب)/.test(s) || /باب|أبواب|DOOR/.test(s)) {
-    return { category: "أعمال الأبواب والشبابيك والألمنيوم", labelPrefix: "توريد وتركيب أبواب", defaultUnit: "عدد", dimensionType: "count" };
+    return { category: "أعمال الأبواب والشبابيك والألمنيوم", labelPrefix: tr("توريد وتركيب أبواب"), defaultUnit: "عدد", dimensionType: "count" };
   }
   if (/^(W|WIN|ش)/.test(s) || /شباك|نافذة|WINDOW/.test(s)) {
-    return { category: "أعمال الأبواب والشبابيك والألمنيوم", labelPrefix: "توريد وتركيب شبابيك ألمنيوم", defaultUnit: "عدد", dimensionType: "count" };
+    return { category: "أعمال الأبواب والشبابيك والألمنيوم", labelPrefix: tr("توريد وتركيب شبابيك ألمنيوم"), defaultUnit: "عدد", dimensionType: "count" };
   }
-  return { category: "أعمال متنوعة أخرى", labelPrefix: "بند هندسي", defaultUnit: "عدد", dimensionType: "count" };
+  return { category: "أعمال متنوعة أخرى", labelPrefix: tr("بند هندسي"), defaultUnit: "عدد", dimensionType: "count" };
 }
 
 /**
@@ -334,15 +335,15 @@ export function extractStructuredTakeoffFromTokens(
           candidates.push({
             id: `auto-rb-${rIdx}-${key}`,
             itemCode: `${elCode}-Ø${diaMm}`,
-            description: `حديد تسليح قطر ${diaMm} مم لعنصر (${elCode}) — ${barsPerElement} سيخ × ${elementCount} عنصر × طول ${barLenM} م`,
+            description: tr("حديد تسليح قطر {0} مم لعنصر ({1}) — {2} سيخ × {3} عنصر × طول {4} م", [diaMm, elCode, barsPerElement, elementCount, barLenM]),
             category: "أعمال حديد التسليح",
             dimensionType: "count",
             count: totalBars,
             length: barLenM,
             quantity: weightTon,
             unit: "طن",
-            formula: `(${diaMm}²/162.2) × ${barLenM}م × ${totalBars} سيخ ÷ 1000`,
-            evidence: `جدول تسليح مقروء: "${rowText.slice(0, 75)}"`,
+            formula: tr("({0}²/162.2) × {1}م × {2} سيخ ÷ 1000", [diaMm, barLenM, totalBars]),
+            evidence: tr("جدول تسليح مقروء: \"{0}\"", [rowText.slice(0, 75)]),
             confidenceLabel: "عالية (جدول + عد)",
             tokens: row,
           });
@@ -350,14 +351,14 @@ export function extractStructuredTakeoffFromTokens(
           candidates.push({
             id: `auto-rb-${rIdx}-${key}`,
             itemCode: `${elCode}-Ø${diaMm}`,
-            description: `حديد تسليح قطر ${diaMm} مم لعنصر (${elCode}) — ${totalBars} سيخ (طول السيخ غير مذكور في السطر)`,
+            description: tr("حديد تسليح قطر {0} مم لعنصر ({1}) — {2} سيخ (طول السيخ غير مذكور في السطر)", [diaMm, elCode, totalBars]),
             category: "أعمال حديد التسليح",
             dimensionType: "count",
             count: totalBars,
             quantity: totalBars,
             unit: "عدد",
-            formula: `${barsPerElement} × ${elementCount} (أدخل طول السيخ لحساب الوزن)`,
-            evidence: `جدول تسليح مقروء: "${rowText.slice(0, 75)}"`,
+            formula: tr("{0} × {1} (أدخل طول السيخ لحساب الوزن)", [barsPerElement, elementCount]),
+            evidence: tr("جدول تسليح مقروء: \"{0}\"", [rowText.slice(0, 75)]),
             confidenceLabel: "تحتاج مراجعة أبعاد",
             tokens: row,
           });
@@ -380,7 +381,7 @@ export function extractStructuredTakeoffFromTokens(
         candidates.push({
           id: `auto-pl-${rIdx}-${key}`,
           itemCode: `PL-${thickMm}mm`,
-          description: `ألواح صاج/بيس بليت سماكة ${thickMm} مم (${pL}×${pW} م × عدد ${count})`,
+          description: tr("ألواح صاج/بيس بليت سماكة {0} مم ({1}×{2} م × عدد {3})", [thickMm, pL, pW, count]),
           category: "أعمال الهياكل المعدنية والهناجر",
           dimensionType: "area",
           count,
@@ -388,8 +389,8 @@ export function extractStructuredTakeoffFromTokens(
           width: pW,
           quantity: weightTon,
           unit: "طن",
-          formula: `${pL} × ${pW} × ${thickMm}مم × 7.85 × ${count} ÷ 1000`,
-          evidence: `سطر صاج مقروء: "${rowText.slice(0, 75)}"`,
+          formula: tr("{0} × {1} × {2}مم × 7.85 × {3} ÷ 1000", [pL, pW, thickMm, count]),
+          evidence: tr("سطر صاج مقروء: \"{0}\"", [rowText.slice(0, 75)]),
           confidenceLabel: "عالية (جدول + عد)",
           tokens: row,
         });
@@ -413,15 +414,15 @@ export function extractStructuredTakeoffFromTokens(
         candidates.push({
           id: `auto-st-${rIdx}-${secName}`,
           itemCode: secName,
-          description: `توريد وتصنيع وتركيب قطاع حديد ${secName} (طول ${length}م × عدد ${count})`,
+          description: tr("توريد وتصنيع وتركيب قطاع حديد {0} (طول {1}م × عدد {2})", [secName, length, count]),
           category: "أعمال الهياكل المعدنية والهناجر",
           dimensionType: "linear",
           count,
           length,
           quantity: weightTon > 0 ? weightTon : Number((length * count).toFixed(2)),
           unit: weightTon > 0 ? "طن" : "م.ط",
-          formula: weightTon > 0 ? `${kgPerM} كجم/م × ${length}م × ${count} ÷ 1000` : `${length}م × ${count}`,
-          evidence: `سطر مقروء: "${rowText.slice(0, 70)}"`,
+          formula: weightTon > 0 ? tr("{0} كجم/م × {1}م × {2} ÷ 1000", [kgPerM, length, count]) : tr("{0}م × {1}", [length, count]),
+          evidence: tr("سطر مقروء: \"{0}\"", [rowText.slice(0, 70)]),
           confidenceLabel: weightTon > 0 ? "عالية (جدول + عد)" : "متوسطة (نمط مقروء)",
           tokens: row,
         });
@@ -453,7 +454,7 @@ export function extractStructuredTakeoffFromTokens(
       candidates.push({
         id: `auto-3d-${rIdx}-${code}`,
         itemCode: code,
-        description: `${cls.labelPrefix} نموذج (${code}) بأبعاد ${L}×${W}×${H} م — عدد (${planCount})`,
+        description: tr("{0} نموذج ({1}) بأبعاد {2}×{3}×{4} م — عدد ({5})", [cls.labelPrefix, code, L, W, H, planCount]),
         category: cls.category,
         dimensionType: "volume",
         count: planCount,
@@ -463,7 +464,7 @@ export function extractStructuredTakeoffFromTokens(
         quantity: vol,
         unit: "م³",
         formula: `${planCount} × ${L} × ${W} × ${H}`,
-        evidence: `جدول + عد تلقائي: ${code} (${planCount} مرة) | أبعاد: ${d3[0]}`,
+        evidence: tr("جدول + عد تلقائي: {0} ({1} مرة) | أبعاد: {2}", [code, planCount, d3[0]]),
         confidenceLabel: "عالية (جدول + عد)",
         tokens: allOccurrences,
       });
@@ -474,7 +475,7 @@ export function extractStructuredTakeoffFromTokens(
       candidates.push({
         id: `auto-2d-${rIdx}-${code}`,
         itemCode: code,
-        description: `${cls.labelPrefix} نموذج (${code}) قطاع/مسطح ${L}×${W} م — عدد (${planCount})`,
+        description: tr("{0} نموذج ({1}) قطاع/مسطح {2}×{3} م — عدد ({4})", [cls.labelPrefix, code, L, W, planCount]),
         category: cls.category,
         dimensionType: "area",
         count: planCount,
@@ -483,7 +484,7 @@ export function extractStructuredTakeoffFromTokens(
         quantity: area,
         unit: "م²",
         formula: `${planCount} × ${L} × ${W}`,
-        evidence: `جدول + عد تلقائي: ${code} (${planCount} مرة) | أبعاد: ${d2[0]}`,
+        evidence: tr("جدول + عد تلقائي: {0} ({1} مرة) | أبعاد: {2}", [code, planCount, d2[0]]),
         confidenceLabel: "متوسطة (نمط مقروء)",
         tokens: allOccurrences,
       });
@@ -497,14 +498,14 @@ export function extractStructuredTakeoffFromTokens(
     candidates.push({
       id: `auto-cnt-${code}`,
       itemCode: code,
-      description: `${cls.labelPrefix} نموذج (${code}) — مرصود في المخطط ${sheet.code}`,
+      description: tr("{0} نموذج ({1}) — مرصود في المخطط {2}", [cls.labelPrefix, code, sheet.code]),
       category: cls.category,
       dimensionType: "count",
       count: toks.length,
       quantity: toks.length,
       unit: "عدد",
-      formula: `عد بصري مباشر (${toks.length})`,
-      evidence: `تم رصد الرمز ${code} عدد ${toks.length} مرة`,
+      formula: tr("عد بصري مباشر ({0})", [toks.length]),
+      evidence: tr("تم رصد الرمز {0} عدد {1} مرة", [code, toks.length]),
       confidenceLabel: "تحتاج مراجعة أبعاد",
       tokens: toks,
     });
@@ -548,30 +549,30 @@ export function scanEngineeringPatterns(tokens: VisualSearchToken[]): PatternMat
     const steelM = txt.match(steelRegex);
     if (steelM) {
       const norm = steelM[1].toUpperCase().replace(/\s+/g, " ");
-      addMatch(`steel:${norm}`, norm, "steel", "قطاعات حديد وهياكل", tok, "طن", "أعمال الهياكل المعدنية والهناجر");
+      addMatch(`steel:${norm}`, norm, "steel", tr("قطاعات حديد وهياكل"), tok, "طن", "أعمال الهياكل المعدنية والهناجر");
       return;
     }
     const rebarM = txt.match(rebarRegex);
     if (rebarM) {
       const norm = rebarM[1].toUpperCase().replace(/\s+/g, "");
-      addMatch(`rebar:${norm}`, norm, "rebar", "حديد تسليح", tok, "طن", "أعمال حديد التسليح");
+      addMatch(`rebar:${norm}`, norm, "rebar", tr("حديد تسليح"), tok, "طن", "أعمال حديد التسليح");
       return;
     }
     const codeM = txt.match(codeRegex);
     if (codeM) {
       const norm = codeM[1].toUpperCase().replace(/\s+/g, "");
-      addMatch(`code:${norm}`, norm, "element_code", "رموز عناصر المخطط", tok, "عدد", "أعمال خرسانية مسلحة وعادية");
+      addMatch(`code:${norm}`, norm, "element_code", tr("رموز عناصر المخطط"), tok, "عدد", "أعمال خرسانية مسلحة وعادية");
       return;
     }
     const dimM = txt.match(dimRegex);
     if (dimM) {
       const norm = dimM[1].replace(/\s+/g, "");
-      addMatch(`dim:${norm}`, norm, "dimension", "أبعاد مقروءة", tok, "م²", "أعمال خرسانية مسلحة وعادية");
+      addMatch(`dim:${norm}`, norm, "dimension", tr("أبعاد مقروءة"), tok, "م²", "أعمال خرسانية مسلحة وعادية");
       return;
     }
     const arM = txt.match(arabicTermRegex);
     if (arM) {
-      addMatch(`ar:${arM[1]}`, arM[1], "arabic_term", "مسميات هندسية", tok, "عدد", "أعمال متنوعة أخرى");
+      addMatch(`ar:${arM[1]}`, arM[1], "arabic_term", tr("مسميات هندسية"), tok, "عدد", "أعمال متنوعة أخرى");
     }
   });
 
@@ -603,7 +604,7 @@ export function buildTakeoffFromCandidate(
     totalPrice: 0,
     extractionSource: "visual_search",
     sourceEvidence: c.evidence,
-    notes: `${c.confidenceLabel} — يرجى مراجعة الكمية وإدخال سعر الوحدة.`,
+    notes: tr("{0} — يرجى مراجعة الكمية وإدخال سعر الوحدة.", [c.confidenceLabel]),
   };
 }
 
@@ -614,7 +615,7 @@ export function buildTakeoffFromPattern(sheet: BlueprintSheet, group: PatternMat
     sheetCode: sheet.code,
     sheetTitle: sheet.title,
     itemCode: group.label.slice(0, 12),
-    description: `${group.categoryLabel}: ${group.label} (تم رصده بصرياً ${group.count} مرة في اللوحة ${sheet.code})`,
+    description: tr("{0}: {1} (تم رصده بصرياً {2} مرة في اللوحة {3})", [group.categoryLabel, group.label, group.count, sheet.code]),
     category: group.suggestedTrade,
     dimensionType: group.suggestedUnit === "عدد" ? "count" : "area",
     location: sheet.title,
@@ -624,7 +625,7 @@ export function buildTakeoffFromPattern(sheet: BlueprintSheet, group: PatternMat
     unitPrice: 0,
     totalPrice: 0,
     extractionSource: "visual_search",
-    sourceEvidence: `بحث بصري محلي: ${group.label} (${group.count} تطابق)`,
-    notes: "تم استخراجه عبر محرك البحث البصري المحلي — يرجى مراجعة الأبعاد وإدخال سعر الوحدة.",
+    sourceEvidence: tr("بحث بصري محلي: {0} ({1} تطابق)", [group.label, group.count]),
+    notes: tr("تم استخراجه عبر محرك البحث البصري المحلي — يرجى مراجعة الأبعاد وإدخال سعر الوحدة."),
   };
 }

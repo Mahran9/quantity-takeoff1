@@ -1,5 +1,6 @@
 import { BlueprintSheet } from "../types";
 import { Candidate } from "./candidate";
+import { t as tr } from "../i18n";
 
 /**
  * Structural design sheets give member SIZES in schedules and member COUNTS as marks on the plans.
@@ -253,7 +254,7 @@ export function scheduleVolumes(
         if (full(row?.rc)) {
           const b = row!.rc!;
           // The plan label and the schedule disagree: the schedule is the design, but say so.
-          if (tag && (Math.abs(tag.L - Math.max(b.L, b.W)) > 0.051 || Math.abs(tag.W - Math.min(b.L, b.W)) > 0.051)) notes.push(`${mark}: المخطط يكتب ${tag.L}×${tag.W} والجدول ${b.L}×${b.W}`);
+          if (tag && (Math.abs(tag.L - Math.max(b.L, b.W)) > 0.051 || Math.abs(tag.W - Math.min(b.L, b.W)) > 0.051)) notes.push(tr("{0}: المخطط يكتب {1}×{2} والجدول {3}×{4}", [mark, tag.L, tag.W, b.L, b.W]));
           rc += n * b.L * b.W * b.H; rcParts.push(`${mark}×${n} (${b.L}×${b.W}×${b.H})`);
         } else if (tag) {
           const H = row?.rc?.H && row.rc.H > 0 ? row.rc.H : depthIn;
@@ -269,40 +270,40 @@ export function scheduleVolumes(
       const sheetNo = code(sheetId).replace(/^.*P(\d+)$/, "$1");
       const doubt = missing.length > 0 || noDepth.length > 0;
       if (rc > 0) {
-        const src = fromTags ? (foot ? `من جدول القواعد (${footSheet}) ومن المقاس المكتوب بجانب كل قاعدة على المخطط` : "من المقاس المكتوب بجانب كل قاعدة على المخطط") : `من جدول القواعد (${footSheet})`;
+        const src = fromTags ? (foot ? tr("من جدول القواعد ({0}) ومن المقاس المكتوب بجانب كل قاعدة على المخطط", [footSheet]) : tr("من المقاس المكتوب بجانب كل قاعدة على المخطط")) : tr("من جدول القواعد ({0})", [footSheet]);
         lines.push({ sheetId, cand: {
-          id: "sch-footing-rc", description: `قواعد خرسانية (لوحة ${sheetNo})`, category: RC_CAT, dim: "volume", unit: "م³",
+          id: "sch-footing-rc", description: tr("قواعد خرسانية (لوحة {0})", [sheetNo]), category: RC_CAT, dim: "volume", unit: "م³",
           quantity: r3(rc), sources: ["mark"],
           // A total that leaves out some footings is not a quantity to trust as it stands.
           confidence: doubt ? "low" : fromTags ? "medium" : "high", selected: true, review: doubt || undefined,
-          evidence: `عدد كل قاعدة من مخطط القواعد (${code(sheetId)}) × أبعادها ${src}: ${rcParts.join("، ")}`,
+          evidence: tr("عدد كل قاعدة من مخطط القواعد ({0}) × أبعادها {1}: {2}", [code(sheetId), src, rcParts.join(tr("، "))]),
           checks: [
-            ...(missing.length ? [`ناقص — قواعد بلا أبعاد مقروءة: ${missing.join("، ")}؛ أضفها يدوياً`] : []),
-            ...(noDepth.length ? [`ناقص — قواعد بلا عمق مقروء: ${noDepth.join("، ")}؛ اكتب «عمق القواعد»`] : []),
-            ...(fromInput ? [`العمق ${depthIn} م كما أدخلته، لا من المخطط`] : []),
-            ...(!doubt ? ["كل القواعد المعلّمة على المخطط لها أبعاد"] : []),
+            ...(missing.length ? [tr("ناقص — قواعد بلا أبعاد مقروءة: {0}؛ أضفها يدوياً", [missing.join(tr("، "))])] : []),
+            ...(noDepth.length ? [tr("ناقص — قواعد بلا عمق مقروء: {0}؛ اكتب «عمق القواعد»", [noDepth.join(tr("، "))])] : []),
+            ...(fromInput ? [tr("العمق {0} م كما أدخلته، لا من المخطط", [depthIn])] : []),
+            ...(!doubt ? [tr("كل القواعد المعلّمة على المخطط لها أبعاد")] : []),
           ],
-          formula: "Σ عدد × الطول × العرض × العمق", layer: fromTags ? "مقاسات القواعد على المخطط" : "جدول القواعد",
+          formula: tr("Σ عدد × الطول × العرض × العمق"), layer: fromTags ? tr("مقاسات القواعد على المخطط") : tr("جدول القواعد"),
         } });
         for (const f of fams) replaced.push({ sheetId, id: f.id });
       } else if (plan > 0) {
         // Sizes read but no depth anywhere: give the plan area, flagged, so one number from the person finishes it.
         lines.push({ sheetId, cand: {
-          id: "sch-footing-area", description: `قواعد خرسانية — مساحة المسقط (لوحة ${sheetNo})`, category: RC_CAT, dim: "area", unit: "م²",
+          id: "sch-footing-area", description: tr("قواعد خرسانية — مساحة المسقط (لوحة {0})", [sheetNo]), category: RC_CAT, dim: "area", unit: "م²",
           quantity: r3(plan), sources: ["mark"], confidence: "low", selected: true, review: true,
-          evidence: `عدد كل قاعدة × مقاسها المكتوب بجانبها على المخطط (${code(sheetId)}): ${noDepth.join("، ")}`,
-          checks: ["عمق القواعد غير مقروء من المخطط؛ اكتب «عمق القواعد» وأعد الحساب ليصير البند بالمتر المكعب", ...(missing.length ? [`قواعد بلا أبعاد: ${missing.join("، ")}`] : [])],
-          formula: "Σ عدد × الطول × العرض", layer: "مقاسات القواعد على المخطط",
+          evidence: tr("عدد كل قاعدة × مقاسها المكتوب بجانبها على المخطط ({0}): {1}", [code(sheetId), noDepth.join(tr("، "))]),
+          checks: [tr("عمق القواعد غير مقروء من المخطط؛ اكتب «عمق القواعد» وأعد الحساب ليصير البند بالمتر المكعب"), ...(missing.length ? [tr("قواعد بلا أبعاد: {0}", [missing.join(tr("، "))])] : [])],
+          formula: tr("Σ عدد × الطول × العرض"), layer: tr("مقاسات القواعد على المخطط"),
         } });
         for (const f of fams) replaced.push({ sheetId, id: f.id });
       }
       if (pc > 0) lines.push({ sheetId, cand: {
-        id: "sch-footing-pc", description: `خرسانة عادية (نظافة) تحت القواعد (لوحة ${sheetNo})`, category: RC_CAT, dim: "volume", unit: "م³",
+        id: "sch-footing-pc", description: tr("خرسانة عادية (نظافة) تحت القواعد (لوحة {0})", [sheetNo]), category: RC_CAT, dim: "volume", unit: "م³",
         quantity: r3(pc), sources: ["mark"], confidence: missing.length ? "low" : "high", selected: true, review: missing.length ? true : undefined,
-        evidence: `أبعاد الخرسانة العادية من جدول القواعد (${footSheet}) × عدد القواعد: ${pcParts.join("، ")}`,
-        checks: missing.length ? [`ناقص — قواعد بلا أبعاد: ${missing.join("، ")}`] : [], formula: "Σ عدد × الطول × العرض × السماكة", layer: "جدول القواعد",
+        evidence: tr("أبعاد الخرسانة العادية من جدول القواعد ({0}) × عدد القواعد: {1}", [footSheet, pcParts.join(tr("، "))]),
+        checks: missing.length ? [tr("ناقص — قواعد بلا أبعاد: {0}", [missing.join(tr("، "))])] : [], formula: tr("Σ عدد × الطول × العرض × السماكة"), layer: tr("جدول القواعد"),
       } });
-      if (missing.length) notes.push(`قواعد بلا أبعاد مقروءة: ${missing.join("، ")}`);
+      if (missing.length) notes.push(tr("قواعد بلا أبعاد مقروءة: {0}", [missing.join(tr("، "))]));
     }
   }
 
@@ -324,11 +325,11 @@ export function scheduleVolumes(
       if (!(area > 0)) continue;
       const H = DEFAULT_COLUMN_HEIGHT;
       lines.push({ sheetId, cand: {
-        id: "sch-columns", description: `توريد وصب خرسانة مسلحة للأعمدة — ${code(sheetId)} (${n} عمود)`, category: RC_CAT, dim: "volume", unit: "م³",
+        id: "sch-columns", description: tr("توريد وصب خرسانة مسلحة للأعمدة — {0} ({1} عمود)", [code(sheetId), n]), category: RC_CAT, dim: "volume", unit: "م³",
         quantity: r3(area * H), sources: ["mark"], confidence: "medium", selected: true,
-        evidence: `أعمدة اللوحة ${code(sheetId)} × مقاطعها من جدول الأعمدة (${colSheet}) × ارتفاع ${H} م: ${parts.join("، ")}`,
-        checks: [`الارتفاع ${H} م افتراضي لعدم وجود مناسيب مكتوبة؛ عدّل الكمية = ${r3(area)} م² × الارتفاع الفعلي`, ...(missing.length ? [`أعمدة بلا مقطع في الجدول: ${missing.join("، ")}`] : [])],
-        formula: `Σ عدد × مساحة المقطع (${r3(area)} م²) × ${H} م`, layer: "جدول الأعمدة", count: n, height: H, review: true,
+        evidence: tr("أعمدة اللوحة {0} × مقاطعها من جدول الأعمدة ({1}) × ارتفاع {2} م: {3}", [code(sheetId), colSheet, H, parts.join(tr("، "))]),
+        checks: [tr("الارتفاع {0} م افتراضي لعدم وجود مناسيب مكتوبة؛ عدّل الكمية = {1} م² × الارتفاع الفعلي", [H, r3(area)]), ...(missing.length ? [tr("أعمدة بلا مقطع في الجدول: {0}", [missing.join(tr("، "))])] : [])],
+        formula: tr("Σ عدد × مساحة المقطع ({0} م²) × {1} م", [r3(area), H]), layer: tr("جدول الأعمدة"), count: n, height: H, review: true,
       } });
       replaced.push({ sheetId, id: "mrk-C" });
     }

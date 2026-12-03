@@ -1,5 +1,6 @@
 import { BlueprintSheet } from "../types";
 import { Candidate } from "./candidate";
+import { t as tr } from "../i18n";
 
 type Tok = { text: string; x: number; y: number };
 const dist = (a: Tok, b: Tok) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -34,10 +35,10 @@ export function readOpeningSets(sheet: BlueprintSheet): Candidate[] {
     const spec = nearest(lab, specs, 0.25)?.text;
     const isDoor = tag.text === "D";
     out.push({
-      id: `sched-${mark}`, description: `${isDoor ? "باب" : "نافذة"} ${mark}${spec ? ` (${spec.toLowerCase()})` : ""} — جدول ${isDoor ? "الأبواب" : "النوافذ"}`,
+      id: `sched-${mark}`, description: tr("{0} {1}{2} — جدول {3}", [isDoor ? tr("باب") : tr("نافذة"), mark, spec ? ` (${spec.toLowerCase()})` : "", isDoor ? tr("الأبواب") : tr("النوافذ")]),
       category: "أعمال الأبواب والشبابيك والألمنيوم", dim: "count", unit: "عدد", quantity: qty, count: qty, sources: ["mark"], confidence: "high", selected: true,
-      evidence: `«NO. OF SETS ${qty}» مكتوب في جدول ${isDoor ? "الأبواب" : "النوافذ"} للنوع ${mark} على اللوحة ${sheet.code}`,
-      checks: ["العدد منقول من الجدول المكتوب"], layer: `جدول ${mark}`,
+      evidence: tr("«NO. OF SETS {0}» مكتوب في جدول {1} للنوع {2} على اللوحة {3}", [qty, isDoor ? tr("الأبواب") : tr("النوافذ"), mark, sheet.code]),
+      checks: [tr("العدد منقول من الجدول المكتوب")], layer: tr("جدول {0}", [mark]),
     });
   }
   return out;

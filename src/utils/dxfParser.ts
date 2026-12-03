@@ -3,6 +3,7 @@ import { explodeDxf } from "./dxfGeometry";
 import { pairedLineFraction, Seg } from "./parallelLines";
 import DxfParser from "dxf-parser";
 import { DxfLayerInfo, ExtractedCadQuantity, TradeCategory } from "../types";
+import { t as tr, isEn } from "../i18n";
 
 
 
@@ -632,12 +633,12 @@ export interface DxfUnitInfo {
 export function detectDxfUnits(parsed: any): DxfUnitInfo {
   const code = Number(parsed?.header?.$INSUNITS ?? 0);
   switch (code) {
-    case 1: return { code: 1, name: "بوصة (Inches)", toMeters: 0.0254 };
-    case 2: return { code: 2, name: "قدم (Feet)", toMeters: 0.3048 };
-    case 4: return { code: 4, name: "مليمتر (mm)", toMeters: 0.001 };
-    case 5: return { code: 5, name: "سنتيمتر (cm)", toMeters: 0.01 };
-    case 6: return { code: 6, name: "متر (m)", toMeters: 1.0 };
-    default: return { code: 0, name: "غير محدد (يفترض متر)", toMeters: 1.0 };
+    case 1: return { code: 1, name: tr("بوصة (Inches)"), toMeters: 0.0254 };
+    case 2: return { code: 2, name: tr("قدم (Feet)"), toMeters: 0.3048 };
+    case 4: return { code: 4, name: tr("مليمتر (mm)"), toMeters: 0.001 };
+    case 5: return { code: 5, name: tr("سنتيمتر (cm)"), toMeters: 0.01 };
+    case 6: return { code: 6, name: tr("متر (m)"), toMeters: 1.0 };
+    default: return { code: 0, name: tr("غير محدد (يفترض متر)"), toMeters: 1.0 };
   }
 }
 
@@ -778,7 +779,7 @@ export function parseDxfContent(dxfString: string): ParsedDxfResult {
     parsed = parser.parseSync(dxfString);
   } catch (err: any) {
     console.error("Failed to parse DXF:", err);
-    throw new Error("تعذر قراءة ملف DXF: " + (err?.message || "تنسيق غير صالح"));
+    throw new Error(tr("تعذر قراءة ملف DXF: ") + (err?.message || tr("تنسيق غير صالح")));
   }
   return analyzeParsedDxfObject(parsed);
 }
@@ -814,7 +815,7 @@ export function analyzeParsedDxfObject(parsed: any, options: AnalyzeOptions = {}
       const frozen = layerData?.frozen === true;
       const off = layerData?.visible === false || (Number.isFinite(colorNum) && colorNum < 0 && layerData?.visible !== true);
       if (frozen || off) {
-        hiddenInfo.set(name, { name, entityCount: 0, reason: frozen ? "مجمّدة (Frozen)" : "مطفأة (Off)" });
+        hiddenInfo.set(name, { name, entityCount: 0, reason: frozen ? tr("مجمّدة (Frozen)") : tr("مطفأة (Off)") });
       }
       layersMap[name] = {
         name,
@@ -1072,7 +1073,7 @@ export function analyzeParsedDxfObject(parsed: any, options: AnalyzeOptions = {}
         matchedPolylineAreaRaw: dupMatch.matchedPolylineArea || netArea,
         areaDiffPercent: diffPct,
         bboxIoU: iouPct,
-        reason: `تطابق مع حدود LWPOLYLINE مغلقة على نفس الطبقة (فرق المساحة ${diffPct}%، تداخل مكاني ${iouPct}%)`,
+        reason: tr("تطابق مع حدود LWPOLYLINE مغلقة على نفس الطبقة (فرق المساحة {0}%، تداخل مكاني {1}%)", [diffPct, iouPct]),
       });
       continue;
     }
@@ -1118,13 +1119,13 @@ export function analyzeParsedDxfObject(parsed: any, options: AnalyzeOptions = {}
   const meanClosedM2 = closedN ? (Object.values(layersMap).reduce((n: number, l: any) => n + (l.areaSum || 0), 0) / closedN) * (unitInfo.toMeters || 1) ** 2 : 0;
   const headerImplausible = unitInfo.code !== 0 && (statedSpanM > 20000 || (statedSpanM > 2000 && meanClosedM2 > 50000));
   if (unitInfo.code === 0 || headerImplausible) {
-    const stated = headerImplausible ? `؛ الملف يقول ${unitInfo.name} لكن الرسم يصير ${statedSpanM >= 1000 ? `${(statedSpanM / 1000).toFixed(1)} كم` : `${statedSpanM.toFixed(2)} م`}` : "";
+    const stated = headerImplausible ? tr("؛ الملف يقول {0} لكن الرسم يصير {1}", [unitInfo.name, statedSpanM >= 1000 ? tr("{0} كم", [(statedSpanM / 1000).toFixed(1)]) : tr("{0} م", [statedSpanM.toFixed(2)])]) : "";
     if (maxSpan >= 5000) {
-      resolvedUnitInfo = { code: 4, name: `مليمتر (مستنتج من أبعاد اللوحة${stated})`, toMeters: 0.001, guessed: true };
+      resolvedUnitInfo = { code: 4, name: tr("مليمتر (مستنتج من أبعاد اللوحة{0})", [stated]), toMeters: 0.001, guessed: true };
     } else if (maxSpan >= 500) {
-      resolvedUnitInfo = { code: 5, name: `سنتيمتر (مستنتج من أبعاد اللوحة${stated})`, toMeters: 0.01, guessed: true };
+      resolvedUnitInfo = { code: 5, name: tr("سنتيمتر (مستنتج من أبعاد اللوحة{0})", [stated]), toMeters: 0.01, guessed: true };
     } else {
-      resolvedUnitInfo = { code: 6, name: `متر (مستنتج من أبعاد اللوحة${stated})`, toMeters: 1.0, guessed: true };
+      resolvedUnitInfo = { code: 6, name: tr("متر (مستنتج من أبعاد اللوحة{0})", [stated]), toMeters: 1.0, guessed: true };
     }
     if (headerImplausible && resolvedUnitInfo.toMeters === unitInfo.toMeters) resolvedUnitInfo = unitInfo;
   }
@@ -1146,19 +1147,19 @@ export function analyzeParsedDxfObject(parsed: any, options: AnalyzeOptions = {}
   // ---- Warnings (Arabic) shown to the user before importing quantities ----
   const warnings: string[] = [];
   if (main.stray > 0) {
-    warnings.push(`${main.stray} عنصر بعيد جداً عن بقية الرسم (غالباً بقايا عند نقطة الأصل) — أُخفي من العرض. إن كانت تحمل كميات فراجع طبقاتها.`);
+    warnings.push(tr("{0} عنصر بعيد جداً عن بقية الرسم (غالباً بقايا عند نقطة الأصل) — أُخفي من العرض. إن كانت تحمل كميات فراجع طبقاتها.", [main.stray]));
   }
   const overlaps: { layer: string; nested: number; duplicates: number }[] = [];
   const drawingSpan = Math.max(Math.abs(viewBounds.maxX - viewBounds.minX), Math.abs(viewBounds.maxY - viewBounds.minY));
   if (resolvedUnitInfo.guessed) {
     warnings.push(
-      `وحدة الرسم غير محددة داخل الملف وتم تخمينها: ${resolvedUnitInfo.name} (أكبر بُعد في الرسم ≈ ${Math.round(drawingSpan).toLocaleString("en-US")} وحدة). تأكد من الوحدة الصحيحة قبل الاستخراج وإلا ستكون الكميات خاطئة بعشرة أضعاف أو أكثر.`
+      tr("وحدة الرسم غير محددة داخل الملف وتم تخمينها: {0} (أكبر بُعد في الرسم ≈ {1} وحدة). تأكد من الوحدة الصحيحة قبل الاستخراج وإلا ستكون الكميات خاطئة بعشرة أضعاف أو أكثر.", [resolvedUnitInfo.name, Math.round(drawingSpan).toLocaleString("en-US")])
     );
   }
   for (const [layer, fps] of Object.entries(polylineFootprintsByLayer)) {
     if (fps.length < 2) continue;
     if (fps.length > 2000) {
-      warnings.push(`الطبقة ${layer}: ${fps.length} شكل مغلق — لم يُفحص التداخل بسبب كثرة العناصر.`);
+      warnings.push(tr("الطبقة {0}: {1} شكل مغلق — لم يُفحص التداخل بسبب كثرة العناصر.", [layer, fps.length]));
       continue;
     }
     let nested = 0;
@@ -1183,39 +1184,39 @@ export function analyzeParsedDxfObject(parsed: any, options: AnalyzeOptions = {}
     if (nested > 0 || duplicates > 0) {
       overlaps.push({ layer, nested, duplicates });
       warnings.push(
-        `الطبقة ${layer}: ${nested > 0 ? `${nested} شكل مغلق داخل شكل آخر` : ""}${nested > 0 && duplicates > 0 ? " و" : ""}${duplicates > 0 ? `${duplicates} شكل مكرر` : ""} — قد تتكرر المساحة في الإجمالي، راجع الطبقة.`
+        tr("الطبقة {0}: {1}{2}{3} — قد تتكرر المساحة في الإجمالي، راجع الطبقة.", [layer, nested > 0 ? tr("{0} شكل مغلق داخل شكل آخر", [nested]) : "", nested > 0 && duplicates > 0 ? tr(" و") : "", duplicates > 0 ? tr("{0} شكل مكرر", [duplicates]) : ""])
       );
     }
   }
   if (splineCount > 0) {
-    warnings.push(`تم حساب أطوال ${splineCount} منحنى SPLINE بالتقريب العددي (قد يختلف الطول الفعلي قليلاً).`);
+    warnings.push(tr("تم حساب أطوال {0} منحنى SPLINE بالتقريب العددي (قد يختلف الطول الفعلي قليلاً).", [splineCount]));
   }
   const UNSUPPORTED_GEOMETRY = ["3DFACE", "3DSOLID", "SOLID", "REGION", "IMAGE", "MLINE", "WIPEOUT", "LEADER", "MESH", "SURFACE", "BODY", "TRACE", "RAY", "XLINE"];
   for (const t of UNSUPPORTED_GEOMETRY) {
-    if (entityCounts[t]) warnings.push(`تم تجاهل ${entityCounts[t]} كيان من نوع ${t} (غير مدعوم في الحساب).`);
+    if (entityCounts[t]) warnings.push(tr("تم تجاهل {0} كيان من نوع {1} (غير مدعوم في الحساب).", [entityCounts[t], t]));
   }
   if (blockExpansion.nestedExpanded > 0) {
-    warnings.push(`تم احتساب ${blockExpansion.nestedExpanded} بلوك متداخل داخل تعريفات بلوكات أخرى (مع ضرب صفوف/أعمدة MINSERT).`);
+    warnings.push(tr("تم احتساب {0} بلوك متداخل داخل تعريفات بلوكات أخرى (مع ضرب صفوف/أعمدة MINSERT).", [blockExpansion.nestedExpanded]));
   }
   if (blockExpansion.truncated) {
-    warnings.push("تم إيقاف توسعة البلوكات المتداخلة عند 6 مستويات أو عند اكتشاف دورة (بلوك يحتوي نفسه).");
+    warnings.push(tr("تم إيقاف توسعة البلوكات المتداخلة عند 6 مستويات أو عند اكتشاف دورة (بلوك يحتوي نفسه)."));
   }
 
   const hiddenLayers = [...hiddenInfo.values()].filter((h) => h.entityCount > 0);
   if (hiddenLayers.length > 0) {
-    const names = hiddenLayers.map((h) => `${h.name} (${h.reason}، ${h.entityCount} عنصر)`).join("، ");
+    const names = hiddenLayers.map((h) => tr("{0} ({1}، {2} عنصر)", [h.name, h.reason, h.entityCount])).join(tr("، "));
     warnings.push(
       includeHiddenLayers
-        ? `تم تضمين طبقات مجمّدة/مطفأة حسب اختيارك: ${names}.`
-        : `تم استبعاد طبقات مجمّدة/مطفأة في الملف: ${names}. فعّل «تضمين الطبقات المخفية» إن كانت مطلوبة.`
+        ? tr("تم تضمين طبقات مجمّدة/مطفأة حسب اختيارك: {0}.", [names])
+        : tr("تم استبعاد طبقات مجمّدة/مطفأة في الملف: {0}. فعّل «تضمين الطبقات المخفية» إن كانت مطلوبة.", [names])
     );
   }
   const duplicates = [...duplicateMap.values()];
   if (duplicates.length > 0) {
     const total = duplicates.reduce((s, d) => s + d.count, 0);
     warnings.push(
-      `تم حذف ${total} عنصر مكرر تماماً (نفس الإحداثيات على نفس الطبقة) حتى لا تُحسب الكمية مرتين: ` +
-        duplicates.map((d) => `${d.layer} — ${d.kind} ×${d.count}`).join("، ") + "."
+      tr("تم حذف {0} عنصر مكرر تماماً (نفس الإحداثيات على نفس الطبقة) حتى لا تُحسب الكمية مرتين: ", [total]) +
+        duplicates.map((d) => `${d.layer} — ${d.kind} ×${d.count}`).join(tr("، ")) + "."
     );
   }
   const encodingSuspects: string[] = [];
@@ -1226,12 +1227,12 @@ export function analyzeParsedDxfObject(parsed: any, options: AnalyzeOptions = {}
     }
   }
   if (encodingSuspects.length > 0) {
-    warnings.push("نصوص أو أسماء طبقات تبدو مقروءة بترميز خاطئ (رموز غريبة). أعد حفظ الملف بصيغة DXF بترميز UTF-8 أو ASCII.");
+    warnings.push(tr("نصوص أو أسماء طبقات تبدو مقروءة بترميز خاطئ (رموز غريبة). أعد حفظ الملف بصيغة DXF بترميز UTF-8 أو ASCII."));
   }
 
   const layersList = Object.values(layersMap);
 
-  const summaryText = `ملف أوتوكاد DXF: إجمالي ${entities.length} عنصر هندسي عبر ${layersList.length} طبقة. تم رصد ${detectedBlocks.length} نوع بلوك تكرار و ${closedAreas.length} مسطح مغلق.`;
+  const summaryText = tr("ملف أوتوكاد DXF: إجمالي {0} عنصر هندسي عبر {1} طبقة. تم رصد {2} نوع بلوك تكرار و {3} مسطح مغلق.", [entities.length, layersList.length, detectedBlocks.length, closedAreas.length]);
 
   return {
     unitInfo: resolvedUnitInfo,
@@ -1300,7 +1301,7 @@ export function extractEngineeringQuantitiesFromDxf(
   const effectiveScale = typeof unitScaleFactor === "number" && unitScaleFactor > 0 ? unitScaleFactor : (parsedDxf.unitInfo?.toMeters ?? 1);
   const results: ExtractedCadQuantity[] = [];
   // Every quantity says which drawing unit it was converted from, so a wrong unit is visible on the line itself.
-  const unitNote = ` (وحدة الرسم: ${typeof unitScaleFactor === "number" && unitScaleFactor > 0 ? `معامل ${unitScaleFactor} م` : parsedDxf.unitInfo?.name || "متر"}، الطول × ${effectiveScale}، المساحة × ${effectiveScale}²)`;
+  const unitNote = tr(" (وحدة الرسم: {0}، الطول × {1}، المساحة × {2}²)", [typeof unitScaleFactor === "number" && unitScaleFactor > 0 ? tr("معامل {0} م", [unitScaleFactor]) : parsedDxf.unitInfo?.name || tr("متر"), effectiveScale, effectiveScale]);
 
   // Read only explicit thickness annotations from CAD text. Do not infer missing
   // dimensions from drawing appearance or use generic construction defaults.
@@ -1338,7 +1339,7 @@ export function extractEngineeringQuantitiesFromDxf(
     const blockUpper = block.name.trim().toUpperCase();
     const token = blockUpper.replace(/[\s-]+/g, "_");
     let category: TradeCategory = "أعمال متنوعة أخرى";
-    let desc = `بلوك أوتوكاد (${block.name})؛ التصنيف يحتاج مراجعة`;
+    let desc = tr("بلوك أوتوكاد ({0})؛ التصنيف يحتاج مراجعة", [block.name]);
 
     // Strictly separate Steel I-Beam columns from Reinforced Concrete columns
     if (
@@ -1346,39 +1347,39 @@ export function extractEngineeringQuantitiesFromDxf(
       /(عمود.*حديد|عمود.*ايبيم|عمود.*أيبيم|ايبيم|أيبيم|ستيل)/.test(blockUpper)
     ) {
       category = "أعمال الهياكل المعدنية والهناجر";
-      desc = `عمود هيكل معدني (أيبيم) نموذج (${block.name}) — مفصول عن الأعمدة الخرسانية؛ الارتفاع ووزن المتر يؤخذ من الجدول`;
+      desc = tr("عمود هيكل معدني (أيبيم) نموذج ({0}) — مفصول عن الأعمدة الخرسانية؛ الارتفاع ووزن المتر يؤخذ من الجدول", [block.name]);
     } else if (
       /^(BP|BASE_?PLATE|ANCHOR|BOLT|AB)(_|$|[0-9])/.test(token) ||
       /(بيس.*بليت|جاويط|مسمار.*تثبيت)/.test(blockUpper)
     ) {
       category = "أعمال الهياكل المعدنية والهناجر";
-      desc = `بيس بليت / جاويط تثبيت هيكل معدني نموذج (${block.name})`;
+      desc = tr("بيس بليت / جاويط تثبيت هيكل معدني نموذج ({0})", [block.name]);
     } else if (
       /^(RS|ROLL|SHUTTER|HANGAR_?DOOR)(_|$|[0-9])/.test(token) ||
       /(رول.*شتر|باب.*هنجر|باب.*مستودع)/.test(blockUpper)
     ) {
       category = "أعمال الأبواب والشبابيك والألمنيوم";
-      desc = `باب رول شتر / باب مستودع نموذج (${block.name})`;
+      desc = tr("باب رول شتر / باب مستودع نموذج ({0})", [block.name]);
     } else if (/^(RC_?COL|COL(UMN)?(_|$)|C[0-9]{1,2}$)|عمود/.test(token)) {
       category = "أعمال خرسانية مسلحة وعادية";
-      desc = `عمود خرساني مسلح نموذج (${block.name}) — مفصول عن عمدان الأيبيم؛ القطاع والارتفاع يؤخذان من الجدول`;
+      desc = tr("عمود خرساني مسلح نموذج ({0}) — مفصول عن عمدان الأيبيم؛ القطاع والارتفاع يؤخذان من الجدول", [block.name]);
     } else if (/^(DOOR(_|$)|D[0-9]{1,2}$)|باب/.test(token)) {
       category = "أعمال الأبواب والشبابيك والألمنيوم";
-      desc = `باب معماري نموذج (${block.name})؛ المقاس يؤخذ من الجدول أو الأبعاد`;
+      desc = tr("باب معماري نموذج ({0})؛ المقاس يؤخذ من الجدول أو الأبعاد", [block.name]);
     } else if (/^(WIN(DOW)?(_|$)|W[0-9]{1,2}$)|شباك/.test(token)) {
       category = "أعمال الأبواب والشبابيك والألمنيوم";
-      desc = `شباك معماري نموذج (${block.name})؛ المقاس يؤخذ من الجدول أو الأبعاد`;
+      desc = tr("شباك معماري نموذج ({0})؛ المقاس يؤخذ من الجدول أو الأبعاد", [block.name]);
     } else if (/^(LIGHT|LAMP|SWITCH|SOCKET)(_|$)|إنارة/.test(token)) {
       category = "أعمال التمديدات الكهربائية والإنارة";
-      desc = `عنصر كهربائي نموذج (${block.name})؛ النوع يحتاج مطابقة الرمز`;
+      desc = tr("عنصر كهربائي نموذج ({0})؛ النوع يحتاج مطابقة الرمز", [block.name]);
     } else if (/^(MH|MANHOLE|VALVE)(_|$)|غرفة|صحي/.test(token)) {
       category = "أعمال التغذية والصرف الصحي";
-      desc = `عنصر صحي/غرفة تفتيش نموذج (${block.name})؛ المقاسات غير مستنتجة من الاسم`;
+      desc = tr("عنصر صحي/غرفة تفتيش نموذج ({0})؛ المقاسات غير مستنتجة من الاسم", [block.name]);
     }
 
     if (blockRule?.category) {
       category = blockRule.category as TradeCategory;
-      desc = `بلوك أوتوكاد (${block.name}) — تصنيف حسب قاعدتك (${blockRule.match})`;
+      desc = tr("بلوك أوتوكاد ({0}) — تصنيف حسب قاعدتك ({1})", [block.name, blockRule.match]);
     }
 
     const recognized = Boolean(blockRule) || category !== "أعمال متنوعة أخرى";
@@ -1393,7 +1394,7 @@ export function extractEngineeringQuantitiesFromDxf(
       name: block.name,
       value: block.count,
       unit: "عدد",
-      formula: `تكرار البلوك في المخطط = ${block.count} عدد`,
+      formula: tr("تكرار البلوك في المخطط = {0} عدد", [block.count]),
       count: block.count,
       suggestedCategory: category,
       entityCount: block.count,
@@ -1415,63 +1416,63 @@ export function extractEngineeringQuantitiesFromDxf(
       const norm = normalizeLayerName(layer.name);
       const has = (...words: string[]) => layerHasAny(norm, words);
       let category: TradeCategory | string = "أعمال الأرضيات والرخام والبورسلين";
-      let desc = `مسطح ومساحة طبقة (${layer.name})`;
+      let desc = tr("مسطح ومساحة طبقة ({0})", [layer.name]);
       let isVolumeCandidate = false;
       let depth = 0;
 
       if (rule && rule.category) {
         category = rule.category;
-        desc = `مسطح طبقة (${layer.name}) — تصنيف حسب قاعدتك (${rule.match})`;
+        desc = tr("مسطح طبقة ({0}) — تصنيف حسب قاعدتك ({1})", [layer.name, rule.match]);
       } else if (has("SHINKO", "PANEL", "SANDWICH", "CLAD*", "SHEETING", "SHEET", "شينكو", "شنكو", "بانل", "ساندوتش", "صاج")) {
         category = "أعمال الساندوتش بانل والكلادينج";
-        desc = `توريد وتركيب شينكو / ساندوتش بانل مسطح طبقة (${layer.name})`;
+        desc = tr("توريد وتركيب شينكو / ساندوتش بانل مسطح طبقة ({0})", [layer.name]);
       } else if (has("EXCAV*", "BACKFILL", "حفر", "ردم")) {
         category = "أعمال الحفر والردم والأساسات";
-        desc = `مسطح حفر / ردم للأساسات (${layer.name})`;
+        desc = tr("مسطح حفر / ردم للأساسات ({0})", [layer.name]);
       } else if (has("BLIND*", "LEAN", "PC", "نظافة", "نظافه", "خرسانة عادية")) {
         category = CONCRETE;
-        desc = `خرسانة نظافة (صبة عادية) أسفل القواعد (${layer.name})؛ السمك غير محدد، لا يمكن حساب حجم الخرسانة`;
+        desc = tr("خرسانة نظافة (صبة عادية) أسفل القواعد ({0})؛ السمك غير محدد، لا يمكن حساب حجم الخرسانة", [layer.name]);
         isVolumeCandidate = true;
         depth = blindingDepthM;
       } else if (
         has("SOG", "SLAB_ON_GRADE", "GROUND_SLAB", "FLOOR_SLAB", "FLOOR_CONC*", "صبة أرضية", "صبة ارضية", "خرسانة أرضية", "خرسانة ارضية", "أرضية خرسانية")
       ) {
         category = CONCRETE;
-        desc = `خرسانة الأرضية (Slab on Grade) بطبقة (${layer.name})؛ السمك غير محدد، لا يمكن حساب حجم الخرسانة`;
+        desc = tr("خرسانة الأرضية (Slab on Grade) بطبقة ({0})؛ السمك غير محدد، لا يمكن حساب حجم الخرسانة", [layer.name]);
         isVolumeCandidate = true;
         depth = floorSlabDepthM;
       } else if (has("STEEL_COL*", "ST_COL*", "H_COL*", "IPE_COL*", "عمدان حديد", "أعمدة حديد")) {
         category = STEEL_WORKS;
-        desc = `مواقع عمدان الهيكل المعدني (أيبيم) بطبقة (${layer.name})`;
+        desc = tr("مواقع عمدان الهيكل المعدني (أيبيم) بطبقة ({0})", [layer.name]);
       } else if (has("BASE_PLATE", "BASEPLATE", "BP#", "ANCHOR*", "بيس بليت")) {
         category = STEEL_WORKS;
-        desc = `بيس بليت / جاويط تثبيت هيكل معدني بطبقة (${layer.name})`;
+        desc = tr("بيس بليت / جاويط تثبيت هيكل معدني بطبقة ({0})", [layer.name]);
       } else if (has("NECK", "PEDESTAL", "رقاب")) {
         category = CONCRETE;
-        desc = `رقاب أعمدة خرسانية (${layer.name})`;
+        desc = tr("رقاب أعمدة خرسانية ({0})", [layer.name]);
       } else if (has("SLAB", "ROOF", "بلاطة", "سقف")) {
         category = CONCRETE;
-        desc = `مسطح بلاطة سقف (${layer.name})؛ السمك غير محدد، لا يمكن حساب حجم الخرسانة`;
+        desc = tr("مسطح بلاطة سقف ({0})؛ السمك غير محدد، لا يمكن حساب حجم الخرسانة", [layer.name]);
         isVolumeCandidate = true;
         depth = slabDepthM;
       } else if (has("FOOT*", "FOUND*", "FND", "BASE", "قاعدة", "قواعد")) {
         category = CONCRETE;
-        desc = `مسطح قواعد/أساسات (${layer.name})؛ العمق غير محدد، لا يمكن حساب حجم الخرسانة`;
+        desc = tr("مسطح قواعد/أساسات ({0})؛ العمق غير محدد، لا يمكن حساب حجم الخرسانة", [layer.name]);
         isVolumeCandidate = true;
         depth = footingDepthM;
       } else if (has("INSUL*", "WATERPROOF*", "WATER_PROOF*", "DAMP*", "MEMBRANE", "عزل")) {
         category = "أعمال العزل المائي والحراري";
-        desc = `عزل مائي وحراري مسطح طبقة (${layer.name})`;
+        desc = tr("عزل مائي وحراري مسطح طبقة ({0})", [layer.name]);
       } else if (has("FINISH*", "TILE*", "ROOM", "FLOORING", "أرضيات", "بلاط")) {
         category = "أعمال الأرضيات والرخام والبورسلين";
-        desc = `أرضيات وتشطيبات مسطحات الغرف (${layer.name})`;
+        desc = tr("أرضيات وتشطيبات مسطحات الغرف ({0})", [layer.name]);
       }
 
       // Nothing recognised this layer. Don't call it "floors" (that put wall/column outlines into the
       // marble section): skip plan areas of wall/column layers (they are counted by length / number
       // elsewhere) and leave any other unknown layer unticked under "other" for the user to decide.
       const DEFAULT_CAT = "أعمال الأرضيات والرخام والبورسلين";
-      const unrecognised = !rule && category === DEFAULT_CAT && desc.startsWith("مسطح ومساحة طبقة");
+      const unrecognised = !rule && category === DEFAULT_CAT && (desc.startsWith("مسطح ومساحة طبقة") || (isEn() && desc.startsWith("Layer surface area")));
       if (unrecognised) {
         if (has("WALL*", ...COLUMN_WORDS, "جدار", "جدران", "حائط", "عمود", "اعمدة", "أعمدة", "عمدان")) return;
         category = "أعمال متنوعة أخرى";
@@ -1484,17 +1485,17 @@ export function extractEngineeringQuantitiesFromDxf(
           id: `cad-vol-${idx}`,
           type: "volume",
           layer: layer.name,
-          name: `${layer.name} (حجم خرسانة)`,
+          name: tr("{0} (حجم خرسانة)", [layer.name]),
           value: Number(volume.toFixed(2)),
           unit: "م³",
-          formula: `المساحة (${area.toFixed(2)} م²) × السُمك (${depth.toFixed(2)} م) = ${volume.toFixed(2)} م³`,
+          formula: tr("المساحة ({0} م²) × السُمك ({1} م) = {2} م³", [area.toFixed(2), depth.toFixed(2), volume.toFixed(2)]),
           count: layer.closedPolylinesCount || 1,
           height: depth,
           length: Number(Math.sqrt(area).toFixed(2)),
           width: Number(Math.sqrt(area).toFixed(2)),
           suggestedCategory: category,
           entityCount: layer.entityCount,
-          description: desc.replace(/؛ (السمك|العمق) غير محدد، لا يمكن حساب حجم الخرسانة/, (_m, w) => `؛ ${w} ${depth} م (من إدخالك أو من ملاحظة اللوحة)`),
+          description: desc.replace(isEn() ? /؛ (السمك|العمق) غير محدد، لا يمكن حساب حجم الخرسانة|; (thickness|depth) not set, the concrete volume cannot be calculated/ : /؛ (السمك|العمق) غير محدد، لا يمكن حساب حجم الخرسانة/, (_m, w, w2) => tr("؛ {0} {1} م (من إدخالك أو من ملاحظة اللوحة)", [w ?? w2, depth])),
           selected: true,
         });
       } else {
@@ -1502,10 +1503,10 @@ export function extractEngineeringQuantitiesFromDxf(
           id: `cad-area-${idx}`,
           type: "area",
           layer: layer.name,
-          name: `${layer.name} (مسطح)`,
+          name: tr("{0} (مسطح)", [layer.name]),
           value: Number(area.toFixed(2)),
           unit: "م²",
-          formula: `مجموع مساحات الأشكال المغلقة في الطبقة = ${area.toFixed(2)} م²${unitNote}`,
+          formula: tr("مجموع مساحات الأشكال المغلقة في الطبقة = {0} م²{1}", [area.toFixed(2), unitNote]),
           count: layer.closedPolylinesCount || 1,
           length: Number(Math.sqrt(area).toFixed(2)),
           width: Number(Math.sqrt(area).toFixed(2)),
@@ -1526,21 +1527,21 @@ export function extractEngineeringQuantitiesFromDxf(
     const n = layer.closedPolylinesCount || 0;
     if (n < 2) return;
     const norm = normalizeLayerName(layer.name);
-    const isCol = layerHasAny(norm, [...COLUMN_WORDS, "عمود", "اعمدة", "أعمدة", "عمدان"]);
+    const isCol = layerHasAny(norm, [...COLUMN_WORDS, tr("عمود"), tr("اعمدة"), tr("أعمدة"), tr("عمدان")]);
     const isFoot = layerHasAny(norm, ["FOOT*", "FOUND*", "FND", "قاعدة", "قواعد"]);
     if (!isCol && !isFoot) return;
     results.push({
       id: `cad-autocount-${idx}`,
       type: "count",
       layer: layer.name,
-      name: `${layer.name} (عدد)`,
+      name: tr("{0} (عدد)", [layer.name]),
       value: n,
       unit: "عدد",
-      formula: `عدد الأشكال المغلقة في الطبقة = ${n}`,
+      formula: tr("عدد الأشكال المغلقة في الطبقة = {0}", [n]),
       count: n,
       suggestedCategory: "أعمال خرسانية مسلحة وعادية",
       entityCount: layer.entityCount,
-      description: isCol ? `عدد الأعمدة (${layer.name})` : `عدد القواعد (${layer.name})`,
+      description: isCol ? tr("عدد الأعمدة ({0})", [layer.name]) : tr("عدد القواعد ({0})", [layer.name]),
       selected: true,
     });
   });
@@ -1555,14 +1556,14 @@ export function extractEngineeringQuantitiesFromDxf(
       id: `cad-layercount-${idx}`,
       type: "count",
       layer: layer.name,
-      name: `${layer.name} (عدد)`,
+      name: tr("{0} (عدد)", [layer.name]),
       value: n,
       unit: "عدد",
-      formula: `عدد العناصر المغلقة في الطبقة = ${n}`,
+      formula: tr("عدد العناصر المغلقة في الطبقة = {0}", [n]),
       count: n,
       suggestedCategory: rule.category || "أعمال متنوعة أخرى",
       entityCount: layer.entityCount,
-      description: `عدد عناصر طبقة (${layer.name}) — حسب قاعدتك (${rule.match})`,
+      description: tr("عدد عناصر طبقة ({0}) — حسب قاعدتك ({1})", [layer.name, rule.match]),
       selected: true,
     });
   });
@@ -1577,13 +1578,13 @@ export function extractEngineeringQuantitiesFromDxf(
     const norm = normalizeLayerName(layer.name);
     const has = (...words: string[]) => layerHasAny(norm, words);
     let category: TradeCategory | string = "أعمال متنوعة أخرى";
-    let desc = `طول مسار عناصر طبقة (${layer.name})`;
+    let desc = tr("طول مسار عناصر طبقة ({0})", [layer.name]);
     let isWall = false;
     let acceptsClosedPerimeter = false;
 
     if (rule && rule.category) {
       category = rule.category;
-      desc = `طول مسار طبقة (${layer.name}) — تصنيف حسب قاعدتك (${rule.match})`;
+      desc = tr("طول مسار طبقة ({0}) — تصنيف حسب قاعدتك ({1})", [layer.name, rule.match]);
       isWall = /مباني|بلوك/.test(rule.category);
     } else if (has("WALL", "BRICK*", "BLOCK", "CMU", "MASONRY", "مباني", "بلوك", "طابوق", "جدران", "جدار")) {
       isWall = true;
@@ -1591,31 +1592,31 @@ export function extractEngineeringQuantitiesFromDxf(
       category = "أعمال المباني والبلوك";
     } else if (has("REBAR*", "REINF*", "تسليح")) {
       category = "أعمال حديد التسليح";
-      desc = `أطوال أسياخ حديد التسليح (${layer.name})`;
+      desc = tr("أطوال أسياخ حديد التسليح ({0})", [layer.name]);
     } else if (has("TUBE*", "SHS#", "RHS#", "PURLIN*", "GIRT*", "تيوب", "مدادات")) {
       category = STEEL_WORKS;
-      desc = `أطوال التيوبات / المدادات المعدنية (${layer.name})`;
+      desc = tr("أطوال التيوبات / المدادات المعدنية ({0})", [layer.name]);
     } else if (
       has("STEEL", "IPE#", "HEB#", "HEA#", "UPN#", "RAFTER*", "TRUSS*", "HANGAR*", "هنجر", "هيكل", "أبيام", "ابيام")
     ) {
       category = STEEL_WORKS;
-      desc = `أطوال الأبيام والهياكل المعدنية للمستودع (${layer.name})`;
+      desc = tr("أطوال الأبيام والهياكل المعدنية للمستودع ({0})", [layer.name]);
     } else if (
       has("MIDA*", "GROUND_BEAM*", "GRADE_BEAM*", "TIE_BEAM*", "GB#", "TB#", "ميدة", "ميدات", "ميده")
     ) {
       acceptsClosedPerimeter = true;
       category = CONCRETE;
-      desc = `أطوال الميدات الخرسانية الأرضية (${layer.name})`;
+      desc = tr("أطوال الميدات الخرسانية الأرضية ({0})", [layer.name]);
     } else if (has("BEAM*", "DROP_BEAM", "كمرات", "كمرة")) {
       acceptsClosedPerimeter = true;
       category = CONCRETE;
-      desc = `أطوال الكمرات الساقطة والرابطة (${layer.name})`;
+      desc = tr("أطوال الكمرات الساقطة والرابطة ({0})", [layer.name]);
     } else if (has("PIPE*", "DRAIN*", "SEWER*", "SEWAGE", "WATER_SUPPLY", "PLUMB*", "SANITARY", "مواسير")) {
       category = "أعمال التغذية والصرف الصحي";
-      desc = `أطوال خطوط ومسارات التمديدات والمواسير (${layer.name})`;
+      desc = tr("أطوال خطوط ومسارات التمديدات والمواسير ({0})", [layer.name]);
     } else if (has("CABLE*", "CONDUIT*", "كهرباء")) {
       category = "أعمال التمديدات الكهربائية والإنارة";
-      desc = `أطوال مواسير ومسارات التمديدات الكهربائية (${layer.name})`;
+      desc = tr("أطوال مواسير ومسارات التمديدات الكهربائية ({0})", [layer.name]);
     }
 
     // An explicit choice wins; otherwise detect walls drawn as two parallel lines from the geometry itself.
@@ -1630,23 +1631,23 @@ export function extractEngineeringQuantitiesFromDxf(
     const rawLen = (openLen + closedLen) / divisor;
     if (rawLen <= 1.0) return;
 
-    const divisorNote = divisor === 2 ? (autoDouble ? " ÷ 2 (اكتُشف أن الجدران مرسومة بخطين متوازيين)" : " ÷ 2 (جدران بخطين متوازيين)") : "";
-    const closedNote = closedLen > 0 ? ` (شاملة محيط الأشكال المغلقة ${closedLen.toFixed(2)} م)` : "";
+    const divisorNote = divisor === 2 ? (autoDouble ? tr(" ÷ 2 (اكتُشف أن الجدران مرسومة بخطين متوازيين)") : tr(" ÷ 2 (جدران بخطين متوازيين)")) : "";
+    const closedNote = closedLen > 0 ? tr(" (شاملة محيط الأشكال المغلقة {0} م)", [closedLen.toFixed(2)]) : "";
 
     if (isWall) {
       desc = defaultWallHeight > 0
-        ? `أطوال الجدران والطابوق/البلوك بطبقة (${layer.name}) بارتفاع ${defaultWallHeight} م`
-        : `أطوال الجدران والطابوق/البلوك بطبقة (${layer.name})؛ الارتفاع غير محدد`;
+        ? tr("أطوال الجدران والطابوق/البلوك بطبقة ({0}) بارتفاع {1} م", [layer.name, defaultWallHeight])
+        : tr("أطوال الجدران والطابوق/البلوك بطبقة ({0})؛ الارتفاع غير محدد", [layer.name]);
       if (defaultWallHeight > 0) {
         const wallArea = rawLen * defaultWallHeight;
         results.push({
           id: `cad-wall-area-${idx}`,
           type: "area",
           layer: layer.name,
-          name: `${layer.name} (مسطح جدران وطابوق)`,
+          name: tr("{0} (مسطح جدران وطابوق)", [layer.name]),
           value: Number(wallArea.toFixed(2)),
           unit: "م²",
-          formula: `الطول الكلي (${rawLen.toFixed(2)} م.ط${divisorNote}) × الارتفاع (${defaultWallHeight} م) = ${wallArea.toFixed(2)} م²`,
+          formula: tr("الطول الكلي ({0} م.ط{1}) × الارتفاع ({2} م) = {3} م²", [rawLen.toFixed(2), divisorNote, defaultWallHeight, wallArea.toFixed(2)]),
           count: 1,
           length: Number(rawLen.toFixed(2)),
           height: defaultWallHeight,
@@ -1662,10 +1663,10 @@ export function extractEngineeringQuantitiesFromDxf(
       id: `cad-linear-${idx}`,
       type: "linear",
       layer: layer.name,
-      name: `${layer.name} (طول خطي)`,
+      name: tr("{0} (طول خطي)", [layer.name]),
       value: Number(rawLen.toFixed(2)),
       unit: "م.ط",
-      formula: `إجمالي الأطوال الخطية لخطوط وبولي لاين الطبقة${divisorNote}${closedNote} = ${rawLen.toFixed(2)} م.ط${unitNote}`,
+      formula: tr("إجمالي الأطوال الخطية لخطوط وبولي لاين الطبقة{0}{1} = {2} م.ط{3}", [divisorNote, closedNote, rawLen.toFixed(2), unitNote]),
       count: 1,
       length: Number(rawLen.toFixed(2)),
       suggestedCategory: category,
@@ -1673,7 +1674,7 @@ export function extractEngineeringQuantitiesFromDxf(
       description: desc,
       // A layer nothing recognised (no rule, no known trade word) is offered but not ticked,
       // so one drawing with 300 layers cannot flood the table with 300 lines.
-      selected: !(desc.startsWith("طول مسار عناصر طبقة") && !rule),
+      selected: !((desc.startsWith("طول مسار عناصر طبقة") || (isEn() && desc.startsWith("Path length of layer elements"))) && !rule),
     });
   });
 
@@ -1719,13 +1720,13 @@ export interface ExtractionAudit {
 
 /** One-line Arabic summary, e.g. "ثقة متوسطة — 2 تحذير". */
 export function summarizeAudit(a: ExtractionAudit): string {
-  const conf = a.confidence === "high" ? "عالية" : a.confidence === "medium" ? "متوسطة" : "منخفضة";
+  const conf = a.confidence === "high" ? tr("عالية") : a.confidence === "medium" ? tr("متوسطة") : tr("منخفضة");
   const warns = a.checks.filter((c) => c.level === "warn").length;
   const errs = a.checks.filter((c) => c.level === "error").length;
   const parts: string[] = [];
-  if (errs) parts.push(`${errs} خطأ`);
-  if (warns) parts.push(`${warns} تحذير`);
-  return `ثقة ${conf}${parts.length ? " — " + parts.join("، ") : ""} — تغطية ${Math.round(a.coveragePct)}%`;
+  if (errs) parts.push(tr("{0} خطأ", [errs]));
+  if (warns) parts.push(tr("{0} تحذير", [warns]));
+  return tr("ثقة {0}{1} — تغطية {2}%", [conf, parts.length ? " — " + parts.join(tr("، ")) : "", Math.round(a.coveragePct)]);
 }
 
 export function auditExtraction(
@@ -1751,10 +1752,10 @@ export function auditExtraction(
 
   // --- units ---
   if (parsed.unitInfo?.guessed && !unitConfirmed) {
-    add("unit_guessed", "warn", `وحدة الرسم مُخمَّنة (${parsed.unitInfo.name}) ولم تُؤكَّد. خطأ الوحدة يضرب الكميات بعشرة أو ألف.`);
+    add("unit_guessed", "warn", tr("وحدة الرسم مُخمَّنة ({0}) ولم تُؤكَّد. خطأ الوحدة يضرب الكميات بعشرة أو ألف.", [parsed.unitInfo.name]));
   }
   if (parsed.insunitsMissing) {
-    add("insunits_missing", "info", "الملف لا يحدد وحدة الرسم ($INSUNITS غير موجود).");
+    add("insunits_missing", "info", tr("الملف لا يحدد وحدة الرسم ($INSUNITS غير موجود)."));
   }
   const spanM = span * scale;
   const explicitUnit = !parsed.unitInfo?.guessed && !parsed.insunitsMissing;
@@ -1763,13 +1764,13 @@ export function auditExtraction(
     add(
       "implausible_span",
       "warn",
-      `الرسم يمتد ≈ ${spanM.toFixed(0)} م — غالباً عدة لوحات متجاورة في ملف واحد. الكميات تجمع كل اللوحات معاً؛ راجع كل طبقة قبل الاعتماد.`
+      tr("الرسم يمتد ≈ {0} م — غالباً عدة لوحات متجاورة في ملف واحد. الكميات تجمع كل اللوحات معاً؛ راجع كل طبقة قبل الاعتماد.", [spanM.toFixed(0)])
     );
   } else if (!(spanM >= 1) || spanM > 2000) {
     add(
       "implausible_span",
       "error",
-      `أكبر بُعد في الرسم ≈ ${spanM >= 1000 ? spanM.toFixed(0) : spanM.toFixed(2)} م بعد تحويل الوحدة — غير معقول لمشروع إنشائي؛ غالباً الوحدة خاطئة.`
+      tr("أكبر بُعد في الرسم ≈ {0} م بعد تحويل الوحدة — غير معقول لمشروع إنشائي؛ غالباً الوحدة خاطئة.", [spanM >= 1000 ? spanM.toFixed(0) : spanM.toFixed(2)])
     );
   }
 
@@ -1780,16 +1781,16 @@ export function auditExtraction(
     add(
       "area_exceeds_bbox",
       "error",
-      "مساحة أشكال مغلقة على طبقة تتجاوز 1.5× مساحة حدود الرسم — يعني تكراراً أو أشكالاً متراكبة أو خطأ في الوحدة.",
-      bigLayers.map((l) => l.name).join("، ")
+      tr("مساحة أشكال مغلقة على طبقة تتجاوز 1.5× مساحة حدود الرسم — يعني تكراراً أو أشكالاً متراكبة أو خطأ في الوحدة."),
+      bigLayers.map((l) => l.name).join(tr("، "))
     );
   }
   if (parsed.overlaps && parsed.overlaps.length > 0) {
     add(
       "nested_overlap",
       "warn",
-      "أشكال مغلقة متداخلة أو متقاربة جداً على نفس الطبقة قد تُحسب مساحتها مرتين.",
-      parsed.overlaps.map((o) => `${o.layer} (داخلي ${o.nested}، مكرر ${o.duplicates})`).join("، ")
+      tr("أشكال مغلقة متداخلة أو متقاربة جداً على نفس الطبقة قد تُحسب مساحتها مرتين."),
+      parsed.overlaps.map((o) => tr("{0} (داخلي {1}، مكرر {2})", [o.layer, o.nested, o.duplicates])).join(tr("، "))
     );
   }
 
@@ -1799,9 +1800,9 @@ export function auditExtraction(
       "hidden_layers",
       "warn",
       parsed.hiddenLayersIncluded
-        ? "تم تضمين طبقات مجمّدة/مطفأة بناءً على اختيارك."
-        : "تم استبعاد طبقات مجمّدة/مطفأة — تأكد أنها فعلاً غير مطلوبة.",
-      parsed.hiddenLayers.map((h) => `${h.name} (${h.entityCount})`).join("، ")
+        ? tr("تم تضمين طبقات مجمّدة/مطفأة بناءً على اختيارك.")
+        : tr("تم استبعاد طبقات مجمّدة/مطفأة — تأكد أنها فعلاً غير مطلوبة."),
+      parsed.hiddenLayers.map((h) => `${h.name} (${h.entityCount})`).join(tr("، "))
     );
   }
   if (parsed.duplicates && parsed.duplicates.length > 0) {
@@ -1809,44 +1810,44 @@ export function auditExtraction(
     add(
       "duplicates_removed",
       "warn",
-      `حُذف ${total} عنصر مكرر تماماً (احتُسب مرة واحدة).`,
-      parsed.duplicates.map((d) => `${d.layer}/${d.kind}×${d.count}`).join("، ")
+      tr("حُذف {0} عنصر مكرر تماماً (احتُسب مرة واحدة).", [total]),
+      parsed.duplicates.map((d) => `${d.layer}/${d.kind}×${d.count}`).join(tr("، "))
     );
   }
   if ((parsed.skippedPaperSpaceCount || 0) > 0) {
-    add("paper_space_skipped", "info", `تم تجاهل ${parsed.skippedPaperSpaceCount} عنصر من فراغ الورقة (Paper Space).`);
+    add("paper_space_skipped", "info", tr("تم تجاهل {0} عنصر من فراغ الورقة (Paper Space).", [parsed.skippedPaperSpaceCount]));
   }
   if (parsed.encodingSuspects && parsed.encodingSuspects.length > 0) {
     add(
       "text_encoding",
       "error",
-      "نصوص/أسماء طبقات مقروءة بترميز خاطئ — التصنيف حسب الاسم لن يعمل. أعد حفظ الملف DXF بترميز UTF-8 أو ASCII.",
+      tr("نصوص/أسماء طبقات مقروءة بترميز خاطئ — التصنيف حسب الاسم لن يعمل. أعد حفظ الملف DXF بترميز UTF-8 أو ASCII."),
       parsed.encodingSuspects.join(" | ")
     );
   }
 
   // --- missing inputs ---
-  const noThickness = extracted.filter((e) => e.type === "area" && /(السمك|العمق) غير محدد/.test(e.description || ""));
+  const noThickness = extracted.filter((e) => e.type === "area" && (isEn() ? /(السمك|العمق) غير محدد|(thickness|depth) not set/ : /(السمك|العمق) غير محدد/).test(e.description || ""));
   if (noThickness.length > 0) {
     add(
       "missing_thickness",
       "warn",
-      "طبقات خرسانية (بلاطة/قواعد/نظافة/أرضية) لها مساحة بلا سُمك — لن يظهر حجم الخرسانة (م³).",
-      noThickness.map((e) => e.layer).join("، ")
+      tr("طبقات خرسانية (بلاطة/قواعد/نظافة/أرضية) لها مساحة بلا سُمك — لن يظهر حجم الخرسانة (م³)."),
+      noThickness.map((e) => e.layer).join(tr("، "))
     );
   }
-  const noHeight = extracted.filter((e) => e.type === "linear" && /الارتفاع غير محدد/.test(e.description || ""));
+  const noHeight = extracted.filter((e) => e.type === "linear" && (isEn() ? /الارتفاع غير محدد|height not set/ : /الارتفاع غير محدد/).test(e.description || ""));
   if (noHeight.length > 0) {
     add(
       "wall_no_height",
       "warn",
-      "طبقات جدران بلا ارتفاع — لن تُحسب مساحة المباني/اللياسة (م²).",
-      noHeight.map((e) => e.layer).join("، ")
+      tr("طبقات جدران بلا ارتفاع — لن تُحسب مساحة المباني/اللياسة (م²)."),
+      noHeight.map((e) => e.layer).join(tr("، "))
     );
   }
 
   // --- classification coverage ---
-  const FALLBACK = /^(مسطح ومساحة طبقة|طول مسار عناصر طبقة)/;
+  const FALLBACK = isEn() ? /^(مسطح ومساحة طبقة|طول مسار عناصر طبقة|Layer surface area|Path length of layer elements)/ : /^(مسطح ومساحة طبقة|طول مسار عناصر طبقة)/;
   const unclassSet = new Set<string>();
   for (const e of extracted) {
     if ((e.type === "area" || e.type === "linear") && FALLBACK.test(e.description || "")) unclassSet.add(e.layer);
@@ -1878,12 +1879,12 @@ export function auditExtraction(
     add(
       "unclassified_large",
       "warn",
-      "طبقات غير مصنّفة تحمل أكثر من 5% من إجمالي المساحة/الطول — صنّفها بقاعدة طبقة قبل الاعتماد.",
-      bigUnclassified.map((u) => u.layer).join("، ")
+      tr("طبقات غير مصنّفة تحمل أكثر من 5% من إجمالي المساحة/الطول — صنّفها بقاعدة طبقة قبل الاعتماد."),
+      bigUnclassified.map((u) => u.layer).join(tr("، "))
     );
   }
   if (extracted.length === 0) {
-    add("nothing_extracted", "error", "لم تُستخرج أي كمية من هذا الملف — تحقق من الوحدة والطبقات وقواعد التصنيف.");
+    add("nothing_extracted", "error", tr("لم تُستخرج أي كمية من هذا الملف — تحقق من الوحدة والطبقات وقواعد التصنيف."));
   }
 
   const hasErr = checks.some((c) => c.level === "error");

@@ -1,5 +1,6 @@
 import { PROJECT_SCHEMA_VERSION, ProjectRecord } from "../types";
 import { overallProgress } from "./projectExecution";
+import { t } from "../i18n";
 
 /** An empty project: the first thing it asks for is the drawing. Client, currency and tax are set later in its settings. */
 export function newProjectRecord(existingCount: number, name = "", client = ""): ProjectRecord {
@@ -7,13 +8,13 @@ export function newProjectRecord(existingCount: number, name = "", client = ""):
   return {
     id: `prj-${Date.now()}`,
     metadata: {
-      projectName: name.trim() || "مشروع جديد",
+      projectName: name.trim() || t("مشروع جديد"),
       projectCode: `PRJ-${new Date().getFullYear()}-${String(existingCount + 1).padStart(2, "0")}`,
       clientName: client.trim(),
       contractorName: "",
       consultantName: "",
       currency: "SAR",
-      currencySymbol: "ر.س",
+      currencySymbol: t("ر.س"),
       date: today,
       taxRate: 15,
       notes: "",
@@ -33,14 +34,14 @@ export function projectState(p: ProjectRecord): { state: ProjectState; label: st
   const live = p.takeoffItems.filter((i) => i.reviewStatus !== "rejected");
   const pending = live.filter((i) => !(i.reviewStatus === "approved" || i.isVerified)).length;
   // A project typed in or imported from a quotation has items but no drawing: it is not empty.
-  if (!sheets.length && !live.length) return { state: "empty", label: "بلا مخططات", pending };
-  if (!live.length) return { state: "to_read", label: "جاهز للحصر", pending };
-  if (pending) return { state: "review", label: `قيد المراجعة (${pending})`, pending };
-  if (live.some((i) => !(i.unitPrice > 0))) return { state: "pricing", label: "بانتظار التسعير", pending };
+  if (!sheets.length && !live.length) return { state: "empty", label: t("بلا مخططات"), pending };
+  if (!live.length) return { state: "to_read", label: t("جاهز للحصر"), pending };
+  if (pending) return { state: "review", label: t("قيد المراجعة ({0})", [pending]), pending };
+  if (live.some((i) => !(i.unitPrice > 0))) return { state: "pricing", label: t("بانتظار التسعير"), pending };
   // Priced and approved: from here the project is about execution, once its phases are set.
   if (p.phases?.length) {
     const pr = overallProgress(p.phases);
-    return pr >= 100 ? { state: "built", label: "تم التنفيذ", pending } : { state: "executing", label: "قيد التنفيذ", pending };
+    return pr >= 100 ? { state: "built", label: t("تم التنفيذ"), pending } : { state: "executing", label: t("قيد التنفيذ"), pending };
   }
-  return { state: "done", label: "مكتمل", pending };
+  return { state: "done", label: t("مكتمل"), pending };
 }

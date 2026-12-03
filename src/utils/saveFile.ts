@@ -1,5 +1,6 @@
 /** Save a file the person asked for. In a browser it is a normal download; inside the Android app (Capacitor) a blob link
  *  does nothing, so the file is written to the app's cache and handed to the phone's share sheet (save to Files, WhatsApp, email…). */
+import { t, dir } from "../i18n";
 type CapacitorGlobal = { isNativePlatform?: () => boolean; registerPlugin?: (name: string) => any };
 
 function toBase64(blob: Blob): Promise<string> {
@@ -18,7 +19,7 @@ export function notify(text: string, bad = false) {
     if (!el) {
       el = document.createElement("div");
       el.id = "qto-save-note";
-      el.setAttribute("dir", "rtl");
+      el.setAttribute("dir", dir());
       el.style.cssText = "position:fixed;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:99999;padding:12px 14px;border-radius:12px;font:600 14px/1.6 system-ui,sans-serif;color:#fff;text-align:center;box-shadow:0 6px 24px rgba(0,0,0,.35)";
       document.body.appendChild(el);
     }
@@ -31,7 +32,7 @@ export function notify(text: string, bad = false) {
 }
 
 export async function saveBlob(blob: Blob, fileName: string): Promise<void> {
-  notify("جارٍ تجهيز الملف…");
+  notify(t("جارٍ تجهيز الملف…"));
   const cap = (globalThis as unknown as { Capacitor?: CapacitorGlobal }).Capacitor;
   if (cap?.isNativePlatform?.() && cap.registerPlugin) {
     const Filesystem = cap.registerPlugin("Filesystem");
@@ -39,17 +40,17 @@ export async function saveBlob(blob: Blob, fileName: string): Promise<void> {
     const safe = fileName.replace(/[\\/:*?"<>|]+/g, "_");
     try {
       const written = await Filesystem.writeFile({ path: safe, data: await toBase64(blob), directory: "CACHE", recursive: true });
-      await Share.share({ title: safe, text: safe, url: written.uri, dialogTitle: "حفظ أو إرسال الملف" });
+      await Share.share({ title: safe, text: safe, url: written.uri, dialogTitle: t("حفظ أو إرسال الملف") });
     } catch (e) {
       const msg = String((e as { message?: string })?.message || e);
       if (/cancel/i.test(msg)) return;
-      notify("تعذّر حفظ الملف: " + msg, true);
+      notify(t("تعذّر حفظ الملف: ") + msg, true);
       return;
     }
-    notify("تم تجهيز الملف");
+    notify(t("تم تجهيز الملف"));
     return;
   }
-  notify("تم تجهيز الملف");
+  notify(t("تم تجهيز الملف"));
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

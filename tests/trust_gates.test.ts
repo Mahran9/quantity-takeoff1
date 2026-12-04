@@ -1,5 +1,5 @@
 import assert from "node:assert";
-import { parseFootingSchedule, readTaggedSizes, scheduleVolumes } from "../src/engine/schedules";
+import { parseFootingSchedule, readTaggedSizes, scheduleVolumes, DEFAULT_FOOTING_DEPTH } from "../src/engine/schedules";
 import { applyTrustGates } from "../src/engine/trustGates";
 
 // A footing plan where each footing is labelled with its mark and plan size (mark, then L and W stacked under it),
@@ -21,14 +21,19 @@ assert.equal(parseFootingSchedule(toks), null, "plan labels must not be read as 
 const tags = readTaggedSizes(toks);
 assert.deepEqual([tags.F1.L, tags.F1.W, tags.F2.L, tags.F2.W, tags.F3.L, tags.F3.W], [2.2, 1.8, 1.8, 1.4, 2, 1.6]);
 
-// 3) Without a depth anywhere: a flagged plan-area line (m²), never a guessed volume.
+// 3) Without a depth anywhere: concrete is priced by the m³, so the volume uses a stated assumed depth, low confidence,
+//    «needs review», with the plan area and the missing input named on the line.
 const sheet = { id: "s5", code: "S-P5", visualTokens: toks } as any;
 const counted = [{ sheetId: "s5", cands: [{ id: "mrk-F", perMark: { F1: 3, F2: 12, F3: 5 }, quantity: 20, selected: true } as any] }];
 let v = scheduleVolumes([sheet], counted);
 assert.equal(v.lines.length, 1);
-assert.equal(v.lines[0].cand.unit, "م²");
+const planArea = +(3 * 2.2 * 1.8 + 12 * 1.8 * 1.4 + 5 * 2 * 1.6).toFixed(3);
+assert.equal(v.lines[0].cand.unit, "م³");
 assert.equal(v.lines[0].cand.review, true);
-assert.equal(v.lines[0].cand.quantity, +(3 * 2.2 * 1.8 + 12 * 1.8 * 1.4 + 5 * 2 * 1.6).toFixed(3));
+assert.equal(v.lines[0].cand.confidence, "low");
+assert.equal(v.lines[0].cand.quantity, +(planArea * DEFAULT_FOOTING_DEPTH).toFixed(3));
+assert.ok(v.lines[0].cand.description.includes("مفترض"), "the assumption is in the description");
+assert.ok(v.lines[0].cand.checks.some((c) => c.includes("عمق القواعد") && c.includes(String(planArea))), "names the missing input and the plan area");
 
 // 4) With the depth the person typed: m³, stating that the depth is theirs.
 v = scheduleVolumes([sheet], counted, { footingDepth: 0.5 });

@@ -1,6 +1,7 @@
 import { BlueprintSheet } from "../types";
 import { Candidate } from "./candidate";
 import { t as tr } from "../i18n";
+import { pageMetresPerPtInSet } from "./labelledSteel";
 
 /**
  * Structural design sheets give member SIZES in schedules and member COUNTS as marks on the plans.
@@ -18,6 +19,10 @@ export interface FootingRow { rc?: Partial<Box>; pc?: Partial<Box> }
 const RC_CAT = "أعمال خرسانية مسلحة وعادية";
 /** Clear storey height assumed for columns when the drawings carry no levels (shown on the line, editable). */
 export const DEFAULT_COLUMN_HEIGHT = 3.4;
+/** Footing depth assumed when neither the drawing nor the person gives one: the line says so and waits for review. */
+export const DEFAULT_FOOTING_DEPTH = 0.5;
+/** Height of a neck (pedestal) from the footing top to the ground beams, assumed when the excavation depth is not known. */
+export const DEFAULT_NECK_HEIGHT = 1.0;
 
 const tokensOf = (sheet: Pick<BlueprintSheet, "visualTokens">): Tok[] =>
   // OCR words of a page drawn as outlines read as the text layer does (lines built from them arrive as «needs review»).
@@ -190,6 +195,36 @@ export function readTaggedSizes(toks: Tok[], markRe = /^C?F\d{1,2}$/): Record<st
   return out;
 }
 
+const COL_IDS = ["mrk-C", "mrk-N", "mrk-PD"];
+interface ColPart { mark: string; n: number; b: number; h: number; from: "schedule" | "drawn" }
+
+/**
+ * Column sections drawn on a plan: the small rectangle beside each mark (utils/markedSections), in metres at the page
+ * scale, rounded to 5 cm. A mark is read only when most of its labels found a rectangle and their sizes agree.
+ */
+export function drawnColumnSections(sheet: BlueprintSheet, sheets: BlueprintSheet[] = [sheet]): Record<string, { b: number; h: number }> {
+  const list = sheet.pdfVector?.markedRects;
+  const scale = list?.length ? pageMetresPerPtInSet(sheet, sheets) : null;
+  const out: Record<string, { b: number; h: number }> = {};
+  if (!list || !scale) return out;
+  const r5 = (v: number) => Math.round(v * 20) / 20;
+  for (const m of list) {
+    const sizes = Object.entries(m.sizes).map(([k, n]) => { const [w, h] = k.split("×").map(Number); return { w, h, n }; });
+    const found = sizes.reduce((t, x) => t + x.n, 0);
+    if (found < Math.max(1, m.labels * 0.5)) continue;
+    // Sizes within a quarter of the commonest one: the column; others are a neighbour or a symbol.
+    const top = [...sizes].sort((x, y) => y.n - x.n)[0];
+    const near = sizes.filter((x) => Math.abs(x.w - top.w) <= top.w * 0.25 && Math.abs(x.h - top.h) <= top.h * 0.25);
+    const k = near.reduce((t, x) => t + x.n, 0);
+    if (k < found * 0.6) continue;
+    const b = r5((near.reduce((t, x) => t + x.w * x.n, 0) / k) * scale.mpp), h = r5((near.reduce((t, x) => t + x.h * x.n, 0) / k) * scale.mpp);
+    // A column is between 15 cm and 2.5 m a side: anything else is not what the mark labels (or the scale is wrong).
+    if (b < 0.15 || h > 2.5) continue;
+    out[m.mark] = { b, h };
+  }
+  return out;
+}
+
 const full = (b?: Partial<Box>): b is Box => !!b && b.L! > 0 && b.W! > 0 && b.H! > 0;
 
 /**
@@ -200,7 +235,7 @@ const full = (b?: Partial<Box>): b is Box => !!b && b.L! > 0 && b.W! > 0 && b.H!
 export function scheduleVolumes(
   sheets: BlueprintSheet[],
   counted: { sheetId: string; cands: Candidate[] }[],
-  a: { footingDepth?: number } = {}
+  a: { footingDepth?: number; storeyHeight?: number; excavationDepth?: number; steelBaseMark?: string } = {}
 ): { lines: { sheetId: string; cand: Candidate }[]; replaced: { sheetId: string; id: string }[]; notes: string[] } {
   const lines: { sheetId: string; cand: Candidate }[] = [];
   const replaced: { sheetId: string; id: string }[] = [];
@@ -259,13 +294,14 @@ export function scheduleVolumes(
           if (tag && (Math.abs(tag.L - Math.max(b.L, b.W)) > 0.051 || Math.abs(tag.W - Math.min(b.L, b.W)) > 0.051)) notes.push(tr("{0}: المخطط يكتب {1}×{2} والجدول {3}×{4}", [mark, tag.L, tag.W, b.L, b.W]));
           rc += n * b.L * b.W * b.H; rcParts.push(`${mark}×${n} (${b.L}×${b.W}×${b.H})`);
         } else if (tag) {
-          const H = row?.rc?.H && row.rc.H > 0 ? row.rc.H : depthIn;
+          // Concrete is priced by the cubic metre: with no depth written or typed, a stated assumption gives the volume and
+          // the line waits for review, naming the missing depth.
+          const known = row?.rc?.H && row.rc.H > 0 ? row.rc.H : depthIn;
+          const H = known ?? DEFAULT_FOOTING_DEPTH;
           plan += n * tag.L * tag.W;
-          if (H) {
-            rc += n * tag.L * tag.W * H; fromTags++;
-            if (!(row?.rc?.H && row.rc.H > 0)) fromInput++;
-            rcParts.push(`${mark}×${n} (${tag.L}×${tag.W}×${H})`);
-          } else noDepth.push(`${mark}×${n} (${tag.L}×${tag.W})`);
+          rc += n * tag.L * tag.W * H; fromTags++;
+          if (!(row?.rc?.H && row.rc.H > 0)) { if (known) fromInput++; else noDepth.push(`${mark}×${n}`); }
+          rcParts.push(`${mark}×${n} (${tag.L}×${tag.W}×${H})`);
         } else missing.push(mark);
         if (full(row?.pc)) { const b = row!.pc!; pc += n * b.L * b.W * b.H; pcParts.push(`${mark}×${n} (${b.L}×${b.W}×${b.H})`); }
       }
@@ -274,28 +310,18 @@ export function scheduleVolumes(
       if (rc > 0) {
         const src = fromTags ? (foot ? tr("من جدول القواعد ({0}) ومن المقاس المكتوب بجانب كل قاعدة على المخطط", [footSheet]) : tr("من المقاس المكتوب بجانب كل قاعدة على المخطط")) : tr("من جدول القواعد ({0})", [footSheet]);
         lines.push({ sheetId, cand: {
-          id: "sch-footing-rc", description: tr("قواعد خرسانية (لوحة {0})", [sheetNo]), category: RC_CAT, dim: "volume", unit: "م³",
+          id: "sch-footing-rc", description: noDepth.length ? tr("قواعد خرسانية (لوحة {0}) — العمق مفترض {1} م", [sheetNo, DEFAULT_FOOTING_DEPTH]) : tr("قواعد خرسانية (لوحة {0})", [sheetNo]), category: RC_CAT, dim: "volume", unit: "م³",
           quantity: r3(rc), sources: ["mark"],
           // A total that leaves out some footings is not a quantity to trust as it stands.
           confidence: doubt ? "low" : fromTags ? "medium" : "high", selected: true, review: doubt || undefined,
           evidence: tr("عدد كل قاعدة من مخطط القواعد ({0}) × أبعادها {1}: {2}", [code(sheetId), src, rcParts.join(tr("، "))]),
           checks: [
             ...(missing.length ? [tr("ناقص — قواعد بلا أبعاد مقروءة: {0}؛ أضفها يدوياً", [missing.join(tr("، "))])] : []),
-            ...(noDepth.length ? [tr("ناقص — قواعد بلا عمق مقروء: {0}؛ اكتب «عمق القواعد»", [noDepth.join(tr("، "))])] : []),
+            ...(noDepth.length ? [tr("العمق غير مقروء من المخطط ({0})؛ افتُرض {1} م. مساحة مسقط القواعد {2} م²: اكتب «عمق القواعد» في بيانات المشروع ليُحسب الحجم بالعمق الصحيح", [noDepth.join(tr("، ")), DEFAULT_FOOTING_DEPTH, r3(plan)])] : []),
             ...(fromInput ? [tr("العمق {0} م كما أدخلته، لا من المخطط", [depthIn])] : []),
             ...(!doubt ? [tr("كل القواعد المعلّمة على المخطط لها أبعاد")] : []),
           ],
-          formula: tr("Σ عدد × الطول × العرض × العمق"), layer: fromTags ? tr("مقاسات القواعد على المخطط") : tr("جدول القواعد"),
-        } });
-        for (const f of fams) replaced.push({ sheetId, id: f.id });
-      } else if (plan > 0) {
-        // Sizes read but no depth anywhere: give the plan area, flagged, so one number from the person finishes it.
-        lines.push({ sheetId, cand: {
-          id: "sch-footing-area", description: tr("قواعد خرسانية — مساحة المسقط (لوحة {0})", [sheetNo]), category: RC_CAT, dim: "area", unit: "م²",
-          quantity: r3(plan), sources: ["mark"], confidence: "low", selected: true, review: true,
-          evidence: tr("عدد كل قاعدة × مقاسها المكتوب بجانبها على المخطط ({0}): {1}", [code(sheetId), noDepth.join(tr("، "))]),
-          checks: [tr("عمق القواعد غير مقروء من المخطط؛ اكتب «عمق القواعد» وأعد الحساب ليصير البند بالمتر المكعب"), ...(missing.length ? [tr("قواعد بلا أبعاد: {0}", [missing.join(tr("، "))])] : [])],
-          formula: tr("Σ عدد × الطول × العرض"), layer: tr("مقاسات القواعد على المخطط"),
+          formula: noDepth.length ? tr("Σ عدد × الطول × العرض ({0} م²) × العمق", [r3(plan)]) : tr("Σ عدد × الطول × العرض × العمق"), layer: fromTags ? tr("مقاسات القواعد على المخطط") : tr("جدول القواعد"),
         } });
         for (const f of fams) replaced.push({ sheetId, id: f.id });
       }
@@ -309,38 +335,77 @@ export function scheduleVolumes(
     }
   }
 
-  // Columns: each floor sheet's marks × schedule section × assumed clear height.
-  if (Object.keys(cols).length) {
-    for (const { sheetId, cands } of counted) {
-      const fam = cands.find((c) => c.id === "mrk-C" && c.perMark);
-      if (!fam) continue;
-      // The footing plan repeats the ground-floor columns as necks: those are not a floor of columns.
-      if (cands.some((c) => c.id === "mrk-F")) continue;
-      let area = 0, n = 0;
-      const parts: string[] = [], missing: string[] = [];
-      for (const [mark, k] of Object.entries(fam.perMark!).sort((a, b) => parseInt(a[0].slice(1)) - parseInt(b[0].slice(1)))) {
-        const s = cols[mark];
-        if (!s) { missing.push(mark); continue; }
-        area += k * s.b * s.h; n += k;
-        parts.push(`${mark}×${k} (${s.b}×${s.h})`);
-      }
-      if (!(area > 0)) continue;
-      const H = DEFAULT_COLUMN_HEIGHT;
-      lines.push({ sheetId, cand: {
-        id: "sch-columns", description: tr("توريد وصب خرسانة مسلحة للأعمدة — {0} ({1} عمود)", [code(sheetId), n]), category: RC_CAT, dim: "volume", unit: "م³",
-        quantity: r3(area * H), sources: ["mark"], confidence: "medium", selected: true,
-        evidence: tr("أعمدة اللوحة {0} × مقاطعها من جدول الأعمدة ({1}) × ارتفاع {2} م: {3}", [code(sheetId), colSheet, H, parts.join(tr("، "))]),
-        checks: [tr("الارتفاع {0} م افتراضي لعدم وجود مناسيب مكتوبة؛ عدّل الكمية = {1} م² × الارتفاع الفعلي", [H, r3(area)]), ...(missing.length ? [tr("أعمدة بلا مقطع في الجدول: {0}", [missing.join(tr("، "))])] : [])],
-        formula: tr("Σ عدد × مساحة المقطع ({0} م²) × {1} م", [r3(area), H]), layer: tr("جدول الأعمدة"), count: n, height: H, review: true,
-      } });
-      replaced.push({ sheetId, id: "mrk-C" });
+  // Columns and necks: each plan's marks × section (the column schedule, else the rectangle drawn beside each mark on the
+  // plan) × height (the storey height for columns; footing top to ground for necks). Concrete is priced by the cubic metre,
+  // so the mark counts stay only inside the evidence. A height or section that is assumed is said on the line.
+  // In a steel-frame set, a column mark whose count matches the footings' (Rawafid C2 ×372 on 387 footings) marks the
+  // concrete necks the steel columns stand on, not storey-high columns: read as necks unless the person named another mark.
+  const footings = Math.max(0, ...counted.map((c) => c.cands.filter((x) => FOOT_IDS.includes(x.id)).reduce((t, x) => t + x.quantity, 0)));
+  const steelSet = sheets.some((sh) => (sh.pdfVector?.labelledMembers || []).some((m) => /^(IPE|HEA|HEB|UPN)/.test(m.section) && m.matched >= 12));
+  const likeFootings = (n: number) => !a.steelBaseMark && steelSet && footings >= 12 && Math.abs(n - footings) <= 0.1 * footings;
+  for (const { sheetId, cands } of counted) {
+    const fams = cands.filter((c) => COL_IDS.includes(c.id) && c.perMark);
+    if (!fams.length) continue;
+    // The footing plan repeats the ground-floor columns as necks: those are not a floor of columns.
+    if (cands.some((c) => c.id === "mrk-F")) continue;
+    const sh = sheets.find((x) => x.id === sheetId);
+    const drawn = sh ? drawnColumnSections(sh, sheets) : {};
+    const perMark: Record<string, number> = Object.assign({}, ...fams.map((x) => x.perMark));
+    const groups = { neck: [] as ColPart[], col: [] as ColPart[] };
+    const noSection: string[] = [];
+    const guessedNecks: string[] = [];
+    for (const [mark, k] of Object.entries(perMark).sort((x, y) => x[0].localeCompare(y[0], "en", { numeric: true }))) {
+      const sec = cols[mark] ? { ...cols[mark], from: "schedule" as const } : drawn[mark] ? { ...drawn[mark], from: "drawn" as const } : null;
+      if (!sec) { noSection.push(`${mark}×${k}`); continue; }
+      const guessed = likeFootings(k);
+      if (guessed) guessedNecks.push(`${mark}×${k}`);
+      const neck = guessed || /^(N|PD)\d/.test(mark) || (!!a.steelBaseMark && mark.toUpperCase() === a.steelBaseMark.trim().toUpperCase());
+      (neck ? groups.neck : groups.col).push({ mark, n: k, b: sec.b, h: sec.h, from: sec.from });
     }
+    const sheetNo = code(sheetId).replace(/^.*P(\d+)$/, "$1");
+    const neckH = a.excavationDepth && a.footingDepth && a.excavationDepth - a.footingDepth >= 0.2 ? r3(a.excavationDepth - a.footingDepth) : undefined;
+    const colH = a.storeyHeight && a.storeyHeight > 0 ? a.storeyHeight : undefined;
+    for (const kind of ["col", "neck"] as const) {
+      const parts = groups[kind];
+      if (!parts.length) continue;
+      const known = kind === "neck" ? neckH : colH;
+      const H = known ?? (kind === "neck" ? DEFAULT_NECK_HEIGHT : DEFAULT_COLUMN_HEIGHT);
+      const area = parts.reduce((t, p) => t + p.n * p.b * p.h, 0);
+      const n = parts.reduce((t, p) => t + p.n, 0);
+      const drawnParts = parts.filter((p) => p.from === "drawn");
+      const marks = parts.map((p) => p.mark).join(tr("، "));
+      const sure = !!known && !drawnParts.length && !noSection.length;
+      const scale = sh ? pageMetresPerPtInSet(sh, sheets) : null;
+      lines.push({ sheetId, cand: {
+        id: kind === "neck" ? "sch-necks" : "sch-columns",
+        description: kind === "neck"
+          ? tr("رقاب الأعمدة ({0}) — {1} رقبة (لوحة {2})", [marks, n, sheetNo])
+          : tr("توريد وصب خرسانة مسلحة للأعمدة ({0}) — {1} عمود (لوحة {2})", [marks, n, sheetNo]),
+        category: RC_CAT, dim: "volume", unit: "م³", quantity: r3(area * H), sources: ["mark"],
+        confidence: sure ? "medium" : "low", selected: true, review: sure ? undefined : true,
+        evidence: tr("عدد كل علامة على اللوحة {0} × مقطعها × الارتفاع {1} م: {2}", [code(sheetId), H, parts.map((p) => `${p.mark}×${p.n} (${p.b}×${p.h})`).join(tr("، "))]),
+        checks: [
+          ...(drawnParts.length ? [tr("مقطع {0} مقاس من المستطيل المرسوم بجانب العلامة ({1})، لا من جدول مكتوب؛ طابقه مع جدول الأعمدة", [drawnParts.map((p) => p.mark).join(tr("، ")), scale?.how || ""])] : []),
+          ...(parts.some((p) => p.from === "schedule") ? [tr("المقطع من جدول الأعمدة ({0})", [colSheet])] : []),
+          ...(known ? [kind === "neck" ? tr("ارتفاع الرقبة {0} م = عمق الحفر − عمق القواعد كما أدخلتهما", [H]) : tr("الارتفاع {0} م = ارتفاع الدور كما أدخلته", [H])]
+            : [kind === "neck"
+              ? tr("ارتفاع الرقبة غير مقروء؛ افتُرض {0} م. اكتب «عمق الحفر» و«عمق القواعد» في بيانات المشروع ليُحسب من الفرق", [H])
+              : tr("ارتفاع العمود غير مقروء؛ افتُرض {0} م. اكتب «ارتفاع الدور» في بيانات المشروع؛ الكمية = {1} م² × الارتفاع", [H, r3(area)])]),
+          ...(kind === "neck" && guessedNecks.length ? [tr("عُدّت {0} رقاباً لأن عددها قريب من عدد القواعد ({1}) واللوحات فيها هيكل حديد؛ إن كانت أعمدة بارتفاع الدور فاكتب علامة قاعدة عمود الحديد الصحيحة في بيانات المشروع", [guessedNecks.join(tr("، ")), footings])] : []),
+          ...(kind === "col" && !a.steelBaseMark ? [tr("إن كانت إحدى هذه العلامات رقاباً تحت أعمدة حديد فارتفاعها من القاعدة إلى الأرض لا ارتفاع الدور؛ اكتبها في «علامة قاعدة عمود الحديد»")] : []),
+          ...(noSection.length ? [tr("ناقص — علامات بلا مقطع مقروء: {0}؛ أضفها يدوياً", [noSection.join(tr("، "))])] : []),
+        ],
+        formula: tr("Σ عدد × مساحة المقطع ({0} م²) × {1} م", [r3(area), H]), layer: parts.some((p) => p.from === "schedule") ? tr("جدول الأعمدة") : tr("مقاطع الأعمدة المرسومة"),
+        count: n, height: H,
+      } });
+    }
+    if (groups.col.length || groups.neck.length) for (const x of fams) replaced.push({ sheetId, id: x.id });
   }
   // A schedule or a plan read by OCR (drawn as outlines): the numbers are only as sure as the OCR, so the line waits for
   // the person to compare it with the sheet, whatever the reader said.
   const ocrIds = new Set(sheets.filter((s) => (s.visualTokens || []).some((t) => t.source === "ocr_text")).map((s) => s.id));
   for (const l of lines) {
-    const viaSchedule = l.cand.id.startsWith("sch-footing") ? footSheetId : l.cand.id === "sch-columns" ? colSheetId : "";
+    const viaSchedule = l.cand.id.startsWith("sch-footing") ? footSheetId : l.cand.id === "sch-columns" || l.cand.id === "sch-necks" ? colSheetId : "";
     if (!ocrIds.has(l.sheetId) && !ocrIds.has(viaSchedule)) continue;
     l.cand.review = true;
     if (l.cand.confidence === "high") l.cand.confidence = "medium";

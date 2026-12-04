@@ -13,6 +13,7 @@ import { LabelledQty } from "../utils/ocrLabels";
 import { needsOcrTokens, OcrPage, ocrWordsToTokens } from "../utils/ocrTokens";
 import { readBasePlates } from "./basePlates";
 import { earthworks } from "./earthworks";
+import { readLabelledBeams } from "./rcBeams";
 import { t } from "../i18n";
 
 export interface TakeoffRun {
@@ -88,7 +89,7 @@ export async function runTakeoff(
         const areaLayers = new Set(cands.filter((c) => c.unit === "م²" && /مباني|بلوك/.test(c.category || "")).map((c) => c.layer));
         cands = cands.map((c) => (c.unit === "م.ط" && /مباني|بلوك/.test(c.category || "") && areaLayers.has(c.layer) ? { ...c, selected: false } : c));
       } else {
-        cands = [...(sh.pdfVector ? readPdf(sh) : []), ...readMarks(sh), ...readOpeningSets(sh), ...readWrittenSizes(sh), ...readLabelledSteel(sh), ...readPurlinFamily(sh, sheetList)];
+        cands = [...(sh.pdfVector ? readPdf(sh) : []), ...readMarks(sh), ...readOpeningSets(sh), ...readWrittenSizes(sh), ...readLabelledSteel(sh, sheetList), ...readPurlinFamily(sh, sheetList), ...readLabelledBeams(sh, sheetList)];
         const labels = labelsBySheet.get(sh.id);
         if (labels) cands.push(...fromOcr(labels));
       }
@@ -102,7 +103,7 @@ export async function runTakeoff(
   }
   // Plan, sections and schedules repeat the same marks: one line per family, never the sum of the sheets.
   const merged = mergeRepeatedMarks(perSheet);
-  const vol = scheduleVolumes(sheetList, merged, { footingDepth: eff.footingDepth });
+  const vol = scheduleVolumes(sheetList, merged, { footingDepth: eff.footingDepth, storeyHeight: eff.storeyHeight, excavationDepth: eff.excavationDepth, steelBaseMark: eff.steelBaseMark });
   const final = merged.map(({ sheetId, cands }) => ({
     sheetId,
     cands: [

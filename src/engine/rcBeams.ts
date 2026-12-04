@@ -1,0 +1,73 @@
+import { BlueprintSheet } from "../types";
+import { Candidate } from "./candidate";
+import { pageMetresPerPtInSet } from "./labelledSteel";
+import { t as tr } from "../i18n";
+
+const RC_CAT = "أعمال خرسانية مسلحة وعادية";
+/** Tie/ground beam section assumed when no size is written: the line says so and waits for review. */
+export const DEFAULT_BEAM_SECTION = { b: 0.3, h: 0.5 };
+const r2 = (n: number) => Math.round(n * 100) / 100;
+const r3 = (n: number) => Math.round(n * 1000) / 1000;
+
+const NAME: Record<string, string> = {
+  SF: "شدادات بين القواعد", TB: "شدادات (ميدات ربط)", GB: "ميدات أرضية", GW: "ميدات تحت الجدران/السور", SB: "ميدات ربط ثانوية",
+};
+
+/**
+ * Beam sizes written as text anywhere in the set: "GB1 (30x60)", "SF 30*50", "TB2 30X70" (cm when ≥ 10, else m).
+ * Outlined schedules give nothing here; the line then says the section is assumed.
+ */
+export function writtenBeamSections(sheets: BlueprintSheet[]): Record<string, { b: number; h: number; code: string }> {
+  const out: Record<string, { b: number; h: number; code: string }> = {};
+  for (const sh of sheets)
+    for (const t of sh.visualTokens || []) {
+      const m = /^(SF|GB|TB|GW|SB)\s?(\d{0,2})\s*\(?\s*(\d+(?:\.\d+)?)\s*[xX×*]\s*(\d+(?:\.\d+)?)\s*\)?$/.exec(t.text.trim().toUpperCase());
+      if (!m) continue;
+      const v = [+m[3], +m[4]].map((x) => (x >= 10 ? x / 100 : x));
+      if (v.some((x) => !(x >= 0.1 && x <= 2))) continue;
+      out[`${m[1]}${m[2]}`] ??= { b: Math.min(...v), h: Math.max(...v), code: sh.code };
+    }
+  return out;
+}
+
+/**
+ * Ground and tie beams on a concrete plan: the drawn length of the distinct lines that carry each beam mark (SF, GB1 …)
+ * × the beam section, in m³. The section comes from a size written in the set, else it is assumed and the line waits for
+ * review naming the missing size. Always reviewed: the drawn length runs between what the drafter drew, which may stop at
+ * the footing faces or run through them.
+ */
+export function readLabelledBeams(sheet: BlueprintSheet, sheets: BlueprintSheet[]): Candidate[] {
+  const list = sheet.pdfVector?.labelledBeams;
+  if (!list?.length) return [];
+  const scale = pageMetresPerPtInSet(sheet, sheets);
+  if (!scale) return [];
+  const written = writtenBeamSections(sheets);
+  const out: Candidate[] = [];
+  for (const m of list) {
+    // A schedule row names each beam once (Rawafid P11: GB1 … GB4 in the table): a plan repeats the mark on every span.
+    if (m.labels < 3) continue;
+    const metres = r2(m.lengthPt * scale.mpp);
+    if (!(metres > 0)) continue;
+    const prefix = m.section.replace(/\d+$/, "");
+    const sec = written[m.section] || written[prefix];
+    const { b, h } = sec || DEFAULT_BEAM_SECTION;
+    const missed = m.labels - m.matched;
+    out.push({
+      id: `rcb-${m.section}`,
+      description: sec
+        ? tr("{0} {1} — {2} م.ط بمقطع {3}×{4} م", [tr(NAME[prefix] || "ميدات"), m.section, metres, b, h])
+        : tr("{0} {1} — {2} م.ط، المقطع مفترض {3}×{4} م", [tr(NAME[prefix] || "ميدات"), m.section, metres, b, h]),
+      category: RC_CAT, dim: "volume", unit: "م³", quantity: r3(metres * b * h), sources: ["pdf"],
+      confidence: sec && !scale.borrowed && sheet.pdfVector?.scaleConfidence === "high" ? "medium" : "low", selected: true, review: true,
+      evidence: tr("{0} من {1} علامة «{2}» وُجد بجانبها خط مرسوم؛ {3} خطاً مميزاً طولها {4} م بـ{5}", [m.matched, m.labels, m.section, m.lines, metres, scale.how]),
+      checks: [
+        sec ? tr("المقطع {0}×{1} م مكتوب في اللوحة {2}", [b, h, sec.code])
+          : tr("مقطع الميدة غير مقروء (جدول الميدات مرسوم خطوطاً أو غير موجود)؛ افتُرض {0}×{1} م. صحّحه من جدول الميدات: الكمية = {2} م.ط × العرض × العمق", [b, h, metres]),
+        ...(missed > 0 ? [tr("{0} علامة بلا خط موازٍ قريب لم تُحسب أطوالها", [missed])] : []),
+        tr("الطول المرسوم؛ إن كانت الميدة مرسومة فوق القواعد فاطرح ما يقع داخلها"),
+      ],
+      formula: tr("{0} م.ط × {1} × {2}", [metres, b, h]), length: metres, layer: m.section,
+    });
+  }
+  return out;
+}

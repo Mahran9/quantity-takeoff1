@@ -54,7 +54,10 @@ assert.ok(c.evidence.includes("4 من 5 علامة") && c.checks.some((k) => k.i
 const per = [{ sheetId: "a", code: "S-13", cands: [{ ...c }] }, { sheetId: "b", code: "S-14", cands: [{ ...c, checks: [...c.checks] }] }];
 crossCheckLabelledSteel(per);
 assert.equal(per[0].cands[0].selected, true);
-assert.equal(per[1].cands[0].selected, false);
+assert.equal(per[1].cands.length, 0, "same labels, same weight: a plain repeat is dropped");
+const per2 = [{ sheetId: "a", code: "S-13", cands: [{ ...c }] }, { sheetId: "b", code: "S-14", cands: [{ ...c, quantity: c.quantity * 0.7, checks: [...c.checks] }] }];
+crossCheckLabelledSteel(per2);
+assert.equal(per2[1].cands[0].selected, false, "same labels, different weight: kept, flagged, not ticked");
 
 // Purlins: 20 thin red bars (each a 200 pt tube drawn as two edges 0.4 apart, each edge two filled triangles), 5 pt apart.
 const tri = (pts: number[][]) => ({ points: pts, closed: true, stroked: false, filled: true, isDashed: false, lineWidth: 0, color: "FF0000" }) as any;

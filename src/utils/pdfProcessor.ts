@@ -4,6 +4,7 @@ import { PdfVectorSummary, VisualSearchToken } from "../types";
 import { extractVectorPaths } from "./pdfVector";
 import { findParallelFamily, findPurlinLines } from "./purlinLines";
 import { findLabelledMembers } from "./labelledMembers";
+import { findMarkedRects, rcBeamKey } from "./markedSections";
 import { buildPageGeometry, pageGeometryKey, saveGeometry } from "./sheetGeometry";
 import { analyzePdfPaths, calibrateScale, extractTextScale, parseDimensionNumbers, placedNumbers, summarizePdfPage } from "./pdfPlan";
 
@@ -165,6 +166,13 @@ async function renderLoadedPage(
           const fam = findParallelFamily(ext.paths);
           if (fam) vector.parallelFamily = fam;
         }
+      }
+      // Concrete plans: beam marks written along ground/tie beams, and the rectangle drawn beside each column mark.
+      if (vector) {
+        const lb = findLabelledMembers(ext.paths, textContent.items as any, rcBeamKey);
+        if (lb.length) vector.labelledBeams = lb;
+        const mr = findMarkedRects(ext.paths, textContent.items as any);
+        if (mr.length) vector.markedRects = mr;
       }
       // Keep the drawn lines for the viewer's takeoff tools (count identical symbols, similar lines, closed shapes).
       if (vector) {

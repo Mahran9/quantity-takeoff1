@@ -5,6 +5,7 @@ import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 import { extractVectorPaths } from "../../src/utils/pdfVector";
 import { findParallelFamily, findPurlinLines } from "../../src/utils/purlinLines";
 import { findLabelledMembers } from "../../src/utils/labelledMembers";
+import { findMarkedRects, rcBeamKey } from "../../src/utils/markedSections";
 import { flipArabicNumbers, unmirrorArabicNumbers } from "../../src/utils/pdfText";
 import { analyzePdfPaths, calibrateScale, extractTextScale, parseDimensionNumbers, placedNumbers, summarizePdfPage } from "../../src/utils/pdfPlan";
 
@@ -51,6 +52,13 @@ export async function loadPdfSheets(file: string, prefix = "S", maxPages = 40): 
           const fam = findParallelFamily(ext.paths);
           if (fam) vector.parallelFamily = fam;
         }
+      }
+      // Concrete plans: beam marks written along ground/tie beams, and the rectangle drawn beside each column mark.
+      if (vector) {
+        const lb = findLabelledMembers(ext.paths, tc.items, rcBeamKey);
+        if (lb.length) vector.labelledBeams = lb;
+        const mr = findMarkedRects(ext.paths, tc.items);
+        if (mr.length) vector.markedRects = mr;
       }
     } catch { vector = undefined; }
     sheets.push({

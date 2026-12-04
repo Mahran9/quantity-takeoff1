@@ -138,9 +138,11 @@ export function readPdf(sheet: BlueprintSheet): Candidate[] {
     const named = Boolean(g.layer && /[A-Za-z؀-ۿ]{3,}/.test(g.layer) && !/^(0|default|layer\s*\d*)$/i.test(g.layer.trim()));
     // A named layer tells what the lines are, but adding up its lines is still not a BOQ length or area (both faces of
     // a wall, hatch borders, details drawn at another scale): lengths and areas wait for the person even when named.
-    // Only counts of repeated identical shapes are preselected. "trusted" keeps the readable description.
+    // Only counts of repeated identical shapes on a layer the drawing named are preselected: a colour bucket of equal
+    // rectangles may be necks inside footings, symbols or a legend (Rawafid P5: 18 double necks read as «columns»), and a
+    // count is never how concrete is priced. "trusted" keeps the readable description.
     const trusted = named || (sure && role.mode === "count");
-    const preselect = sure && role.mode === "count";
+    const preselect = sure && role.mode === "count" && named;
     const push = (q: number, mode: string, hint: string, idSuffix: string, count?: number) => {
       if (!(q > 0)) return;
       out.push({
@@ -158,7 +160,7 @@ export function readPdf(sheet: BlueprintSheet): Candidate[] {
         // look added together (hatching, text outlines, furniture) and must never reach the BOQ unless the person picks it.
         confidence: sure && trusted ? "medium" : "low",
         evidence: t("رسم PDF متجه بمقياس 1:{0} ({1}) — {2} عنصر", [den, sure ? t("مؤكَّد من أرقام الأبعاد") : t("تقدير يحتاج تأكيد"), g.pathCount]),
-        checks: [],
+        checks: mode === "count" && !named ? [t("أشكال متساوية بنفس اللون والسمك فقط، لا طبقة تسمّيها: قد تكون رقاباً داخل القواعد أو رموزاً؛ وعدد الأعمدة والقواعد ليس كمية تسعير (الخرسانة بالمتر المكعب)")] : [],
         selected: preselect,
         layer: g.layer || g.label,
         named: !!g.layer,

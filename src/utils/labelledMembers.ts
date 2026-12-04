@@ -44,9 +44,9 @@ export function sectionKey(raw: string): string | null {
 
 interface Seg { ax: number; ay: number; bx: number; by: number; len: number; ux: number; uy: number; key: string }
 
-export function findLabelledMembers(paths: PdfPath[], texts: LabelText[]): LabelledMember[] {
+export function findLabelledMembers(paths: PdfPath[], texts: LabelText[], keyOf: (raw: string) => string | null = sectionKey): LabelledMember[] {
   const labels = texts
-    .map((t) => ({ t, key: sectionKey(t.str) }))
+    .map((t) => ({ t, key: keyOf(t.str) }))
     .filter((x): x is { t: LabelText; key: string } => !!x.key && Array.isArray(x.t.transform) && x.t.transform.length >= 6);
   if (!labels.length) return [];
 

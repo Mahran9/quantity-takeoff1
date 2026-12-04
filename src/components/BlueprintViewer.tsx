@@ -1375,7 +1375,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
                       ? toolMode === "length" ? tr("اضغط نقاط الخط على اللوحة (يمكن أن ينعطف)") : toolMode === "area" ? tr("اضغط زوايا المساحة بالترتيب") : tr("اضغط على كل عنصر لتعدّه")
                       : toolMode === "count" ? tr("{0} عنصر", [n]) : tr("{0} نقطة", [n])}
                   </div>
-                  {n >= minPoints && <div className="font-mono text-lg font-extrabold text-slate-900">{liveValue().toLocaleString("en-US", { maximumFractionDigits: 2 })} <span className="text-xs text-slate-500">{toolMode === "length" ? "م.ط" : toolMode === "area" ? "م²" : "عدد"}</span></div>}
+                  {n >= minPoints && <div className="font-mono text-lg font-extrabold text-slate-900">{liveValue().toLocaleString("en-US", { maximumFractionDigits: 2 })} <span className="text-xs text-slate-500">{td(toolMode === "length" ? "م.ط" : toolMode === "area" ? "م²" : "عدد")}</span></div>}
                   {toolMode !== "count" && scaleState === "none" && (
                     <button onClick={() => { setToolMode("calibrate"); setActivePoints([]); }} className="text-[12px] font-bold text-amber-800 underline">{tr("المقياس غير معاير: عايره أولاً")}</button>
                   )}

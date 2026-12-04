@@ -1871,7 +1871,7 @@ export const EN: Record<string, string> = {
   "يقرأ التطبيق الارتفاع والسمك من ملاحظات المخطط ومناسيبه تلقائياً؛ اكتب رقماً هنا ليعتمده بدلاً منه. الارتفاع × مقاطع الأعمدة، والسمك × مساحة البلاطة، والعمق × مساحة القواعد حين لا يُقرأ عمقها من جدول القواعد. علامة قاعدة عمود الحديد (مثل C2): عددها على اللوحات × جدول البليتات والمسامير. عمق الحفر (من سطح الأرض الطبيعية إلى أسفل النظافة) × مساحة المبنى مع هامش عمل 1 م = الحفر، والردم = الحفر − خرسانة الأساسات.": "The app reads the height and thickness from the drawing's notes and levels automatically; type a number here to use it instead. Height × column sections, thickness × slab area, and depth × footing area when the depth is not read from the footing schedule. Steel column footing mark (such as C2): its count on the sheets × the plate and bolt schedule. Excavation depth (from natural ground level to the bottom of the blinding) × the building area with a 1 m working margin = excavation, and backfill = excavation − foundation concrete.",
   "يُحذف من هذا الجهاز نهائياً مع {0} لوحة و{1} بند حصر وعرض السعر{2}{3} ومراحل التنفيذ وسجل التعديلات. لا يمكن التراجع عن الحذف.": "It is deleted from this device for good, with {0} sheets, {1} takeoff items, the quotation{2}{3}, the execution phases and the change log. The deletion cannot be undone.",
   " و{0} جدول كميات محفوظ": ", {0} saved quantity tables",
-  "جداول الكميات لـ {0} مشروع · {1} جدول Excel محفوظ": "Quantity tables for {0} projects · {1} saved Excel tables",
+  "جداول الكميات لـ {0} مشروع · {1} جدول Excel محفوظ": "Quantity tables for {0} projects · saved Excel tables: {1}",
   "لا جداول كميات بعد": "No quantity tables yet",
   "بعد حصر الكميات في أي مشروع يظهر جدوله هنا. وكل جدول Excel تصدّره من التطبيق يُحفظ داخل مشروعه لتنزيله مرة أخرى.": "After the takeoff in any project its table appears here. Every Excel table you export from the app is kept inside its project so you can download it again.",
   "لا بنود حالياً": "No items yet",
@@ -1986,4 +1986,5 @@ export const EN: Record<string, string> = {
   "تفاصيل الحصر": "Takeoff details",
   "تفاصيل الحصر: مصدر كل بند ومعادلته": "Takeoff details: the source and formula of every item",
   "من قائمة الأسعار — أدخل الكمية": "From the price list — enter the quantity",
+  "اللوحات المفتوحة": "Open sheets",
 };

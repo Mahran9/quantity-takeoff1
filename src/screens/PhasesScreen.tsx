@@ -6,7 +6,7 @@ import {
   recordProgress, removeUpdate, suggestedPhases, today, totalWeight,
 } from "../utils/projectExecution";
 import { BottomSheet, SubScreenHeader } from "../components/BottomSheet";
-import { t, td } from "../i18n";
+import { t, td, isEn } from "../i18n";
 
 interface Props {
   metadata: ProjectMetadata;
@@ -27,7 +27,7 @@ const BAR: Record<PhaseState, string> = { not_started: "bg-slate-300", active: "
 const money = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 0 });
 const dateAr = (iso?: string) => {
   if (!iso) return "";
-  try { return new Date(`${iso}T00:00:00`).toLocaleDateString("ar-SA-u-nu-latn-ca-gregory", { day: "numeric", month: "short", year: "numeric" }); } catch { return iso; }
+  try { return new Date(`${iso}T00:00:00`).toLocaleDateString(isEn() ? "en-GB" : "ar-SA-u-nu-latn-ca-gregory", { day: "numeric", month: "short", year: "numeric" }); } catch { return iso; }
 };
 
 const Bar: React.FC<{ value: number; tone: string; big?: boolean }> = ({ value, tone, big }) => (

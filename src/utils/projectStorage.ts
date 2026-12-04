@@ -2,6 +2,8 @@ import { CompanyProfile, EMPTY_COMPANY_PROFILE, PROJECT_SCHEMA_VERSION, ProjectQ
 import { normalizeContract, normalizePhases, normalizeTables, projectFileIds } from "./projectExecution";
 import { t } from "../i18n";
 
+const STORED_SYMBOL: Record<string, string> = { SAR: "ر.س", AED: "د.إ", EGP: "ج.م", QAR: "ر.ق", KWD: "د.ك" };
+
 /**
  * Local-first storage (IndexedDB).
  *
@@ -174,7 +176,8 @@ export function normalizeProjectRecord(raw: any, forceNewId?: string): ProjectRe
     contractorName: String(md.contractorName ?? ""),
     consultantName: String(md.consultantName ?? ""),
     currency: (["SAR", "AED", "USD", "EGP", "QAR", "KWD"].includes(md.currency) ? md.currency : "SAR") as any,
-    currencySymbol: String(md.currencySymbol ?? t("ر.س")),
+    // Stored in Arabic and translated where shown; a symbol saved in English (8.69–8.70) is brought back.
+    currencySymbol: STORED_SYMBOL[String(md.currencySymbol)] ?? String(md.currencySymbol ?? "ر.س"),
     date: String(md.date ?? new Date().toISOString().slice(0, 10)),
     taxRate: Number.isFinite(Number(md.taxRate)) ? Math.max(0, Number(md.taxRate)) : 15,
     notes: md.notes ? String(md.notes) : undefined,

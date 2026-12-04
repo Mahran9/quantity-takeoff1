@@ -554,7 +554,7 @@ export function buildBoqWorkbookBytes(
       const ws: CellStyle = { border: true, align: SIDE(), wrap: true, fill: C.warn };
       const head: CellInput[] = [tr("النوع"), tr("العلامة"), ...codes, tr("الأرجح"), tr("تنبيه")].map((v) => ({ v, s: hs }));
       const body: CellInput[][] = mrows.map((r) => [
-        { v: r.kind, s: cs }, { v: r.label, s: cs },
+        { v: tr(r.kind), s: cs }, { v: r.label, s: cs },
         ...codes.map((c) => ({ v: r.perSheet[c] ?? "", s: cs })),
         { v: r.best, s: { ...cs, bold: true } },
         { v: r.warning, s: r.warning ? ws : { border: true, align: SIDE() } },
@@ -646,7 +646,7 @@ export function exportBoqToCsv(metadata: ProjectMetadata, sheets: BlueprintSheet
         csvText(item.itemCode),
         csvText(sheet?.code || item.sheetCode),
         csvText(sheet?.title),
-        csvText(sheet?.discipline),
+        csvText(td(sheet?.discipline)),
         csvText(dimName(item.dimensionType)),
         csvText(td(item.category)),
         csvText(item.description),

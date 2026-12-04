@@ -5,7 +5,7 @@ import { contractEnd, contractMoney, fmtSize, overallProgress } from "../utils/p
 import { deleteProjectFile, loadProjectFile, saveProjectFile } from "../utils/projectStorage";
 import { saveBlob } from "../utils/saveFile";
 import { BottomSheet, SubScreenHeader } from "../components/BottomSheet";
-import { t, td } from "../i18n";
+import { t, td, isEn } from "../i18n";
 
 interface Props {
   projectId: string;
@@ -24,7 +24,7 @@ const MAX_FILE = 25 * 1024 * 1024;
 const money = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
 const dateAr = (iso?: string) => {
   if (!iso) return "";
-  try { return new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString("ar-SA-u-nu-latn-ca-gregory", { day: "numeric", month: "long", year: "numeric" }); } catch { return iso; }
+  try { return new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString(isEn() ? "en-GB" : "ar-SA-u-nu-latn-ca-gregory", { day: "numeric", month: "long", year: "numeric" }); } catch { return iso; }
 };
 
 function readAsDataUrl(file: File): Promise<string> {

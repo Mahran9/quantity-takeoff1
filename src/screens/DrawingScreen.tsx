@@ -121,7 +121,7 @@ export const DrawingScreen: React.FC<Props> = ({ sheet, sheets, itemCount, onBac
       )}
       <div className="flex flex-1 min-w-0 min-h-0 flex-col">
       {embedded && sheets.filter((s) => s.fileName !== "لم يتم رفع ملف بعد").length > 1 && (
-        <div className="hidden md:flex shrink-0 items-stretch gap-0.5 overflow-x-auto border-b border-slate-200 bg-slate-50 px-1.5 pt-1" role="tablist" aria-label="اللوحات المفتوحة">
+        <div className="hidden md:flex shrink-0 items-stretch gap-0.5 overflow-x-auto border-b border-slate-200 bg-slate-50 px-1.5 pt-1" role="tablist" aria-label={t("اللوحات المفتوحة")}>
           {sheets.filter((s) => s.fileName !== "لم يتم رفع ملف بعد").map((s) => (
             <button key={s.id} role="tab" aria-selected={s.id === sheet.id} onClick={() => onSelectSheet(s.id)} title={s.title}
               className={`flex h-8 max-w-[220px] shrink-0 items-center gap-1.5 rounded-t-lg border border-b-0 px-3 -mb-px text-[12px] font-bold ${s.id === sheet.id ? "border-slate-200 bg-white text-slate-900" : "border-transparent text-slate-500 hover:bg-white/60"}`}>

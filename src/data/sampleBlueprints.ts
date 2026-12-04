@@ -9,7 +9,7 @@ export const initialProjectMetadata: ProjectMetadata = {
   contractorName: "",
   consultantName: "",
   currency: "SAR",
-  currencySymbol: t("ر.س"),
+  currencySymbol: "ر.س",
   date: new Date().toISOString().slice(0, 10),
   taxRate: 15,
   notes: "",

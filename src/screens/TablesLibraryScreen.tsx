@@ -3,7 +3,7 @@ import { FileSpreadsheet, Download, Trash2, Search, ListChecks, Table2, Loader2 
 import { ProjectRecord, SavedTable } from "../types";
 import { fmtSize } from "../utils/projectExecution";
 import { BottomSheet } from "../components/BottomSheet";
-import { t as tr, td } from "../i18n";
+import { t as tr, td, isEn } from "../i18n";
 
 interface Props {
   projects: ProjectRecord[];
@@ -19,7 +19,7 @@ interface Props {
 const money = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
 const stamp = (iso: string) => {
   try {
-    return new Date(iso).toLocaleString("ar-SA-u-nu-latn-ca-gregory", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+    return new Date(iso).toLocaleString(isEn() ? "en-GB" : "ar-SA-u-nu-latn-ca-gregory", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
   } catch { return iso.slice(0, 16); }
 };
 const isApproved = (i: ProjectRecord["takeoffItems"][number]) => i.reviewStatus === "approved" || !!i.isVerified;

@@ -14,7 +14,7 @@ export function newProjectRecord(existingCount: number, name = "", client = ""):
       contractorName: "",
       consultantName: "",
       currency: "SAR",
-      currencySymbol: t("ر.س"),
+      currencySymbol: "ر.س", // stored in Arabic, shown through td()
       date: today,
       taxRate: 15,
       notes: "",

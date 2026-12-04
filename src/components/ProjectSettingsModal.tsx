@@ -3,7 +3,8 @@ import { X } from "lucide-react";
 import { ProjectMetadata } from "../types";
 import { t } from "../i18n";
 
-const SYMBOLS: Record<string, string> = { SAR: t("ر.س"), AED: t("د.إ"), USD: "$", EGP: t("ج.م"), QAR: t("ر.ق"), KWD: t("د.ك") };
+// Stored in Arabic and translated where shown (td), so the project reads right in either language.
+const SYMBOLS: Record<string, string> = { SAR: "ر.س", AED: "د.إ", USD: "$", EGP: "ج.م", QAR: "ر.ق", KWD: "د.ك" };
 const CURRENCIES: [string, string][] = [
   ["SAR", t("ريال سعودي")], ["AED", t("درهم إماراتي")], ["USD", t("دولار أمريكي")], ["EGP", t("جنيه مصري")], ["QAR", t("ريال قطري")], ["KWD", t("دينار كويتي")],
 ];

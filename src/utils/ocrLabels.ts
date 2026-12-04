@@ -113,7 +113,12 @@ export async function readPrintedLabels(
   img.src = imageUrl;
   await img.decode();
   const T = await loadTesseract();
-  const worker = await T.createWorker(lang);
+  // The language files come from the network the first time: on a dropping connection starting could wait for ever and
+  // the takeoff with it. 45 s, then this page is counted as «could not read text» and the takeoff goes on.
+  const worker = await Promise.race([
+    T.createWorker(lang),
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error("OCR start timed out")), 45_000)),
+  ]);
   try {
     await worker.setParameters({ tessedit_pageseg_mode: "11" });
     let best: { deg: 0 | 90 | 270; score: number } = { deg: 0, score: -1 };

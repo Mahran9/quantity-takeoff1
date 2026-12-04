@@ -37,7 +37,9 @@ export async function readStrokePage(
   paths: PdfPath[],
   frame: PageFrame,
   makeCanvas: (w: number, h: number) => WordCanvas,
-  recognise: RecogniseLine
+  recognise: RecogniseLine,
+  /** Stop reading after this time (ms since epoch); the bench passes none, so its runs repeat exactly. */
+  deadline = Infinity
 ): Promise<{ tokens: VisualSearchToken[]; placed: PlacedNumber[]; read: number }> {
   const shown: PdfPath[] = [];
   for (const q of paths) {
@@ -66,7 +68,7 @@ export async function readStrokePage(
     ctx.lineJoin = "round";
     drawWord(ctx, word, glyphs, PX, PAD);
     return recognise(c);
-  });
+  }, 60, deadline);
   const tokens: VisualSearchToken[] = words.flatMap((w, i) => {
     const parts = w.text.split(" ");
     const per = (w.box[2] - w.box[0]) / Math.max(1, w.text.length);
@@ -91,17 +93,27 @@ export async function readStrokePage(
 
 let browserWorker: Promise<any> | null = null;
 let idleTimer: ReturnType<typeof setTimeout> | null = null;
+/** After the reader could not start (no network for its language file), pages are not read for a while. */
+let unavailableUntil = 0;
+
+/** Seconds a page may spend reading line-drawn text, and the reader may take to start. */
+const PAGE_BUDGET_MS = 45_000, START_TIMEOUT_MS = 30_000;
+
+const withTimeout = <T,>(p: Promise<T>, ms: number, what: string) =>
+  Promise.race([p, new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`${what} timed out`)), ms))]);
 
 async function getBrowserWorker(): Promise<any> {
   if (!browserWorker) {
-    browserWorker = (async () => {
+    // The reader's language file comes from the network the first time: on a dropping connection starting could wait for
+    // ever, and the upload with it (seen on 8.85.0). It gets 30 s; after that pages are uploaded without it.
+    browserWorker = withTimeout((async () => {
       const { importWithRecovery } = await import("./lazyImport");
       const T: any = await importWithRecovery(() => import("tesseract.js"));
       const w = await (T.default || T).createWorker("eng");
       await w.setParameters({ tessedit_pageseg_mode: "7" });
       return w;
-    })();
-    browserWorker.catch(() => { browserWorker = null; });
+    })(), START_TIMEOUT_MS, "line-text reader start");
+    browserWorker.catch(() => { browserWorker = null; unavailableUntil = Date.now() + 10 * 60_000; });
   }
   if (idleTimer) clearTimeout(idleTimer);
   idleTimer = setTimeout(() => {
@@ -114,14 +126,17 @@ async function getBrowserWorker(): Promise<any> {
 
 /** Reads a page's line-drawn text in the browser (upload time). Never throws: on any failure nothing is read. */
 export async function readStrokePageInBrowser(paths: PdfPath[], frame: PageFrame): Promise<{ tokens: VisualSearchToken[]; placed: PlacedNumber[]; read: number }> {
+  if (Date.now() < unavailableUntil) return { tokens: [], placed: [], read: 0 };
   try {
+    const deadline = Date.now() + PAGE_BUDGET_MS;
     return await readStrokePage(
       paths, frame,
       (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; },
       async (c) => {
-        const r = await (await getBrowserWorker()).recognize(c as HTMLCanvasElement);
+        const r = await withTimeout((await getBrowserWorker()).recognize(c as HTMLCanvasElement), 15_000, "word read") as any;
         return { text: r.data.text || "", confidence: r.data.confidence };
-      }
+      },
+      deadline
     );
   } catch (e) {
     console.warn("stroke text read failed", e);

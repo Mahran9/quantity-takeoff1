@@ -58,6 +58,7 @@ import { fromOcr, readCad, readPdf } from "./engine/readers";
 import { readMarks } from "./engine/marks";
 import { readOpeningSets } from "./engine/openingSets";
 import { ocrLanguageFor, readPrintedLabels, sheetTexts } from "./utils/ocrLabels";
+import { AssistantPanel } from "./components/AssistantPanel";
 import { importWithRecovery } from "./utils/lazyImport";
 import { reconcile } from "./engine/reconcile";
 import { Candidate, candidatesToTakeoff, mergeRepeatedMarks } from "./engine/candidate";
@@ -1445,6 +1446,8 @@ export default function App() {
           try { localStorage.setItem(`qto-snooze-${storageNotice.kind}`, String(Date.now() + 3 * 24 * 3600 * 1000)); } catch { /* ignore */ }
         }}
       />}
+      {/* The private on-device assistant: reads the open project and suggests; off the viewer so it never covers the drawing tools. */}
+      {tab !== "viewer" && activeProject && <AssistantPanel project={{ metadata, sheets, items: takeoffItems }} />}
       <OfflineIndicator />
     </div>
   );

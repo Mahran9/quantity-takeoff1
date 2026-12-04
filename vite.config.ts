@@ -60,10 +60,26 @@ export default defineConfig(() => {
           cleanupOutdatedCaches: true,
           // .mjs = the PDF.js worker; without it PDF reading would fail offline
           globPatterns: ['**/*.{js,mjs,css,html,ico,png,svg,woff,woff2,wasm}'],
+          // The private assistant's engine (~12 MB) is not pre-downloaded with the app: only people who open the
+          // assistant fetch it, and it is then kept for offline use (the model itself is stored by WebLLM).
+          globIgnores: ['**/webllm-*.js', '**/agentWorker-*.js'],
+          runtimeCaching: [
+            {
+              urlPattern: ({ url }) => /\/assets\/(webllm|agentWorker)-[\w-]+\.js$/.test(url.pathname),
+              handler: 'CacheFirst',
+              options: { cacheName: 'qto-assistant-engine', expiration: { maxEntries: 6 } },
+            },
+          ],
           maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
         },
       }),
     ],
+    // The assistant engine in its own chunk, named so the service worker can leave it out of the precache.
+    build: {
+      rollupOptions: {
+        output: { manualChunks: (id: string) => (id.includes("@mlc-ai/web-llm") ? "webllm" : undefined) },
+      },
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

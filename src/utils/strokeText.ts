@@ -177,7 +177,13 @@ export type ReadWordImage = (word: StrokeWord, glyphs: StrokeGlyph[]) => Promise
  * Reads text drawn as strokes on a page: paths in the page as displayed (y down). Each distinct word shape is read once;
  * every copy of it gets that reading. Returns words with boxes in the same space.
  */
-export async function readStrokeText(paths: PdfPath[], readWord: ReadWordImage, minConfidence = 60): Promise<{ text: string; box: Box; height: number; copies: number }[]> {
+export async function readStrokeText(
+  paths: PdfPath[],
+  readWord: ReadWordImage,
+  minConfidence = 60,
+  /** Time (ms since epoch) after which no more words are read: what was read so far is kept (upload never hangs). */
+  deadline = Infinity
+): Promise<{ text: string; box: Box; height: number; copies: number }[]> {
   const glyphs = dropHatch(groupGlyphs(textStrokes(paths)));
   const words = joinWords(glyphs.map((g) => ({ box: g.box, text: "" })));
   const bySig = new Map<string, StrokeWord[]>();
@@ -187,7 +193,13 @@ export async function readStrokeText(paths: PdfPath[], readWord: ReadWordImage, 
     (bySig.get(sig) || bySig.set(sig, []).get(sig)!).push(w);
   }
   const out: { text: string; box: Box; height: number; copies: number }[] = [];
-  for (const list of bySig.values()) {
+  // Short words drawn many times first (dimension numbers, marks): when time runs out these are already read.
+  const order = [...bySig.values()].sort((a, b) => {
+    const pa = a[0].members.length >= 2 && a[0].members.length <= 6 ? 0 : 1, pb = b[0].members.length >= 2 && b[0].members.length <= 6 ? 0 : 1;
+    return pa - pb || b.length - a.length;
+  });
+  for (const list of order) {
+    if (Date.now() > deadline) break;
     const r = await readWord(list[0], glyphs);
     if (!(r.confidence >= minConfidence)) continue;
     const text = r.text.trim().split(/\s+/).map(normalizeMarkToken).filter(Boolean).join(" ");

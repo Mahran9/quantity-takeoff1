@@ -1,0 +1,177 @@
+import React, { useEffect, useRef, useState } from "react";
+import { Sparkles, Send, Square, Trash2, Download, ShieldCheck } from "lucide-react";
+import { BottomSheet } from "./BottomSheet";
+import { t } from "../i18n";
+import { contextFor, directAnswer, systemPrompt, type AssistantProject } from "../utils/assistantContext";
+import { agentSupport, askAgent, deleteAgentModel, isModelDownloaded, loadAgent, stopAgent, MODEL_DOWNLOAD_MB, type AgentSupport } from "../utils/localAgent";
+
+type Msg = { role: "user" | "assistant"; text: string };
+type Stage = "checking" | "unsupported" | "absent" | "loading" | "ready" | "error";
+
+/**
+ * The private assistant: an open model running on this device. It reads the open project (items, sheets, totals the
+ * app computed) and answers and suggests; it never changes the project. Nothing is sent anywhere; the chat is not kept.
+ */
+export const AssistantPanel: React.FC<{ project: AssistantProject }> = ({ project }) => {
+  const [open, setOpen] = useState(false);
+  const [stage, setStage] = useState<Stage>("checking");
+  const [sup, setSup] = useState<AgentSupport | null>(null);
+  const [progress, setProgress] = useState<{ f: number; text: string }>({ f: 0, text: "" });
+  const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [input, setInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const endRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open || stage !== "checking") return;
+    (async () => {
+      const s = await agentSupport();
+      setSup(s);
+      if (!s.ok) return setStage("unsupported");
+      setStage((await isModelDownloaded(s.model)) ? "loading" : "absent");
+    })();
+  }, [open, stage]);
+
+  // A model already on the device is loaded as soon as the panel opens (from storage: no download).
+  useEffect(() => {
+    if (stage === "loading" && sup?.ok) start();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stage]);
+
+  useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [msgs]);
+
+  const start = async () => {
+    if (!sup?.ok) return;
+    setStage("loading");
+    setErr("");
+    try {
+      await loadAgent(sup.model, (f, text) => setProgress({ f, text }));
+      setStage("ready");
+    } catch (e) {
+      setErr(String((e as Error)?.message || e).slice(0, 300));
+      setStage("error");
+    }
+  };
+
+  const ask = async (q: string) => {
+    const question = q.trim();
+    if (!question || busy) return;
+    setInput("");
+    // A list the app holds exactly (sheets without a scale, unpriced or unapproved items) is answered from the data, in full.
+    const exact = directAnswer(question, project);
+    if (exact) {
+      setMsgs((m) => [...m, { role: "user", text: question }, { role: "assistant", text: exact }]);
+      return;
+    }
+    const history = msgs.slice(-4);
+    setMsgs((m) => [...m, { role: "user", text: question }, { role: "assistant", text: "" }]);
+    setBusy(true);
+    try {
+      await askAgent(
+        [
+          { role: "system", content: `${systemPrompt()}\n\n${contextFor(question, project)}` },
+          ...history.map((m) => ({ role: m.role, content: m.text })),
+          { role: "user", content: question },
+        ],
+        (soFar) => setMsgs((m) => [...m.slice(0, -1), { role: "assistant", text: soFar }]),
+      );
+    } catch (e) {
+      setMsgs((m) => [...m.slice(0, -1), { role: "assistant", text: t("تعذّر الحصول على إجابة: {0}", [String((e as Error)?.message || e).slice(0, 200)]) }]);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    if (!sup?.ok || !window.confirm(t("حذف نموذج المساعد من هذا الجهاز؟ يحرّر نحو {0} ميجا، ويمكن تنزيله مرة أخرى لاحقاً.", [MODEL_DOWNLOAD_MB]))) return;
+    await deleteAgentModel(sup.model);
+    setMsgs([]);
+    setStage("absent");
+  };
+
+  const examples = [t("ما إجمالي الخرسانة في المشروع؟"), t("ما البنود التي تحتاج مراجعة ولماذا؟"), t("ما البنود التي ليس لها سعر؟"), t("من أين جاءت كمية القواعد؟")];
+
+  return (
+    <>
+      <button onClick={() => setOpen(true)} aria-label={t("المساعد")} title={t("المساعد")}
+        className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] end-4 z-40 flex items-center gap-2 rounded-full bg-teal-600 px-4 py-3 text-sm font-extrabold text-white shadow-lg lg:bottom-6 lg:end-6">
+        <Sparkles className="h-5 w-5" aria-hidden="true" />
+        <span>{t("المساعد")}</span>
+      </button>
+      {open && (
+        <BottomSheet label={t("المساعد الخاص")} onClose={() => setOpen(false)} wide>
+          <p className="mb-3 flex items-start gap-2 rounded-xl bg-teal-50 p-3 text-[13px] font-semibold text-teal-900">
+            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            {t("يعمل على جهازك فقط: لا يُرسل سؤالك ولا مشروعك لأي جهة، بلا رسوم ولا حساب. يقرأ ويقترح ولا يغيّر شيئاً في المشروع.")}
+          </p>
+
+          {stage === "checking" && <p className="text-sm text-slate-600">{t("جارٍ فحص الجهاز…")}</p>}
+
+          {stage === "unsupported" && (
+            <p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm font-semibold text-amber-900">
+              {t("هذا المتصفح لا يدعم تشغيل النموذج على معالج الرسوميات (WebGPU). افتح التطبيق في Chrome أو Edge حديث على الكمبيوتر أو على جوال أندرويد حديث.")}
+            </p>
+          )}
+
+          {stage === "absent" && (
+            <div className="space-y-3">
+              <p className="text-sm text-slate-700">{t("يحتاج المساعد تنزيل نموذج ذكاء اصطناعي مفتوح مرة واحدة (نحو {0} ميجا) من خادم ملفات النماذج العام. بعد التنزيل يعمل بلا إنترنت. يُفضَّل شبكة واي فاي.", [MODEL_DOWNLOAD_MB])}</p>
+              <button onClick={start} className="flex w-full items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-3 text-sm font-extrabold text-white">
+                <Download className="h-5 w-5" aria-hidden="true" /> {t("تنزيل المساعد")}
+              </button>
+            </div>
+          )}
+
+          {stage === "loading" && (
+            <div className="space-y-2">
+              <p className="text-sm font-bold text-slate-800">{t("تجهيز المساعد… {0}%", [Math.round(progress.f * 100)])}</p>
+              <div className="h-2 overflow-hidden rounded-full bg-slate-200"><div className="h-full bg-teal-600 transition-all" style={{ width: `${Math.round(progress.f * 100)}%` }} /></div>
+              <p className="text-[12px] text-slate-500" dir="ltr">{progress.text.slice(0, 120)}</p>
+            </div>
+          )}
+
+          {stage === "error" && (
+            <div className="space-y-2">
+              <p className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-sm text-rose-900">{t("تعذّر تشغيل المساعد على هذا الجهاز: {0}", [err])}</p>
+              <button onClick={start} className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold">{t("إعادة المحاولة")}</button>
+            </div>
+          )}
+
+          {stage === "ready" && (
+            <div className="flex flex-col gap-3">
+              <div className="max-h-[50dvh] min-h-[8rem] space-y-2 overflow-y-auto" aria-live="polite">
+                {msgs.length === 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {examples.map((x) => (
+                      <button key={x} onClick={() => ask(x)} className="rounded-full border border-slate-300 px-3 py-1.5 text-[13px] font-semibold text-slate-700">{x}</button>
+                    ))}
+                  </div>
+                )}
+                {msgs.map((m, i) => (
+                  <div key={i} className={`whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm ${m.role === "user" ? "ms-8 bg-teal-600 text-white" : "me-8 bg-slate-100 text-slate-900"}`}>
+                    {m.text || (busy && i === msgs.length - 1 ? "…" : "")}
+                  </div>
+                ))}
+                <div ref={endRef} />
+              </div>
+              {msgs.length > 0 && <p className="text-[11px] text-slate-500">{t("إجابة من نموذج صغير على جهازك: راجع الأرقام مع البنود قبل الاعتماد عليها.")}</p>}
+              <form onSubmit={(e) => { e.preventDefault(); ask(input); }} className="flex items-center gap-2">
+                <input value={input} onChange={(e) => setInput(e.target.value)} placeholder={t("اسأل عن البنود والكميات والأسعار…")}
+                  className="min-w-0 flex-1 rounded-xl border border-slate-300 px-3 py-2.5 text-sm" aria-label={t("سؤالك")} />
+                {busy ? (
+                  <button type="button" onClick={stopAgent} aria-label={t("إيقاف")} className="grid h-11 w-11 place-items-center rounded-xl bg-slate-800 text-white"><Square className="h-4 w-4" /></button>
+                ) : (
+                  <button type="submit" aria-label={t("إرسال")} className="grid h-11 w-11 place-items-center rounded-xl bg-teal-600 text-white"><Send className="h-4 w-4 rtl:-scale-x-100" /></button>
+                )}
+              </form>
+              <button onClick={remove} className="flex items-center gap-1 self-start text-[12px] font-bold text-slate-500">
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> {t("حذف النموذج من الجهاز")}
+              </button>
+            </div>
+          )}
+        </BottomSheet>
+      )}
+    </>
+  );
+};

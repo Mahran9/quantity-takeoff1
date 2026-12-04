@@ -1,7 +1,7 @@
 {
   "name": "quantity-takeoff",
   "private": true,
-  "version": "8.87.0",
+  "version": "8.88.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
@@ -20,6 +20,7 @@
     "android:open": "npx cap open android"
   },
   "dependencies": {
+    "@mlc-ai/web-llm": "0.2.89",
     "@mlightcad/libredwg-web": "^0.7.4",
     "dxf-parser": "^1.1.2",
     "lucide-react": "^0.546.0",

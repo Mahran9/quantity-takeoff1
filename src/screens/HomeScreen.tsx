@@ -6,13 +6,15 @@ import { buildQuotation } from "../utils/quotation";
 import { getLastBackup } from "../utils/projectStorage";
 import { PWAInstallButton } from "../components/PWAInstallButton";
 import { APP_BUILD, Tab } from "../components/Nav";
-import { t as tr, td, dateLocale } from "../i18n";
+import { t as tr, td, dateLocale, dir } from "../i18n";
 
 interface Props {
   metadata: ProjectMetadata;
   sheets: BlueprintSheet[];
   items: TakeoffItem[];
   onTab: (t: Tab) => void;
+  /** Back to «الرئيسية», the list of projects. */
+  onBack: () => void;
   onUpload: () => void;
   onQuotation: () => void;
   onExcel: () => void;
@@ -31,7 +33,7 @@ const money = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 
 const isApproved = (i: TakeoffItem) => i.reviewStatus === "approved" || !!i.isVerified;
 
 /** The open project: where it stands, the one next thing to do, and the money split by review state. */
-export const HomeScreen: React.FC<Props> = ({ metadata, sheets, items, onTab, onUpload, onQuotation, onExcel, onAutoAll, onProjectSettings, onReview, projectId, contract, phases }) => {
+export const HomeScreen: React.FC<Props> = ({ metadata, sheets, items, onTab, onUpload, onQuotation, onExcel, onAutoAll, onProjectSettings, onReview, onBack, projectId, contract, phases }) => {
   const live = items.filter((i) => i.reviewStatus !== "rejected");
   const approvedItems = live.filter(isApproved);
   const pendingItems = live.filter((i) => !isApproved(i));
@@ -85,6 +87,9 @@ export const HomeScreen: React.FC<Props> = ({ metadata, sheets, items, onTab, on
 
   return (
     <div className="flex flex-col gap-4">
+      <button onClick={onBack} className="flex items-center gap-1 self-start pt-1 text-[13px] font-bold text-teal-700">
+        <span aria-hidden="true">{dir() === "rtl" ? "→" : "←"}</span> {tr("الرئيسية")}
+      </button>
       <section className="card p-4">
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">

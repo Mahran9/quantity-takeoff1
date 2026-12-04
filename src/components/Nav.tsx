@@ -1,17 +1,17 @@
 import React from "react";
-import { House, Layers, ListChecks, Receipt, FolderKanban, Sun, Moon, BookOpen, Settings, DraftingCompass } from "lucide-react";
+import { House, Layers, ListChecks, Receipt, Sun, Moon, BookOpen, Settings, DraftingCompass } from "lucide-react";
 import { toggleTheme, effectiveTheme } from "../theme";
 import { t as tr, getLang, setLang } from "../i18n";
 
 declare const __APP_BUILD__: string;
 export const APP_BUILD = typeof __APP_BUILD__ === "string" ? __APP_BUILD__ : "dev";
 
-/** sheets, items, contract and phases are screens of the open project, reached from its folder on «الرئيسية».
+/** «الرئيسية» is the list of projects ("projects"); opening one shows its folder ("home") inside «الرئيسية».
+ *  sheets, items, contract and phases are screens of the open project, reached from its folder on «الرئيسية».
  *  The menu's «المخططات» (drawings) and «الكميات» (tables) are the libraries of every project. */
 export type Tab = "projects" | "home" | "drawings" | "sheets" | "viewer" | "tables" | "items" | "price" | "contract" | "phases";
 
 const TABS: { id: Tab; label: string; Icon: React.ComponentType<{ className?: string }> }[] = [
-  { id: "projects", label: tr("المشاريع"), Icon: FolderKanban },
   { id: "home", label: tr("الرئيسية"), Icon: House },
   { id: "drawings", label: tr("المخططات"), Icon: Layers },
   { id: "viewer", label: tr("العارض"), Icon: DraftingCompass },
@@ -61,7 +61,6 @@ export const SideNav: React.FC<SideProps> = ({ tab, onTab, counts, projectName, 
     <nav className="flex flex-col gap-1" aria-label={tr("التنقل")}>
       {TABS.map(({ id, label, Icon }) => (
         <React.Fragment key={id}>
-        {id === "home" && <div className="mt-2 mb-0.5 truncate px-3 text-[11px] font-bold text-slate-400" title={projectName}>{projectName}</div>}
         <button
           onClick={() => onTab(id)}
           aria-current={tab === id ? "page" : undefined}

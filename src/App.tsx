@@ -1071,7 +1071,9 @@ export default function App() {
   const viewerSheet = currentSheet && currentSheet.fileName !== "لم يتم رفع ملف بعد" ? currentSheet : sheets.find((x) => x.fileName !== "لم يتم رفع ملف بعد");
   // The project's own screens (reached from its folder on «الرئيسية») light up «الرئيسية»; the menu's
   // «المخططات» and «الكميات» are the libraries of every project.
-  const navTab: Tab = tab === "contract" || tab === "phases" || tab === "sheets" || tab === "items" ? "home" : tab;
+  const navTab: Tab = tab === "projects" || tab === "contract" || tab === "phases" || tab === "sheets" || tab === "items" ? "home" : tab;
+  // «الرئيسية» in the menu always lands on the list of projects.
+  const goTab = (t: Tab) => { setDrawingOpen(false); setTab(t === "home" ? "projects" : t); };
   // Menu badges count the libraries: drawings and tables of every project.
   const libraryCounts = {
     drawings: projects.reduce((n, p) => n + p.sheets.filter((x) => x.fileName !== "لم يتم رفع ملف بعد").length, 0),
@@ -1083,10 +1085,7 @@ export default function App() {
     <div className="app-shell min-h-screen text-slate-900 flex flex-col font-sans" dir={dir()}>
       <SideNav
         tab={navTab}
-        onTab={(t) => {
-          setDrawingOpen(false);
-          setTab(t);
-        }}
+        onTab={goTab}
         counts={libraryCounts}
         projectName={metadata.projectName}
         onPriceBook={() => setPriceBookOpen(true)}
@@ -1144,6 +1143,7 @@ export default function App() {
               onAutoAll={autoTakeoffAll}
               onProjectSettings={() => setProjectSettingsOpen(true)}
               onReview={openReview}
+              onBack={() => setTab("projects")}
               projectId={activeProject.id}
             />
           )}
@@ -1262,7 +1262,7 @@ export default function App() {
 
       <BottomNav
         tab={navTab}
-        onTab={setTab}
+        onTab={goTab}
         counts={libraryCounts}
       />
 

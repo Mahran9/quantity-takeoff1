@@ -52,6 +52,7 @@ import { initialProjectMetadata, LEGACY_DEMO_SHEET_IDS } from "./data/sampleBlue
 import { saveBlob } from "./utils/saveFile";
 import { readTitleBlockNames, isUnsetName } from "./utils/titleBlock";
 import { PriceBook, loadBook, saveBook, applyBook, syncLabor } from "./utils/priceBook";
+import { pricingLines, usesMahranTable } from "./utils/mahranPricing";
 import { PriceBookModal } from "./components/PriceBookModal";
 import { fromOcr, readCad, readPdf } from "./engine/readers";
 import { readMarks } from "./engine/marks";
@@ -981,9 +982,11 @@ export default function App() {
       window.alert(tr("لا توجد بنود حصر لتصديرها. أضف الكميات أو اقرأ اللوحات أولاً، ثم أعد تصدير Excel."));
       return;
     }
+    // The quotation sheets are the pricing as it is shown (جدول مهران with its missing items); the detail sheet keeps every takeoff line.
+    const priced = pricingLines(items, priceBook, usesMahranTable(p.metadata, p.takeoffItems));
     let bytes: Uint8Array;
     try {
-      bytes = buildBoqWorkbookBytes(p.metadata, p.sheets, items, company);
+      bytes = buildBoqWorkbookBytes(p.metadata, p.sheets, items, company, priced);
     } catch (e) {
       notify(tr("تعذّر إنشاء ملف Excel: ") + String((e as { message?: string })?.message || e), true);
       return;
@@ -1010,7 +1013,7 @@ export default function App() {
     }
     const table: SavedTable = {
       id, name, type, size: bytes.length, addedAt: now.toISOString(), items: items.length,
-      total: Math.round(items.reduce((s, i) => s + (Number(i.quantity) || 0) * (Number(i.unitPrice) || 0), 0) * 100) / 100,
+      total: Math.round(priced.reduce((s, i) => s + (Number(i.quantity) || 0) * (Number(i.unitPrice) || 0), 0) * 100) / 100,
       scope: items.length < all.length ? "selection" : "all",
     };
     setProjects((prev) => prev.map((x) => (x.id === p.id ? { ...x, tables: [...(x.tables ?? []), table] } : x)));
@@ -1258,6 +1261,8 @@ export default function App() {
                 onOpenSettings={() => setIsSettingsOpen(true)}
                 onOpenPriceBook={() => setPriceBookOpen(true)}
                 onExportExcel={() => void exportTable(activeProject.id)}
+                priceBook={priceBook}
+                onPriceBookChange={changePriceBook}
               />
             </div>
           )}
@@ -1423,7 +1428,7 @@ export default function App() {
         onClose={() => setIsQuotationOpen(false)}
         metadata={metadata}
         company={company}
-        items={takeoffItems}
+        items={pricingLines(takeoffItems, priceBook, usesMahranTable(metadata, takeoffItems))}
         saved={activeProject.quotation}
         onSave={(q) => setProjects((prev) => prev.map((p) => (p.id === activeProject.id ? { ...p, quotation: q } : p)))}
         onOpenSettings={() => {

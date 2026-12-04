@@ -18,7 +18,9 @@ import {
 } from "lucide-react";
 import { BlueprintSheet, TakeoffItem, ProjectMetadata, CompanyProfile } from "../types";
 import { exportBoqToExcel, exportBoqToCsv, getExportWarnings } from "../utils/boqExporter";
-import { buildQuotation, sectionName } from "../utils/quotation";
+import { buildQuotation, sectionName, QuotationRow } from "../utils/quotation";
+import { PriceBook, upsertPrice } from "../utils/priceBook";
+import { pricingLines, usesMahranTable, isTableRow, tableRowCode, lineFromTableRow } from "../utils/mahranPricing";
 import { LaborCard } from "./LaborCard";
 import { sheetScaleLabel } from "../utils/sheetScale";
 import { t, td, isEn } from "../i18n";
@@ -36,6 +38,9 @@ interface BOQViewProps {
   onOpenPriceBook?: () => void;
   /** Exports and keeps a copy in the project; without it the file is only downloaded. */
   onExportExcel?: () => void;
+  /** The price list: جدول مهران's items and prices for the pricing layout; a price typed on a table row is saved there. */
+  priceBook?: PriceBook;
+  onPriceBookChange?: (b: PriceBook) => void;
 }
 
 const n2 = (v: number) => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -52,6 +57,8 @@ export const BOQView: React.FC<BOQViewProps> = ({
   onOpenSettings,
   onOpenPriceBook,
   onExportExcel,
+  priceBook,
+  onPriceBookChange,
 }) => {
   const [displayMode, setDisplayMode] = useState<"quotation" | "by-sheet" | "consolidated">("quotation");
   const [searchQuery, setSearchQuery] = useState("");
@@ -60,10 +67,13 @@ export const BOQView: React.FC<BOQViewProps> = ({
   const isItemApproved = (item: TakeoffItem): boolean =>
     item.reviewStatus === "approved" || Boolean(item.isVerified);
 
-  const approvedItems = takeoffItems.filter(
+  // The pricing as it is shown, printed and exported: the takeoff laid out on جدول مهران, with the table's missing items.
+  const onTable = usesMahranTable(metadata, takeoffItems);
+  const priced = pricingLines(takeoffItems, priceBook, onTable);
+  const approvedItems = priced.filter(
     (item) => isItemApproved(item) && item.reviewStatus !== "rejected"
   );
-  const pendingReviewItems = takeoffItems.filter(
+  const pendingReviewItems = priced.filter(
     (item) => !isItemApproved(item) && item.reviewStatus !== "rejected"
   );
 
@@ -77,14 +87,32 @@ export const BOQView: React.FC<BOQViewProps> = ({
   );
 
   // Single source of truth shared with Excel / print: rejected lines never count anywhere.
-  const quotation = buildQuotation(takeoffItems, metadata.taxRate);
-  /** One price for a quotation line applies to every takeoff row merged into it. */
+  const quotation = buildQuotation(priced, metadata.taxRate);
+  /** One price for a quotation line applies to every takeoff row merged into it; a table row's price is kept in the price list. */
   const setRowPrice = (ids: string[], price: number) => {
     for (const id of ids) {
+      const row = isTableRow(id) ? priced.find((i) => i.id === id) : undefined;
+      if (row) { if (priceBook && onPriceBookChange) onPriceBookChange(upsertPrice(priceBook, row.description, row.unit, price)); continue; }
       const it = takeoffItems.find((i) => i.id === id);
       if (it) onUpdateItem({ ...it, unitPrice: price, totalPrice: Number((it.quantity * price).toFixed(2)) });
     }
   };
+  /** A table row, or a line typed from one, takes its quantity here (the takeoff has no line for it). */
+  const qtyEditable = (row: QuotationRow) =>
+    onTable && !!onAddItem && sheets.length > 0 && row.ids.length === 1 && (isTableRow(row.ids[0]) || row.ids[0].startsWith("mahran-line-"));
+  const setRowQty = (row: QuotationRow, v: string) => {
+    const q = Math.max(0, Number(v) || 0);
+    if (q === row.quantity) return;
+    const id = row.ids[0];
+    if (isTableRow(id)) { const line = q > 0 ? lineFromTableRow(tableRowCode(id), q, row.unitPrice, priceBook) : null; if (line && onAddItem) onAddItem(line); return; }
+    const it = takeoffItems.find((i) => i.id === id);
+    if (it) onUpdateItem({ ...it, quantity: q, totalPrice: Number((q * (it.unitPrice || 0)).toFixed(2)) });
+  };
+  const qtyCell = (row: QuotationRow, cls: string) => qtyEditable(row)
+    ? <input key={`${row.id}-${row.quantity}`} type="number" min={0} step="any" inputMode="decimal" defaultValue={row.quantity || ""} placeholder="0" aria-label={t("الكمية")}
+        onBlur={(e) => setRowQty(row, e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+        className={`${cls} rounded-lg border text-center font-mono focus:outline-none focus:border-amber-500 print:border-none print:bg-transparent ${row.quantity > 0 ? "border-slate-300" : "border-amber-400 bg-amber-50"}`} />
+    : null;
   const exportWarnings = getExportWarnings(takeoffItems);
   const totalCostBeforeTax = quotation.subtotal;
   const taxAmount = quotation.tax;
@@ -340,6 +368,10 @@ export const BOQView: React.FC<BOQViewProps> = ({
             <div className="hidden sm:block text-xs font-bold text-slate-700">
               {t("عرض السعر — مقسّم إلى أقسام حسب تسلسل التنفيذ بالموقع، وهو نفس ما يُطبع ويُصدَّر")}
             </div>
+            <label className="flex items-center gap-2 text-xs font-bold text-slate-800">
+              <input type="checkbox" checked={onTable} onChange={(e) => setMetadata((m) => ({ ...m, priceTable: e.target.checked ? "mahran" : "off" }))} className="h-4 w-4" />
+              {t("التسعير على جدول مهران")}
+            </label>
             <button
               onClick={onOpenSettings}
               className="text-xs font-semibold text-amber-700 hover:text-amber-600 underline underline-offset-4"
@@ -357,7 +389,7 @@ export const BOQView: React.FC<BOQViewProps> = ({
               <div key={section.title}>
                 <div className="border-y border-slate-300 text-slate-900 px-4 py-2.5 text-[13px] font-extrabold">{td(section.title)}</div>
                 {section.rows.map((row) => {
-                  const item = takeoffItems.find((i) => i.id === row.id);
+                  const item = priced.find((i) => i.id === row.id);
                   return (
                     <div key={row.id} className="px-4 py-3 border-b border-slate-100">
                       <div className="flex items-start gap-2">
@@ -367,7 +399,7 @@ export const BOQView: React.FC<BOQViewProps> = ({
                       <div className="mt-2 grid grid-cols-3 gap-2 items-end text-center">
                         <div>
                           <div className="text-[10px] text-slate-500">{t("الكمية")}</div>
-                          <div className="font-mono font-bold text-slate-900 text-sm">{n2(row.quantity)}</div>
+                          {qtyCell(row, "w-full px-2 py-1.5 text-sm") ?? <div className="font-mono font-bold text-slate-900 text-sm">{n2(row.quantity)}</div>}
                           <div className="text-[11px] text-slate-500">{td(row.unit)}</div>
                         </div>
                         <label>
@@ -433,14 +465,14 @@ export const BOQView: React.FC<BOQViewProps> = ({
                       <td colSpan={6} className="py-2.5 px-4 text-[13px] font-extrabold">{td(section.title)}</td>
                     </tr>
                     {section.rows.map((row) => {
-                      const item = takeoffItems.find((i) => i.id === row.id);
+                      const item = priced.find((i) => i.id === row.id);
                       return (
                         <tr key={row.id} className="hover:bg-slate-50 border-b border-slate-100">
                           <td className="py-2.5 px-3 text-center text-slate-400 font-mono text-xs">{row.code ?? row.index}</td>
                           <td className="py-2.5 px-4 font-medium text-slate-900">{td(row.description)}</td>
                           <td className="py-2.5 px-3 text-center text-slate-600">{td(row.unit)}</td>
                           <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-900">
-                            {row.quantity.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            {qtyCell(row, "w-24 px-2 py-1 text-xs") ?? row.quantity.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </td>
                           <td className="py-2.5 px-3 text-center">
                             <input

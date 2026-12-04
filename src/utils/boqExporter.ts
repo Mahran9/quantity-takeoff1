@@ -465,17 +465,20 @@ export function buildBoqWorkbookBytes(
   metadata: ProjectMetadata,
   sheets: BlueprintSheet[],
   allItems: TakeoffItem[],
-  company: CompanyProfile = EMPTY_COMPANY_PROFILE
+  company: CompanyProfile = EMPTY_COMPANY_PROFILE,
+  /** The lines as the pricing shows them (utils/mahranPricing): the quotation and BOQ sheets are made from these. */
+  pricedItems?: TakeoffItem[]
 ): Uint8Array {
   // Same population as the on-screen totals: rejected lines never reach a file.
   const takeoffItems = allItems.filter(isExportable);
+  const priced = (pricedItems ?? allItems).filter(isExportable);
   const used = new Set<string>();
   const qm = defaultQuotationMeta(metadata, company);
   const specs: SheetSpec[] = [];
   const sym = td(metadata.currencySymbol);
 
   specs.push(
-    buildQuotationSheetSpec(metadata, company, takeoffItems, qm, uniqueSheetName(QUOTATION_LABELS[qm.lang].sheetName, used))
+    buildQuotationSheetSpec(metadata, company, priced, qm, uniqueSheetName(QUOTATION_LABELS[qm.lang].sheetName, used))
   );
 
   const infoLine = [
@@ -495,7 +498,7 @@ export function buildBoqWorkbookBytes(
   // جدول الكميات in the quotation's layout (numbered sections, item numbers, sub-totals, summary, VAT), Arabic and English.
   const langs: ("ar" | "en")[] = isEn() ? ["en", "ar"] : ["ar", "en"];
   for (const lang of langs) {
-    specs.push(buildQuotationSheetSpec(metadata, company, takeoffItems, { ...qm, lang }, uniqueSheetName(QUOTATION_LABELS[lang].boqSheet, used), "boq"));
+    specs.push(buildQuotationSheetSpec(metadata, company, priced, { ...qm, lang }, uniqueSheetName(QUOTATION_LABELS[lang].boqSheet, used), "boq"));
   }
 
   // Detailed table across all drawings (execution order): the source, formula and location of every line.

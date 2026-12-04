@@ -196,6 +196,7 @@ export const EN: Record<string, string> = {
   "صحي وتغذية": "Plumbing & water supply",
   "كهرباء وإنارة": "Electrical & lighting",
   "عرض السعر — مقسّم إلى أقسام حسب تسلسل التنفيذ بالموقع، وهو نفس ما يُطبع ويُصدَّر": "Quotation — split into sections in site execution order; the same as what is printed and exported",
+  "التسعير على جدول مهران": "Price on Mahran's table",
   "تعديل بيانات الشركة والورق الرسمي": "Edit company details and letterhead",
   "أدخل بيانات شركتك وورقك الرسمي": "Enter your company details and letterhead",
   "لا توجد بنود بعد. أضف بنوداً من شاشة «المخططات والحصر».": "No items yet. Add items from the “Drawings & takeoff” screen.",

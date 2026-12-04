@@ -102,7 +102,7 @@ export const AnalyzeSheetModal: React.FC<Props> = ({ isOpen, onClose, sheet, exi
         <div className="flex items-center justify-between px-4 py-3 bg-slate-900 text-white">
           <div>
             <div className="font-bold">{tr("تحليل اللوحة")}</div>
-            <div className="text-[11px] text-slate-300">{sheet.code} — {sheet.title}</div>
+            <div className="text-[11px] text-slate-300">{sheet.code} — {td(sheet.title)}</div>
           </div>
           <button onClick={onClose} aria-label={tr("إغلاق")} className="p-2 rounded-lg hover:bg-white/10"><X className="w-5 h-5" /></button>
         </div>
@@ -176,7 +176,7 @@ export const AnalyzeSheetModal: React.FC<Props> = ({ isOpen, onClose, sheet, exi
                           {(c.sources.length > 1 || !c.sources.includes("cad")) && c.sources.map((s) => <span key={s} className="rounded-md bg-slate-100 text-slate-700 text-[10px] font-bold px-1.5 py-0.5">{SOURCE_LABEL[s]}</span>)}
                           <span className="text-[10px] text-slate-500">{td(c.category)}</span>
                         </div>
-                        <div className="mt-1 text-[11px] text-slate-500 leading-relaxed break-words line-clamp-2">{c.evidence}</div>
+                        <div className="mt-1 text-[11px] text-slate-500 leading-relaxed break-words line-clamp-2">{td(c.evidence)}</div>
                         {c.checks.map((t, i) => <div key={i} className="mt-0.5 text-[11px] font-bold text-slate-800">• {t}</div>)}
                       </div>
                       <div className="text-end shrink-0">

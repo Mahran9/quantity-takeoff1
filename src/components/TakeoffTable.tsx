@@ -896,7 +896,7 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
                                 </label>
                               </div>
                               {(item.formula || item.sourceEvidence) && (
-                                <p className="text-[11px] leading-5 text-slate-500">{item.formula || item.sourceEvidence}</p>
+                                <p className="text-[11px] leading-5 text-slate-500">{td(item.formula || item.sourceEvidence)}</p>
                               )}
                               <div className="flex items-center justify-end gap-1.5">
                                 {onInspectItemOnSheet && (
@@ -1015,7 +1015,7 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
                             CAD: {item.sourceDetails?.layer || "Geometry"}
                           </span>
                         )}
-                        {item.notes && <span className="truncate max-w-xs">{item.notes}</span>}
+                        {item.notes && <span className="truncate max-w-xs">{td(item.notes)}</span>}
                       </div>
                     </td>
 

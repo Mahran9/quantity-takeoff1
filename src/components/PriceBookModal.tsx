@@ -1,10 +1,10 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { History, Plus, RefreshCw, Save, Trash2, X } from "lucide-react";
 import { ProjectRecord } from "../types";
 import { PriceBook, PriceEntry, Rates, RateGroup, LaborBasis, LABOR_BASES, applyBook, entriesFromItems, upsertPrice, addMahranTable, itemFromEntry } from "../utils/priceBook";
 import { sectionNumber } from "../utils/quotation";
 import { TakeoffItem } from "../types";
-import { t, td } from "../i18n";
+import { t, td, isEn } from "../i18n";
 
 interface Props {
   book: PriceBook;
@@ -36,6 +36,8 @@ export const PriceBookModal: React.FC<Props> = ({ book, onChange, projects, acti
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [msg, setMsg] = useState("");
+  // A note about the last action fades after a few seconds, so it never reads as news about the next one.
+  useEffect(() => { if (!msg) return; const id = window.setTimeout(() => setMsg(""), 5000); return () => window.clearTimeout(id); }, [msg]);
   const [nn, setNn] = useState(""); const [nu, setNu] = useState("م²"); const [np, setNp] = useState("");
   const field = "rounded-xl border bg-white px-3 py-2.5 text-sm text-slate-900";
 
@@ -43,18 +45,24 @@ export const PriceBookModal: React.FC<Props> = ({ book, onChange, projects, acti
   const setRate = (k: RateGroup, v: string) => {
     const n = Number(v);
     if (v.trim() !== "" && !(n >= 0)) return;
+    const next = v.trim() === "" || n === 0 ? undefined : n;
+    if (next === rates[k]) return; // leaving the box without a change saves nothing and says nothing
     onChange({ ...book, rates: { ...rates, [k]: v.trim() === "" || n === 0 ? undefined : n } });
     setMsg(n > 0 ? t("حُفظ السعر وطُبّق على كل العروض") : t("أُلغي السعر الموحّد لهذه المجموعة"));
   };
   const setLabor = (k: "laborBone" | "laborSteel" | "laborMasonry", patch: { price?: number; basis?: LaborBasis }) => {
     const kind = k === "laborBone" ? "bone" : k === "laborMasonry" ? "masonry" : "steel";
     const cur = rates[k] || { price: 0, basis: LABOR_BASES[kind][0].id };
+    const next = { ...cur, ...patch };
+    if (next.price === cur.price && next.basis === cur.basis && rates[k]) return;
+    if (!rates[k] && !(next.price > 0) && patch.basis === undefined) return;
     onChange({ ...book, rates: { ...rates, [k]: { ...cur, ...patch } } });
     setMsg(t("حُفظ بند شغل اليد وطُبّق على كل العروض"));
   };
   const pending = useMemo(() => projects.reduce((a, p) => a + applyBook(p.takeoffItems, book, "all").changed, 0), [projects, book]);
   const needle = q.trim().toLowerCase();
-  const list = book.entries.filter((e) => !needle || e.name.includes(q.trim()) || td(e.name).toLowerCase().includes(needle));
+  const enName = (e: PriceEntry) => e.nameEn || td(e.name);
+  const list = book.entries.filter((e) => !needle || e.name.includes(q.trim()) || enName(e).toLowerCase().includes(needle));
   // Table items (جدول مهران) by section and number, then the person's own entries.
   const groups = useMemo(() => {
     const secNo = (s?: string) => (s ? sectionNumber(s) ?? 999 : 1000);
@@ -71,7 +79,7 @@ export const PriceBookModal: React.FC<Props> = ({ book, onChange, projects, acti
   const addToProject = (es: PriceEntry[]) => {
     if (!onAddItems) return;
     onAddItems(es.map((e, i) => itemFromEntry(e, i)));
-    setMsg(es.length === 1 ? t("أُضيف «{0}» إلى المشروع: أدخل كميته في الحصر", [td(es[0].name)]) : t("أُضيف {0} بند إلى المشروع: أدخل كمياتها في الحصر", [es.length]));
+    setMsg(es.length === 1 ? t("أُضيف «{0}» إلى المشروع: أدخل كميته في الحصر", [enName(es[0])]) : t("أُضيف {0} بند إلى المشروع: أدخل كمياتها في الحصر", [es.length]));
   };
   const restoreMahran = () => {
     onChange(addMahranTable(book, true));
@@ -83,7 +91,9 @@ export const PriceBookModal: React.FC<Props> = ({ book, onChange, projects, acti
     if (!(p >= 0) || v.trim() === "") return;
     onChange(upsertPrice(book, e.name, e.unit, p));
   };
-  const rename = (e: PriceEntry, name: string) => onChange({ ...book, entries: book.entries.map((x) => (x.id === e.id ? { ...x, name } : x)) });
+  // In English the name box edits the English name; the Arabic name stays the key prices are matched by.
+  const rename = (e: PriceEntry, name: string) =>
+    onChange({ ...book, entries: book.entries.map((x) => (x.id === e.id ? (isEn() ? { ...x, nameEn: name } : { ...x, name }) : x)) });
   const remove = (e: PriceEntry) => { onChange({ ...book, entries: book.entries.filter((x) => x.id !== e.id) }); setOpen(null); };
   const restore = (e: PriceEntry, price: number) => onChange(upsertPrice(book, e.name, e.unit, price));
   const saveProject = () => {
@@ -158,10 +168,11 @@ export const PriceBookModal: React.FC<Props> = ({ book, onChange, projects, acti
             <div key={e.id} className="rounded-2xl border border-slate-200 p-3">
               <div className="flex items-center gap-2">
                 {e.code && <span className="shrink-0 font-mono text-[12px] font-bold text-slate-500">{e.code}</span>}
-                <input value={e.name} onChange={(ev) => rename(e, ev.target.value)} aria-label={t("اسم الصنف")} className={`${field} min-w-0 flex-1 font-bold`} />
+                <input value={isEn() ? enName(e) : e.name} onChange={(ev) => rename(e, ev.target.value)} aria-label={t("اسم الصنف")} className={`${field} min-w-0 flex-1 font-bold`} />
                 <span className="shrink-0 rounded-lg bg-slate-100 px-2 py-1 text-[12px] font-bold text-slate-600">{td(e.unit)}</span>
               </div>
-              {td(e.name) !== e.name && <p className="mt-1 px-1 text-[12px] font-semibold text-slate-500" dir="ltr">{td(e.name)}</p>}
+              {isEn() ? <p className="mt-1 px-1 text-[12px] font-semibold text-slate-500" dir="rtl" lang="ar">{e.name}</p>
+                : enName(e) !== e.name && <p className="mt-1 px-1 text-[12px] font-semibold text-slate-500" dir="ltr" lang="en">{enName(e)}</p>}
               <div className="mt-2 flex items-center gap-2">
                 <input key={e.price} inputMode="decimal" defaultValue={e.price} onBlur={(ev) => setPrice(e, ev.target.value)} className={`${field} w-32 font-mono`} aria-label={t("السعر")} />
                 <span className="text-[12px] font-semibold text-slate-500">{t("آخر تعديل {0}", [day(e.updatedAt)])}</span>

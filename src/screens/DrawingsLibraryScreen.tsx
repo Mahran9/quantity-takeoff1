@@ -119,7 +119,7 @@ export const DrawingsLibraryScreen: React.FC<Props> = ({ projects, activeId, onO
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-2">
                           <span className="shrink-0 whitespace-nowrap rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11.5px] font-bold text-slate-700">{s.code}</span>
-                          <span className="truncate text-[14px] font-extrabold text-slate-900">{s.title}</span>
+                          <span className="truncate text-[14px] font-extrabold text-slate-900">{td(s.title)}</span>
                         </span>
                         <span className="mt-0.5 block truncate text-[11.5px] font-semibold text-slate-500">
                           {tr("{0} · مقياس {1} · {2}{3}", [k.label, sheetScaleLabel(s), n ? tr("{0} بند", [n]) : tr("لم تُحصر"), s.fileName ? ` · ${s.fileName}` : ""])}

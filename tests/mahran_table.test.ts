@@ -59,6 +59,11 @@ assert.equal(priced.find((i) => i.itemCode === "2.2")!.unitPrice, 10, "roof insu
 assert.equal(priced.find((i) => i.itemCode === "8.3")!.unitPrice, 15, "block execution is not given the block rate");
 assert.equal(priced.find((i) => i.itemCode === "6.2")!.unitPrice, 285);
 
+// 4b) A name typed in English (8.81) prices an item written with it; the Arabic name stays the key.
+const named = { ...restored, entries: restored.entries.map((e) => (e.code === "7.1" ? { ...e, nameEn: "Bitumen coating to foundations" } : e)) };
+const enItem = applyBook([{ ...blinding, id: "x", itemCode: "", description: "Bitumen coating to foundations", unit: "م²", category: "", unitPrice: 0 } as TakeoffItem], named, "empty").items[0];
+assert.equal(enItem.unitPrice, 10, "an item named with the English name takes the entry's price");
+
 // 5) English names for every section and item; numbered section titles keep their number.
 for (const s of MAHRAN_SECTIONS) assert.ok(EN[s.name], `no English for section ${s.name}`);
 for (const m of MAHRAN_ITEMS) assert.ok(EN[m.name], `no English for item ${m.code}`);

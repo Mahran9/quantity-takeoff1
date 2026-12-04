@@ -271,11 +271,11 @@ export const VisualSearchModal: React.FC<VisualSearchModalProps> = ({
                           <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold">
                             {td(c.category)}
                           </span>
-                          <span className="font-mono text-cyan-700">{c.formula}</span>
+                          <span className="font-mono text-cyan-700">{td(c.formula)}</span>
                           <span>•</span>
                           <span className="text-[11px]">{td(c.confidenceLabel)}</span>
                         </div>
-                        <div className="text-[11px] text-slate-400">{c.evidence}</div>
+                        <div className="text-[11px] text-slate-400">{td(c.evidence)}</div>
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">

@@ -76,12 +76,71 @@ export function t(ar: string, params?: Params): string {
   return fill(ar, params);
 }
 
+const AR_LETTER = /[ء-ي]/;
+const AR_LETTERS = /[ء-ي]/g;
+
+/**
+ * Sentences the app wrote while it was in Arabic (an item's description, formula and evidence, a drawing's warnings and
+ * scale note) are stored as filled-in text. Each English entry with placeholders becomes a pattern over its Arabic key,
+ * so «تم تجاهل 311 عنصراً مكرراً …» is shown as «311 duplicate elements …». Only keys with enough Arabic words of their
+ * own take part, the most specific first, so a bare «{0} {1}» never matches anything.
+ */
+type Template = { re: RegExp; names: string[]; en: string; probe: string; lit: number };
+let TEMPLATES: Template[] | null = null;
+function templates(): Template[] {
+  if (TEMPLATES) return TEMPLATES;
+  const out: Template[] = [];
+  for (const [ar, en] of Object.entries(EN)) {
+    if (!/\{\w+\}/.test(ar)) continue;
+    const chunks = ar.split(/\{\w+\}/);
+    const lit = (chunks.join("").match(AR_LETTERS) || []).length;
+    if (lit < 4) continue;
+    const names = [...ar.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
+    const body = chunks.map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("([\\s\\S]*?)");
+    const probe = chunks.reduce((a, c) => (c.trim().length > a.length ? c.trim() : a), "");
+    out.push({ re: new RegExp(`^${body}$`), names, en, probe, lit });
+  }
+  out.sort((a, b) => b.lit - a.lit);
+  TEMPLATES = out;
+  return out;
+}
+
+const fromStored = new Map<string, string>();
+function enOfSentence(value: string, depth: number): string {
+  const cached = fromStored.get(value);
+  if (cached !== undefined) return cached;
+  let res = value;
+  for (const tp of templates()) {
+    if (tp.probe && !value.includes(tp.probe)) continue;
+    const m = tp.re.exec(value);
+    if (!m) continue;
+    const p: Record<string, string> = {};
+    tp.names.forEach((n, i) => { p[n] = enOf(m[i + 1], depth + 1); });
+    res = fillEn(tp.en, p);
+    break;
+  }
+  // Several sentences joined into one line («…؛ …»): each part on its own.
+  if (res === value && depth < 2) {
+    for (const [sep, out] of [["؛ ", "; "], [" · ", " · "], [" — ", " — "]] as const) {
+      if (!value.includes(sep)) continue;
+      const parts = value.split(sep).map((x) => enOf(x, depth + 1));
+      const joined = parts.join(out);
+      if (joined !== value.split(sep).join(out)) { res = joined; break; }
+    }
+  }
+  if (fromStored.size > 5000) fromStored.clear();
+  fromStored.set(value, res);
+  return res;
+}
+
 /** English of a stored value; a numbered section title («1. أعمال الهيكل الحديدي») keeps its number. */
-function enOf(value: string): string {
+function enOf(value: string, depth = 0): string {
   const hit = EN[value];
   if (hit !== undefined) return hit;
   const m = /^(\s*\d{1,3}\s*[.\-)]\s*)(.+)$/.exec(value);
-  return m && EN[m[2].trim()] !== undefined ? m[1] + EN[m[2].trim()] : value;
+  if (m && EN[m[2].trim()] !== undefined) return m[1] + EN[m[2].trim()];
+  if (depth > 2 || !AR_LETTER.test(value)) return value;
+  return enOfSentence(value, depth);
 }
 
 /** Translate a value that may be stored data (a category, a unit, a saved label): unknown text is returned unchanged. */

@@ -2014,4 +2014,5 @@ export const EN: Record<string, string> = {
   "رقم مخطط الجدران المنفذ كما يظهر في بنود المباني (مخطط جدران 1، 2…)؛ حين يكون في الملف أكثر من مخطط": "Number of the wall plan that was built, as shown in the blockwork lines (wall plan 1, 2…), when the file holds more than one plan",
   "مخطط الجدران المنفذ": "Built wall plan",
   "قُرئ بالقراءة الضوئية من جدول أو مخطط مرسوم خطوطاً بلا نص؛ طابق الأرقام مع اللوحة قبل الاعتماد": "Read by OCR from a schedule or plan drawn as outlines with no text; check the numbers against the sheet before approving",
+  "بقية صفحات هذا الملف مقروءة بمقياس 1:{0} ({1} صفحة)، فوُضع هنا كبداية. تأكد منه بقياس بُعد معروف قبل الإضافة.": "The other pages of this file read 1:{0} ({1} pages), so it is used here as a starting point. Check it by measuring a known dimension before adding.",
 };

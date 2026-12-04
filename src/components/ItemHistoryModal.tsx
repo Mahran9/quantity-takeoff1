@@ -32,12 +32,12 @@ export const ItemHistoryModal: React.FC<{ projectId: string; item: TakeoffItem; 
           <section className="rounded-xl border border-slate-200 p-3 leading-6 text-slate-700" aria-label={tr("الحساب")}>
             <h3 className="mb-1 text-[13px] font-extrabold text-slate-900">{tr("الحساب")}</h3>
             <div>{tr("المصدر: اللوحة {0}{1}{2}{3}", [item.sheetCode || "—", item.sourceDetails?.pageNumber ? tr("، صفحة {0}", [item.sourceDetails.pageNumber]) : "", item.sourceDetails?.layer ? tr("، الطبقة {0}", [item.sourceDetails.layer]) : "", item.extractionSource ? ` · ${METHOD[item.extractionSource] || item.extractionSource}` : ""])}</div>
-            {item.formula && <div dir="auto">{tr("المعادلة:")} <span className="font-mono">{item.formula}</span></div>}
+            {item.formula && <div dir="auto">{tr("المعادلة:")} <span className="font-mono">{td(item.formula)}</span></div>}
             <div className="font-mono" dir="auto">
               {[item.count ? tr("العدد {0}", [item.count]) : "", item.length ? tr("الطول {0}", [item.length]) : "", item.width ? tr("العرض {0}", [item.width]) : "", item.height ? tr("الارتفاع/العمق {0}", [item.height]) : "", item.deduction ? tr("الخصم {0}", [item.deduction]) : ""].filter(Boolean).join(" · ") || tr("لا مدخلات مسجلة")}
             </div>
             <div className="font-bold text-slate-900">{tr("الناتج:")} <span className="font-mono">{item.quantity}</span> {td(item.unit)}</div>
-            {item.sourceEvidence && <div className="break-words text-slate-500" dir="auto">{tr("الدليل: {0}", [item.sourceEvidence])}</div>}
+            {item.sourceEvidence && <div className="break-words text-slate-500" dir="auto">{tr("الدليل: {0}", [td(item.sourceEvidence)])}</div>}
           </section>
           <h3 className="pt-1 text-[13px] font-extrabold text-slate-900">{tr("سجل التعديلات")}</h3>
           <p className="rounded-xl border border-slate-200 bg-slate-50 p-3 leading-6 text-slate-600">
@@ -56,7 +56,7 @@ export const ItemHistoryModal: React.FC<{ projectId: string; item: TakeoffItem; 
                   <span className="font-mono text-[11px] text-slate-500">{fmt(e.at)}</span>
                 </div>
                 {describeChanges(e).map((t, i) => <div key={i} className="mt-1 font-mono text-[11.5px] text-slate-800" dir="auto">{t}</div>)}
-                {e.reason && <div className="mt-1 text-[11.5px] font-bold text-slate-800">{tr("السبب: {0}", [e.reason])}</div>}
+                {e.reason && <div className="mt-1 text-[11.5px] font-bold text-slate-800">{tr("السبب: {0}", [td(e.reason)])}</div>}
                 <div className="mt-1 text-[11px] leading-5 text-slate-500">
                   {td(e.actor.label)}
                   {e.source?.sheetCode ? tr(" · اللوحة {0}", [e.source.sheetCode]) : ""}
@@ -64,15 +64,15 @@ export const ItemHistoryModal: React.FC<{ projectId: string; item: TakeoffItem; 
                   {e.source?.method ? ` · ${METHOD[e.source.method] || e.source.method}` : ""}
                   {e.source?.confidence ? tr(" · الثقة {0}", [e.source.confidence]) : ""}
                 </div>
-                {e.source?.formula && <div className="mt-0.5 break-words text-[11px] text-slate-500" dir="auto">{tr("المعادلة: {0}", [e.source.formula])}</div>}
-                {e.source?.evidence && <div className="mt-0.5 line-clamp-2 break-words text-[11px] text-slate-500" dir="auto">{tr("المصدر: {0}", [e.source.evidence])}</div>}
+                {e.source?.formula && <div className="mt-0.5 break-words text-[11px] text-slate-500" dir="auto">{tr("المعادلة: {0}", [td(e.source.formula)])}</div>}
+                {e.source?.evidence && <div className="mt-0.5 line-clamp-2 break-words text-[11px] text-slate-500" dir="auto">{tr("المصدر: {0}", [td(e.source.evidence)])}</div>}
               </li>
             ))}
             {legacy.slice().reverse().map((l, i) => (
               <li key={`l${i}`} className="rounded-xl border border-dashed border-slate-200 p-3 text-slate-600">
                 <div className="flex justify-between gap-2"><span className="font-bold">{l.action}</span><span className="font-mono text-[11px]">{fmt(l.timestamp)}</span></div>
                 {l.previousQty !== undefined && <div className="font-mono">{tr("الكمية: {0} ← {1}", [l.previousQty, l.newQty])}</div>}
-                {l.reason && <div>{tr("السبب: {0}", [l.reason])}</div>}
+                {l.reason && <div>{tr("السبب: {0}", [td(l.reason)])}</div>}
               </li>
             ))}
           </ol>

@@ -4,12 +4,32 @@ import { BlueprintSheet, TakeoffItem, TradeCategory } from "../types";
 import { VisualAnalysisPanel } from "./VisualAnalysisPanel";
 import { buildPdfItems, denominatorFromKnownLength, GroupAssignment, GroupMode, measureGroup, suggestRole, COMMON_SCALES } from "../utils/pdfPlan";
 import { t, td } from "../i18n";
+import { pdfScaleDenominator } from "../utils/sheetScale";
+
+/**
+ * A page with no scale of its own (a 3-D view, a cover with a table) is usually printed like the rest of its file:
+ * the scale at least two other pages of the same PDF read alike (within 1%), or undefined.
+ */
+export function siblingScale(sheet: BlueprintSheet, all: BlueprintSheet[] = []): { den: number; pages: number } | undefined {
+  const dens = all
+    .filter((s) => s.id !== sheet.id && s.fileType === "pdf" && s.fileName && s.fileName === sheet.fileName)
+    .map((s) => pdfScaleDenominator(s.pdfVector))
+    .filter((d): d is number => !!d);
+  let best: { den: number; pages: number } | undefined;
+  for (const d of dens) {
+    const near = dens.filter((x) => Math.abs(x - d) <= 0.01 * d);
+    if (near.length >= 2 && (!best || near.length > best.pages)) best = { den: Math.round((near.reduce((a, x) => a + x, 0) / near.length) * 10) / 10, pages: near.length };
+  }
+  return best;
+}
 
 interface Props {
   isOpen: boolean;
   onClose: () => void;
   sheet: BlueprintSheet;
   onAddItems: (items: TakeoffItem[]) => void;
+  /** The project's other sheets: a page without a readable scale starts from the scale its sister pages agree on. */
+  siblings?: BlueprintSheet[];
 }
 
 const CATEGORIES: TradeCategory[] = [
@@ -30,19 +50,26 @@ const CATEGORIES: TradeCategory[] = [
   "أعمال متنوعة أخرى",
 ];
 
-const MODE_LABEL: Record<GroupMode, string> = { skip: t("تجاهل"), length: t("طول (م.ط)"), area: t("مساحة (م²)"), count: "عدد" };
+const MODE_LABEL: Record<GroupMode, string> = { skip: t("تجاهل"), length: t("طول (م.ط)"), area: t("مساحة (م²)"), count: td("عدد") };
 const cell = "px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-amber-500";
 const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
+
+/** Arabic-Indic digits typed on an Arabic keyboard read as Latin (a number box would show the device's digits). */
+const latinDigits = (s: string) => s.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/٫/g, "."); // i18n-keep
 
 function parseSheetScale(s: string | undefined): number | undefined {
   const m = (s || "").match(/1\s*[:/]\s*(\d{1,4})/);
   return m ? parseInt(m[1], 10) : undefined;
 }
 
-export const PdfVectorModal: React.FC<Props> = ({ isOpen, onClose, sheet, onAddItems }) => {
+export const PdfVectorModal: React.FC<Props> = ({ isOpen, onClose, sheet, onAddItems, siblings }) => {
   const v = sheet.pdfVector;
-  const initialDen = v?.scaleConfidence === "low" && v.textScale ? v.textScale : v?.detectedDenominator || v?.textScale || parseSheetScale(sheet.scale) || 100;
+  const sib = v && !v.detectedDenominator && !v.textScale ? siblingScale(sheet, siblings) : undefined;
+  const initialDen = v?.scaleConfidence === "low" && v.textScale ? v.textScale : v?.detectedDenominator || v?.textScale || sib?.den || parseSheetScale(sheet.scale) || 100;
   const [den, setDen] = useState<number>(initialDen);
+  // What is typed in the scale box («229.» on the way to «229.7»), kept apart from the number it stands for.
+  const [denText, setDenText] = useState<string>(String(initialDen));
+  useEffect(() => { setDenText((txt) => (Number(latinDigits(txt)) === den ? txt : String(den))); }, [den]);
   const [assign, setAssign] = useState<Record<string, GroupAssignment>>({});
   const [ack, setAck] = useState(false);
   const [calGroup, setCalGroup] = useState<string>("");
@@ -60,7 +87,7 @@ export const PdfVectorModal: React.FC<Props> = ({ isOpen, onClose, sheet, onAddI
         groupId: g.id,
         mode: "skip",
         category: s.mode === "count" ? "أعمال خرسانية مسلحة وعادية" : s.mode === "area" ? "أعمال الأرضيات والرخام والبورسلين" : "أعمال المباني والبلوك",
-        description: g.label,
+        description: td(g.label),
         clusterIndex: s.mode === "count" ? 0 : undefined,
       };
       void i;
@@ -148,12 +175,16 @@ export const PdfVectorModal: React.FC<Props> = ({ isOpen, onClose, sheet, onAddI
           <section className={`rounded-2xl border p-4 ${tone.box}`}>
             <div className="flex flex-wrap items-center gap-3">
               {v.scaleConfidence === "high" ? <CheckCircle2 className="w-5 h-5 text-emerald-600" /> : <AlertTriangle className={`w-5 h-5 ${tone.icon}`} />}
-              <p className="text-xs font-semibold flex-1 min-w-[220px]">{v.scaleMessage}</p>
+              <p className="text-xs font-semibold flex-1 min-w-[220px]">
+                {td(v.scaleMessage)}
+                {sib && <span className="mt-1 block font-bold">{t("بقية صفحات هذا الملف مقروءة بمقياس 1:{0} ({1} صفحة)، فوُضع هنا كبداية. تأكد منه بقياس بُعد معروف قبل الإضافة.", [sib.den, sib.pages])}</span>}
+              </p>
               <label className="text-xs font-bold flex items-center gap-2">
                 {t("المقياس 1:")}
                 <input
-                  type="number" min={1} max={5000} value={den} dir="ltr"
-                  onChange={(e) => setDen(Math.max(1, Number(e.target.value) || 1))}
+                  type="text" inputMode="decimal" value={denText} dir="ltr" lang="en"
+                  onChange={(e) => { setDenText(e.target.value); const n = Number(latinDigits(e.target.value)); if (n >= 1) setDen(Math.min(5000, n)); }}
+                  onBlur={() => setDenText(String(den))}
                   className={`${cell} w-24`}
                   list="qto-scales"
                 />
@@ -164,10 +195,10 @@ export const PdfVectorModal: React.FC<Props> = ({ isOpen, onClose, sheet, onAddI
               <Ruler className="w-4 h-4 text-slate-500" />
               <span className="text-slate-600">{t("معايرة يدوية: أطول عنصر في")}</span>
               <select className={cell} value={calGroup} onChange={(e) => setCalGroup(e.target.value)}>
-                {v.groups.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
+                {v.groups.map((g) => <option key={g.id} value={g.id}>{td(g.label)}</option>)}
               </select>
               <span className="text-slate-600">{t("طوله الحقيقي")}</span>
-              <input className={`${cell} w-20`} dir="ltr" placeholder="م" value={calMetres} onChange={(e) => setCalMetres(e.target.value)} />
+              <input className={`${cell} w-20`} dir="ltr" placeholder={td("م")} value={calMetres} onChange={(e) => setCalMetres(e.target.value)} />
               <button onClick={applyCalibration} className="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-bold">{t("تطبيق")}</button>
             </div>
           </section>
@@ -196,7 +227,7 @@ export const PdfVectorModal: React.FC<Props> = ({ isOpen, onClose, sheet, onAddI
 
           {v.warnings.length > 0 && (
             <ul className="rounded-2xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 space-y-1 list-disc ps-6">
-              {v.warnings.map((w, i) => <li key={i}>{w}</li>)}
+              {v.warnings.map((w, i) => <li key={i}>{td(w)}</li>)}
             </ul>
           )}
 
@@ -228,7 +259,7 @@ export const PdfVectorModal: React.FC<Props> = ({ isOpen, onClose, sheet, onAddI
                           <div className="flex items-center gap-2">
                             <span className="w-3 h-3 rounded-full border border-slate-300 shrink-0" style={{ background: `#${g.color}` }} />
                             <div>
-                              <div className="font-semibold">{g.label}</div>
+                              <div className="font-semibold">{td(g.label)}</div>
                               <div className="text-[10px] text-slate-400">{hint.hint}</div>
                             </div>
                           </div>

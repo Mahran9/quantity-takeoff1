@@ -521,7 +521,7 @@ export const BOQView: React.FC<BOQViewProps> = ({
                     </span>
                     <div>
                       <h3 className="text-sm font-bold text-slate-100 flex items-center gap-2">
-                        {sheet.title}
+                        {td(sheet.title)}
                       </h3>
                       <span className="text-[11px] text-slate-400">
                         {t("التخصص: {0} | المقياس: {1} | الملف: {2}", [td(sheet.discipline), sheetScaleLabel(sheet), sheet.fileName])}
@@ -605,7 +605,7 @@ export const BOQView: React.FC<BOQViewProps> = ({
                               </td>
                               <td className="py-2 px-3 text-slate-600">{item.location}</td>
                               <td className="py-2 px-3 font-mono text-[11px] text-slate-500">
-                                {item.formula || "-"}
+                                {td(item.formula) || "-"}
                               </td>
                               <td className="py-2 px-3 text-center font-mono text-rose-600">
                                 {item.deduction || 0}
@@ -639,7 +639,7 @@ export const BOQView: React.FC<BOQViewProps> = ({
                                     CAD: {item.sourceDetails?.layer || "Geometry"}
                                   </span>
                                 )}
-                                <span>{item.notes || "-"}</span>
+                                <span>{td(item.notes) || "-"}</span>
                               </td>
                             </tr>
                           );

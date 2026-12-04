@@ -1342,6 +1342,7 @@ export default function App() {
           isOpen={isExtractionModalOpen}
           onClose={() => setIsExtractionModalOpen(false)}
           sheet={currentSheet}
+          siblings={sheets}
           onAddItems={handleApplyExtractedItems}
         />
       )}

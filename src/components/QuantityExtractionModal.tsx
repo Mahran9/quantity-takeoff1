@@ -605,7 +605,7 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                           }`}
                         />
                         <span>
-                          {c.message}
+                          {td(c.message)}
                           {c.detail && <span className="block text-[10px] opacity-75 font-mono break-all">{c.detail}</span>}
                         </span>
                       </li>
@@ -792,7 +792,7 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                             </td>
 
                             <td className="p-3 font-mono text-slate-400 text-[11px] max-w-sm truncate" dir="ltr">
-                              {item.formula}
+                              {td(item.formula)}
                             </td>
 
                             <td className="p-3 text-center font-mono font-bold text-emerald-400 text-sm">
@@ -1216,7 +1216,7 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                                 <td className="p-2.5 text-center font-mono text-slate-300">{t("{0} م²", [matchedM2])}</td>
                                 <td className="p-2.5 text-center font-mono text-cyan-300">{rec.areaDiffPercent}%</td>
                                 <td className="p-2.5 text-center font-mono text-emerald-300">{rec.bboxIoU}%</td>
-                                <td className="p-2.5 text-[11px] text-slate-400">{rec.reason}</td>
+                                <td className="p-2.5 text-[11px] text-slate-400">{td(rec.reason)}</td>
                                 <td className="p-2.5 text-center">
                                   <button
                                     onClick={() => handleRestoreExcludedHatch(rec)}
@@ -1451,7 +1451,7 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
         <div className="px-3 sm:px-6 py-3 sm:py-4 border-t border-slate-800 bg-slate-950/90 flex items-center justify-between gap-2" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
           <div className="hidden sm:flex text-xs text-slate-400 items-center gap-2">
             <span>{t("اللوحة المستهدفة:")}</span>
-            <span className="text-white font-semibold">{sheet.code} - {sheet.title}</span>
+            <span className="text-white font-semibold">{sheet.code} - {td(sheet.title)}</span>
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 w-full sm:w-auto flex-wrap">

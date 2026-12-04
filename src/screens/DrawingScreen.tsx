@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { ArrowRight, ChevronDown, ScanLine, Check, Loader2, FolderOpen, ListChecks, X } from "lucide-react";
 import { BlueprintSheet } from "../types";
-import { t, dir } from "../i18n";
+import { t, dir, td } from "../i18n";
 
 interface Props {
   sheet: BlueprintSheet;
@@ -53,7 +53,7 @@ export const DrawingScreen: React.FC<Props> = ({ sheet, sheets, itemCount, onBac
         </button>
         <button onClick={() => sheets.length > 1 && setPick((v) => !v)} className="min-w-0 flex-1 flex items-center gap-1.5 text-start">
           <span className="font-mono text-[12px] font-bold text-teal-800 bg-teal-50 rounded-md px-1.5 py-0.5 shrink-0">{sheet.code}</span>
-          <span className="truncate text-[15px] font-extrabold text-slate-900">{sheet.title}</span>
+          <span className="truncate text-[15px] font-extrabold text-slate-900">{td(sheet.title)}</span>
           {sheets.length > 1 && <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />}
         </button>
         <button onClick={runAuto} disabled={reading} className="qto-cta flex h-10 items-center gap-1.5 rounded-xl px-3.5 text-[13px] disabled:opacity-65">
@@ -90,7 +90,7 @@ export const DrawingScreen: React.FC<Props> = ({ sheet, sheets, itemCount, onBac
                   className="w-full flex items-center gap-2.5 rounded-xl px-3 py-3 text-start hover:bg-slate-100"
                 >
                   <span className="font-mono text-[12px] font-bold text-teal-800 shrink-0">{s.code}</span>
-                  <span className="flex-1 truncate text-sm font-bold text-slate-800">{s.title}</span>
+                  <span className="flex-1 truncate text-sm font-bold text-slate-800">{td(s.title)}</span>
                   {s.id === sheet.id && <Check className="w-4 h-4 text-teal-700" />}
                 </button>
               ))}
@@ -126,7 +126,7 @@ export const DrawingScreen: React.FC<Props> = ({ sheet, sheets, itemCount, onBac
             <button key={s.id} role="tab" aria-selected={s.id === sheet.id} onClick={() => onSelectSheet(s.id)} title={s.title}
               className={`flex h-8 max-w-[220px] shrink-0 items-center gap-1.5 rounded-t-lg border border-b-0 px-3 -mb-px text-[12px] font-bold ${s.id === sheet.id ? "border-slate-200 bg-white text-slate-900" : "border-transparent text-slate-500 hover:bg-white/60"}`}>
               <span className="font-mono text-[11px] text-teal-800">{s.code}</span>
-              <span className="truncate">{s.title}</span>
+              <span className="truncate">{td(s.title)}</span>
             </button>
           ))}
         </div>

@@ -62,7 +62,7 @@ export const SheetItemsPanel: React.FC<Props> = ({ sheets, activeSheetId, onSele
                 <button onClick={() => onSelectSheet(s.id)} aria-current={active ? "true" : undefined}
                   className={`flex w-full items-center gap-2 px-3 py-1.5 text-start text-[12.5px] ${active ? "bg-teal-50 font-extrabold text-slate-900" : "text-slate-700 hover:bg-slate-50"}`}>
                   <span className="shrink-0 font-mono font-bold text-teal-800">{s.code}</span>
-                  <span className="min-w-0 flex-1 truncate">{s.title}</span>
+                  <span className="min-w-0 flex-1 truncate">{td(s.title)}</span>
                   <span className={`shrink-0 text-[11px] font-bold ${p ? "text-amber-700" : own.length ? "text-teal-700" : "text-slate-400"}`}>{state}</span>
                 </button>
               </li>

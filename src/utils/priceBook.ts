@@ -14,6 +14,8 @@ export interface PriceEntry {
   /** Section of the price table it comes from («1. أعمال الهيكل الحديدي») and its item number there («1.3»). */
   section?: string;
   code?: string;
+  /** The name typed in English (the Arabic name stays the key prices are matched by). */
+  nameEn?: string;
 }
 export type RateGroup = "concrete" | "rebar" | "frame" | "purlin" | "cladding" | "masonry" | "masonryInsulated";
 export type LaborBasis = "m3" | "ton" | "m2" | "lump";
@@ -86,7 +88,8 @@ export function itemFromEntry(e: PriceEntry, n = 0): TakeoffItem {
   const dim = e.unit === "م³" ? "volume" : e.unit === "م²" ? "area" : e.unit === "م.ط" ? "linear" : "count";
   const lump = e.unit === "مقطوعية";
   return {
-    id: `pb-item-${Date.now()}-${n}`, sheetId: "", itemCode: e.code || "", description: e.name, category: e.section || "أعمال متنوعة أخرى",
+    // A name typed in English is written as it is; a table item keeps its Arabic text (shown in English by td()).
+    id: `pb-item-${Date.now()}-${n}`, sheetId: "", itemCode: e.code || "", description: isEn() && e.nameEn ? e.nameEn : e.name, category: e.section || "أعمال متنوعة أخرى",
     dimensionType: dim, location: "", count: 1, quantity: lump ? 1 : 0, unit: e.unit, unitPrice: e.price, totalPrice: lump ? e.price : 0,
     extractionSource: "manual_input", notes: t("من قائمة الأسعار — أدخل الكمية"),
   } as TakeoffItem;
@@ -133,7 +136,7 @@ export function entriesFromItems(book: PriceBook, items: TakeoffItem[]): { book:
 
 /** Put saved prices on matching items: 'empty' fills only unpriced items, 'all' also replaces existing prices. */
 export function applyBook(items: TakeoffItem[], book: PriceBook, mode: "empty" | "all"): { items: TakeoffItem[]; changed: number } {
-  const map = new Map(book.entries.map((e) => [keyOf(e.name, e.unit), e]));
+  const map = new Map(book.entries.flatMap((e) => [[keyOf(e.name, e.unit), e], ...(e.nameEn ? [[keyOf(e.nameEn, e.unit), e]] : [])] as [string, PriceEntry][]));
   let changed = 0;
   const out = items.map((it) => {
     if (it.reviewStatus === "rejected") return it;

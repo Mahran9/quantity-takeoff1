@@ -76,7 +76,7 @@ export const SheetsScreen: React.FC<Props> = ({ sheets, items, currencySymbol, o
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-2">
                     <span className="font-mono text-[12px] font-bold text-teal-800 bg-teal-50 rounded-md px-1.5 py-0.5 shrink-0 whitespace-nowrap">{s.code}</span>
-                    <span className="truncate text-[15px] font-extrabold text-slate-900">{s.title}</span>
+                    <span className="truncate text-[15px] font-extrabold text-slate-900">{td(s.title)}</span>
                   </span>
                   <span className="mt-1 block text-[12.5px] text-slate-500 font-semibold">
                     {mine.length ? (

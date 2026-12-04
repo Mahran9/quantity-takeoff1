@@ -20,7 +20,7 @@ import { BlueprintSheet, TakeoffItem, ProjectMetadata, CompanyProfile } from "..
 import { exportBoqToExcel, exportBoqToCsv, getExportWarnings } from "../utils/boqExporter";
 import { buildQuotation, sectionName, QuotationRow } from "../utils/quotation";
 import { PriceBook, upsertPrice } from "../utils/priceBook";
-import { pricingLines, usesMahranTable, isTableRow, tableRowCode, lineFromTableRow } from "../utils/mahranPricing";
+import { pricingLines, usesStandardTable, isTableRow, tableRowCode, lineFromTableRow } from "../utils/tablePricing";
 import { LaborCard } from "./LaborCard";
 import { sheetScaleLabel } from "../utils/sheetScale";
 import { t, td, isEn } from "../i18n";
@@ -38,7 +38,7 @@ interface BOQViewProps {
   onOpenPriceBook?: () => void;
   /** Exports and keeps a copy in the project; without it the file is only downloaded. */
   onExportExcel?: () => void;
-  /** The price list: جدول مهران's items and prices for the pricing layout; a price typed on a table row is saved there. */
+  /** The price list: الجدول الأساسي's items and prices for the pricing layout; a price typed on a table row is saved there. */
   priceBook?: PriceBook;
   onPriceBookChange?: (b: PriceBook) => void;
 }
@@ -67,8 +67,8 @@ export const BOQView: React.FC<BOQViewProps> = ({
   const isItemApproved = (item: TakeoffItem): boolean =>
     item.reviewStatus === "approved" || Boolean(item.isVerified);
 
-  // The pricing as it is shown, printed and exported: the takeoff laid out on جدول مهران, with the table's missing items.
-  const onTable = usesMahranTable(metadata, takeoffItems);
+  // The pricing as it is shown, printed and exported: the takeoff laid out on الجدول الأساسي, with the table's missing items.
+  const onTable = usesStandardTable(metadata, takeoffItems);
   const priced = pricingLines(takeoffItems, priceBook, onTable);
   const approvedItems = priced.filter(
     (item) => isItemApproved(item) && item.reviewStatus !== "rejected"
@@ -99,7 +99,7 @@ export const BOQView: React.FC<BOQViewProps> = ({
   };
   /** A table row, or a line typed from one, takes its quantity here (the takeoff has no line for it). */
   const qtyEditable = (row: QuotationRow) =>
-    onTable && !!onAddItem && sheets.length > 0 && row.ids.length === 1 && (isTableRow(row.ids[0]) || row.ids[0].startsWith("mahran-line-"));
+    onTable && !!onAddItem && sheets.length > 0 && row.ids.length === 1 && (isTableRow(row.ids[0]) || /^[a-z]+-line-\d/.test(row.ids[0]));
   const setRowQty = (row: QuotationRow, v: string) => {
     const q = Math.max(0, Number(v) || 0);
     if (q === row.quantity) return;
@@ -369,8 +369,8 @@ export const BOQView: React.FC<BOQViewProps> = ({
               {t("عرض السعر — مقسّم إلى أقسام حسب تسلسل التنفيذ بالموقع، وهو نفس ما يُطبع ويُصدَّر")}
             </div>
             <label className="flex items-center gap-2 text-xs font-bold text-slate-800">
-              <input type="checkbox" checked={onTable} onChange={(e) => setMetadata((m) => ({ ...m, priceTable: e.target.checked ? "mahran" : "off" }))} className="h-4 w-4" />
-              {t("التسعير على جدول مهران")}
+              <input type="checkbox" checked={onTable} onChange={(e) => setMetadata((m) => ({ ...m, priceTable: e.target.checked ? "table" : "off" }))} className="h-4 w-4" />
+              {t("التسعير على الجدول الأساسي")}
             </label>
             <button
               onClick={onOpenSettings}

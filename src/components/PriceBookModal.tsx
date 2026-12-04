@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { History, Plus, RefreshCw, Save, Trash2, X } from "lucide-react";
 import { ProjectRecord } from "../types";
-import { PriceBook, PriceEntry, Rates, RateGroup, LaborBasis, LABOR_BASES, applyBook, entriesFromItems, upsertPrice, addMahranTable, itemFromEntry } from "../utils/priceBook";
+import { PriceBook, PriceEntry, Rates, RateGroup, LaborBasis, LABOR_BASES, applyBook, entriesFromItems, upsertPrice, addStandardTable, itemFromEntry } from "../utils/priceBook";
 import { sectionNumber } from "../utils/quotation";
 import { TakeoffItem } from "../types";
 import { t, td, isEn } from "../i18n";
@@ -63,7 +63,7 @@ export const PriceBookModal: React.FC<Props> = ({ book, onChange, projects, acti
   const needle = q.trim().toLowerCase();
   const enName = (e: PriceEntry) => e.nameEn || td(e.name);
   const list = book.entries.filter((e) => !needle || e.name.includes(q.trim()) || enName(e).toLowerCase().includes(needle));
-  // Table items (جدول مهران) by section and number, then the person's own entries.
+  // Table items (الجدول الأساسي) by section and number, then the person's own entries.
   const groups = useMemo(() => {
     const secNo = (s?: string) => (s ? sectionNumber(s) ?? 999 : 1000);
     const codeNo = (c?: string) => (c || "").split(".").map(Number);
@@ -81,9 +81,9 @@ export const PriceBookModal: React.FC<Props> = ({ book, onChange, projects, acti
     onAddItems(es.map((e, i) => itemFromEntry(e, i)));
     setMsg(es.length === 1 ? t("أُضيف «{0}» إلى المشروع: أدخل كميته في الحصر", [enName(es[0])]) : t("أُضيف {0} بند إلى المشروع: أدخل كمياتها في الحصر", [es.length]));
   };
-  const restoreMahran = () => {
-    onChange(addMahranTable(book, true));
-    setMsg(t("رجعت بنود وأسعار جدول مهران؛ الأسعار السابقة في سجل كل بند"));
+  const restoreStandard = () => {
+    onChange(addStandardTable(book, true));
+    setMsg(t("رجعت بنود وأسعار الجدول الأساسي؛ الأسعار السابقة في سجل كل بند"));
   };
 
   const setPrice = (e: PriceEntry, v: string) => {
@@ -198,8 +198,8 @@ export const PriceBookModal: React.FC<Props> = ({ book, onChange, projects, acti
           ))}
             </React.Fragment>
           ))}
-          <button onClick={restoreMahran} className="mt-1 flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-slate-300 text-[12.5px] font-bold text-slate-700">
-            <RefreshCw className="h-4 w-4" /> {t("استعادة بنود وأسعار جدول مهران")}
+          <button onClick={restoreStandard} className="mt-1 flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-slate-300 text-[12.5px] font-bold text-slate-700">
+            <RefreshCw className="h-4 w-4" /> {t("استعادة بنود وأسعار الجدول الأساسي")}
           </button>
         </div>
 

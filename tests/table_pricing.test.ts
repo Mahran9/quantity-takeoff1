@@ -1,13 +1,13 @@
 /**
- * التسعير على جدول مهران (8.86): takeoff lines are priced under the table's items (section, number, name), the table's
+ * التسعير على الجدول الأساسي (8.86): takeoff lines are priced under the table's items (section, number, name), the table's
  * items with no line are listed with no quantity, 8.3 takes the block area, lines the table has no item for keep their
  * own section, and the exported quotation sheets are these same lines. Quantities here are made up.
  */
 import { strict as assert } from "node:assert";
 import * as XLSX from "xlsx";
-import { MAHRAN_ITEMS } from "../src/utils/mahranTable";
-import { addMahranTable, emptyBook, upsertPrice } from "../src/utils/priceBook";
-import { mahranCodeOf, pricingLines, usesMahranTable, isTableRow, lineFromTableRow } from "../src/utils/mahranPricing";
+import { STANDARD_ITEMS } from "../src/utils/standardTable";
+import { addStandardTable, emptyBook, upsertPrice } from "../src/utils/priceBook";
+import { tableCodeOf, pricingLines, usesStandardTable, isTableRow, lineFromTableRow } from "../src/utils/tablePricing";
 import { buildQuotation } from "../src/utils/quotation";
 import { buildBoqWorkbookBytes } from "../src/utils/boqExporter";
 import { EMPTY_COMPANY_PROFILE, ProjectMetadata, TakeoffItem } from "../src/types";
@@ -33,25 +33,25 @@ const items: TakeoffItem[] = [
 ];
 
 // 1) Which table item each line is.
-assert.deepEqual(items.slice(0, 12).map(mahranCodeOf), ["6.2", "6.2", "6.1", "6.3", "1.1", "1.3", "1.4", "2.1", "8.1", "8.2", "5.1", "5.2"]);
-assert.equal(mahranCodeOf(items[12]), null, "plaster is not in the table");
-assert.equal(mahranCodeOf(line("y", "خرسانة القواعد المسلحة", "أعمال خرسانية مسلحة وعادية", "م³", 16.5)), "6.2", "a section named for both kinds is not blinding");
-assert.equal(mahranCodeOf(line("x", "أجور شغل اليد - أعمال العظم", "أعمال الأجور (شغل اليد)", "م³", 1)), null, "labour lines stay apart");
+assert.deepEqual(items.slice(0, 12).map(tableCodeOf), ["6.2", "6.2", "6.1", "6.3", "1.1", "1.3", "1.4", "2.1", "8.1", "8.2", "5.1", "5.2"]);
+assert.equal(tableCodeOf(items[12]), null, "plaster is not in the table");
+assert.equal(tableCodeOf(line("y", "خرسانة القواعد المسلحة", "أعمال خرسانية مسلحة وعادية", "م³", 16.5)), "6.2", "a section named for both kinds is not blinding");
+assert.equal(tableCodeOf(line("x", "أجور شغل اليد - أعمال العظم", "أعمال الأجور (شغل اليد)", "م³", 1)), null, "labour lines stay apart");
 
 // 2) On by default when the takeoff has the table's items; the person's choice wins.
-assert.equal(usesMahranTable({}, items), true);
-assert.equal(usesMahranTable({ priceTable: "off" }, items), false);
-assert.equal(usesMahranTable({}, [items[12]]), false, "a finishing-only project starts off");
-assert.equal(usesMahranTable({ priceTable: "mahran" }, [items[12]]), true);
+assert.equal(usesStandardTable({}, items), true);
+assert.equal(usesStandardTable({ priceTable: "off" }, items), false);
+assert.equal(usesStandardTable({}, [items[12]]), false, "a finishing-only project starts off");
+assert.equal(usesStandardTable({ priceTable: "table" }, [items[12]]), true);
 assert.equal(pricingLines(items, undefined, false), items, "off: the takeoff as it is");
 
 // 3) The layout: every table item once, the takeoff's quantities under it, its price where the line had none.
-let book = addMahranTable(emptyBook());
-book = upsertPrice(book, MAHRAN_ITEMS.find((m) => m.code === "6.2")!.name, "م³", 290);
+let book = addStandardTable(emptyBook());
+book = upsertPrice(book, STANDARD_ITEMS.find((m) => m.code === "6.2")!.name, "م³", 290);
 const priced = pricingLines(items, book, true);
 const q = buildQuotation(priced, 15);
 const rows = q.sections.flatMap((s) => s.rows.map((r) => ({ ...r, section: s.title })));
-for (const m of MAHRAN_ITEMS) assert.ok(rows.some((r) => r.code === m.code), `table item ${m.code} is in the pricing`);
+for (const m of STANDARD_ITEMS) assert.ok(rows.some((r) => r.code === m.code), `table item ${m.code} is in the pricing`);
 const concrete = rows.filter((r) => r.code === "6.2");
 assert.deepEqual(concrete.map((r) => [r.quantity, r.unitPrice]).sort(), [[22, 300], [40, 290]], "the person's own line price is kept; the other takes the list's");
 assert.equal(rows.find((r) => r.code === "6.1")!.quantity, 5);
@@ -76,9 +76,9 @@ const metadata = { projectName: "مستودع", projectCode: "T", clientName: ""
 const wb = XLSX.read(buildBoqWorkbookBytes(metadata, [{ id: "s1", code: "S1", title: "S1", discipline: "إنشائي" } as any], items, EMPTY_COMPANY_PROFILE, priced), { type: "array" });
 const sheet = (n: string) => XLSX.utils.sheet_to_json<any[]>(wb.Sheets[n], { header: 1, blankrows: false });
 const boq = sheet("جدول الكميات");
-for (const m of MAHRAN_ITEMS) assert.ok(boq.some((r) => r[0] === m.code), `item ${m.code} in the exported bill`);
+for (const m of STANDARD_ITEMS) assert.ok(boq.some((r) => r[0] === m.code), `item ${m.code} in the exported bill`);
 assert.equal(boq.find((r) => r[0] === "إجمالي قيمة الأعمال")?.[5], q.subtotal, "the file's total is the pricing's");
 const detail = sheet("تفاصيل الحصر");
 assert.ok(detail.some((r) => r.includes("حديد أعمدة IPE 350 (12 عمود)")), "the detail sheet keeps the takeoff's own lines");
 
-console.log("mahran_pricing: ok");
+console.log("table_pricing: ok");

@@ -1,7 +1,7 @@
 import { TakeoffItem } from "../types";
 import { t, isEn } from "../i18n";
 import { EN } from "../i18n/en";
-import { MAHRAN_ITEMS, MAHRAN_RATES, MahranItem, sectionTitle } from "./mahranTable";
+import { STANDARD_ITEMS, STANDARD_RATES, StandardItem, sectionTitle } from "./standardTable";
 
 /** A saved unit price for one kind of item, with the earlier prices kept so any of them can be brought back. */
 export interface PriceEntry {
@@ -55,21 +55,21 @@ export const keyOf = (name: string, unit: string) => `${coreName(name).toLowerCa
 
 export function emptyBook(): PriceBook { return { entries: [], autoFill: true }; }
 
-export const MAHRAN_SEED = "mahran-1";
-const mahranEntry = (m: MahranItem, at: string): PriceEntry => ({
-  id: `mahran-${m.code}`, name: m.name, unit: m.unit, price: m.price, updatedAt: at, history: [], section: sectionTitle(m.section), code: m.code,
+export const STANDARD_SEED = "std-1";
+const standardEntry = (m: StandardItem, at: string): PriceEntry => ({
+  id: `std-${m.code}`, name: m.name, unit: m.unit, price: m.price, updatedAt: at, history: [], section: sectionTitle(m.section), code: m.code,
 });
 
 /**
- * جدول مهران in the price list: missing items are added with their section and number, and the group prices the person
+ * الجدول الأساسي in the price list: missing items are added with their section and number, and the group prices the person
  * has not set are filled. With restore, the table's own prices come back too (the replaced price stays in the history).
  */
-export function addMahranTable(book: PriceBook, restore = false, at = new Date().toISOString()): PriceBook {
+export function addStandardTable(book: PriceBook, restore = false, at = new Date().toISOString()): PriceBook {
   const entries = book.entries.slice();
-  for (const m of MAHRAN_ITEMS) {
+  for (const m of STANDARD_ITEMS) {
     const k = keyOf(m.name, m.unit);
     const i = entries.findIndex((e) => keyOf(e.name, e.unit) === k);
-    if (i < 0) { entries.push(mahranEntry(m, at)); continue; }
+    if (i < 0) { entries.push(standardEntry(m, at)); continue; }
     const e = entries[i];
     const tagged = { ...e, section: e.section || sectionTitle(m.section), code: e.code || m.code };
     entries[i] = restore && r2(e.price) !== m.price
@@ -77,10 +77,10 @@ export function addMahranTable(book: PriceBook, restore = false, at = new Date()
       : tagged;
   }
   const rates: Rates = { ...(book.rates || {}) };
-  for (const [k, v] of Object.entries(MAHRAN_RATES) as [keyof typeof MAHRAN_RATES, number][]) {
+  for (const [k, v] of Object.entries(STANDARD_RATES) as [keyof typeof STANDARD_RATES, number][]) {
     if (restore || !(Number(rates[k]) > 0)) rates[k] = v;
   }
-  return { ...book, entries, rates, seeded: [...new Set([...(book.seeded || []), MAHRAN_SEED])] };
+  return { ...book, entries, rates, seeded: [...new Set([...(book.seeded || []), STANDARD_SEED])] };
 }
 
 /** A line for the open project from a price-list entry: its section, number, unit and price; the quantity is typed in. */
@@ -104,7 +104,9 @@ export function loadBook(): PriceBook {
       ? { entries: Array.isArray(j.entries) ? j.entries : [], autoFill: j.autoFill !== false, rates: j.rates && typeof j.rates === "object" ? j.rates : {}, seeded: Array.isArray(j.seeded) ? j.seeded : [] }
       : emptyBook();
   } catch { b = emptyBook(); }
-  if (!(b.seeded || []).includes(MAHRAN_SEED)) { b = addMahranTable(b); saveBook(b); }
+  // The table is added once; a list from an earlier version (seeded under its old mark) is not seeded again.
+  if ((b.seeded || []).length && !b.seeded!.includes(STANDARD_SEED)) { b = { ...b, seeded: [STANDARD_SEED] }; saveBook(b); }
+  if (!(b.seeded || []).includes(STANDARD_SEED)) { b = addStandardTable(b); saveBook(b); }
   return b;
 }
 export function saveBook(b: PriceBook) { try { localStorage.setItem(KEY, JSON.stringify(b)); } catch { /* storage full or blocked */ } }
@@ -143,7 +145,7 @@ export function applyBook(items: TakeoffItem[], book: PriceBook, mode: "empty" |
     const g = groupOf(it);
     const rate = g ? book.rates?.[g] : undefined;
     const own = map.get(keyOf(it.description, it.unit));
-    // An item of a priced table (جدول مهران: blinding, base course, roof insulation…) keeps its own price over its group's.
+    // An item of a priced table (الجدول الأساسي: blinding, base course, roof insulation…) keeps its own price over its group's.
     const p = own?.section ? own.price : rate && rate > 0 ? rate : own?.price;
     if (!(p && p > 0)) return it;
     if (mode === "empty" && it.unitPrice > 0) return it;

@@ -1,13 +1,13 @@
 // i18n-keep-file
 /**
- * جدول مهران: the contractor's own price table for a steel warehouse with its concrete works (8.73). Its sections,
+ * الجدول الأساسي: the contractor's own price table for a steel warehouse with its concrete works (8.73). Its sections,
  * items, units and unit prices are stored in Arabic (data keys); English names live in src/i18n/en.ts and are shown
  * with td() / inLang(). The price list (utils/priceBook) starts with these entries and every price stays editable.
  */
-export interface MahranItem { code: string; section: number; name: string; unit: string; price: number }
+export interface StandardItem { code: string; section: number; name: string; unit: string; price: number }
 
 /** Numbered like the typed quotation, so exports keep this order and the person's item numbers (1.1, 1.2 …). */
-export const MAHRAN_SECTIONS: { n: number; name: string }[] = [
+export const STANDARD_SECTIONS: { n: number; name: string }[] = [
   { n: 1, name: "أعمال الهيكل الحديدي" },
   { n: 2, name: "أعمال التكسية" },
   { n: 3, name: "أعمال الملحقات" },
@@ -18,9 +18,9 @@ export const MAHRAN_SECTIONS: { n: number; name: string }[] = [
   { n: 8, name: "أعمال البلوك" },
 ];
 
-export const sectionTitle = (n: number) => `${n}. ${MAHRAN_SECTIONS.find((s) => s.n === n)?.name ?? ""}`;
+export const sectionTitle = (n: number) => `${n}. ${STANDARD_SECTIONS.find((s) => s.n === n)?.name ?? ""}`;
 
-export const MAHRAN_ITEMS: MahranItem[] = [
+export const STANDARD_ITEMS: StandardItem[] = [
   { code: "1.1", section: 1, name: "توريد وتصنيع الأعمدة الرئيسية للهنجر قطاع ايبيم IPE 350 حسب المخططات الإنشائية", unit: "طن", price: 4200 },
   { code: "1.2", section: 1, name: "توريد وتصنيع أعمدة الواجهات للهنجر قطاع ايبيم IPE 300 حسب المخططات الإنشائية", unit: "طن", price: 4200 },
   { code: "1.3", section: 1, name: "توريد وتصنيع الجمالونات للهنجر قطاع ايبيم IPE 400 شاملة الهاونشات حسب المخططات الإنشائية", unit: "طن", price: 4200 },
@@ -49,4 +49,4 @@ export const MAHRAN_ITEMS: MahranItem[] = [
 ];
 
 /** The one-price groups of the price list, from the same table (filled only where the person has not set one). */
-export const MAHRAN_RATES = { concrete: 285, rebar: 3500, frame: 4200, purlin: 4200, cladding: 35, masonry: 30, masonryInsulated: 55 } as const;
+export const STANDARD_RATES = { concrete: 285, rebar: 3500, frame: 4200, purlin: 4200, cladding: 35, masonry: 30, masonryInsulated: 55 } as const;

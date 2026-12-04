@@ -126,7 +126,7 @@ export function buildQuotationSheetSpec(
   items: TakeoffItem[],
   meta: QuotationMeta,
   name: string,
-  /** "boq": the same table as the quotation (جدول مهران layout) titled as a bill of quantities, without terms or signature. */
+  /** "boq": the same table as the quotation (الجدول الأساسي layout) titled as a bill of quantities, without terms or signature. */
   kind: "quotation" | "boq" = "quotation"
 ): SheetSpec {
   const boq = kind === "boq";
@@ -466,7 +466,7 @@ export function buildBoqWorkbookBytes(
   sheets: BlueprintSheet[],
   allItems: TakeoffItem[],
   company: CompanyProfile = EMPTY_COMPANY_PROFILE,
-  /** The lines as the pricing shows them (utils/mahranPricing): the quotation and BOQ sheets are made from these. */
+  /** The lines as the pricing shows them (utils/tablePricing): the quotation and BOQ sheets are made from these. */
   pricedItems?: TakeoffItem[]
 ): Uint8Array {
   // Same population as the on-screen totals: rejected lines never reach a file.

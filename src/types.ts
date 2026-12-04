@@ -253,8 +253,8 @@ export interface ProjectMetadata {
   notes?: string;
   /** Structural assumptions the drawings don't carry, entered once per project (metres). */
   structural?: { storeyHeight?: number; slabThickness?: number; footingDepth?: number; steelBaseMark?: string; excavationDepth?: number; wallPlan?: number };
-  /** Pricing laid out on جدول مهران (on by default when the takeoff has its items) or as the takeoff reads. */
-  priceTable?: "mahran" | "off";
+  /** Pricing laid out on الجدول الأساسي (on by default when the takeoff has its items) or as the takeoff reads. */
+  priceTable?: "table" | "off";
 }
 
 export interface ProjectRecord {

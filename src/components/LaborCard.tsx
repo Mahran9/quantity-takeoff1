@@ -2,8 +2,7 @@ import React, { useMemo, useState } from "react";
 import { Calculator } from "lucide-react";
 import { TakeoffItem } from "../types";
 import { t, td } from "../i18n";
-
-export const LABOR_CATEGORY = t("أعمال الأجور (شغل اليد)");
+import { LABOR_CATEGORY, isLaborItem } from "../utils/priceBook";
 
 type Basis = "lump" | "ton" | "m2";
 const BASES: { id: Basis; label: string; unit: string }[] = [
@@ -25,7 +24,7 @@ export const LaborCard: React.FC<{
   const [price, setPrice] = useState("");
   const [qtyText, setQtyText] = useState("");
 
-  const live = items.filter((i) => i.reviewStatus !== "rejected" && i.category !== LABOR_CATEGORY);
+  const live = items.filter((i) => i.reviewStatus !== "rejected" && !isLaborItem(i));
   const auto = useMemo(() => {
     if (basis === "lump") return 1;
     if (basis === "ton") return r2(live.filter((i) => i.unit === "طن").reduce((a, i) => a + (Number(i.quantity) || 0), 0));

@@ -1,5 +1,6 @@
 import { TakeoffItem } from "../types";
 import { t, isEn } from "../i18n";
+import { EN } from "../i18n/en";
 import { MAHRAN_ITEMS, MAHRAN_RATES, MahranItem, sectionTitle } from "./mahranTable";
 
 /** A saved unit price for one kind of item, with the earlier prices kept so any of them can be brought back. */
@@ -26,7 +27,12 @@ export interface PriceBook {
   /** Built-in tables already added once (so an entry the person deleted does not come back by itself). */
   seeded?: string[];
 }
-export const LABOR_CATEGORY = t("أعمال الأجور (شغل اليد)");
+/** Stored data (shown with td()): never translated, or an English-mode run would not know a line saved in Arabic. */
+export const LABOR_CATEGORY = "أعمال الأجور (شغل اليد)"; // i18n-keep
+/** A workmanship line: one of the automatic lines, or a line in the labour section under either name (8.69–8.76 saved
+ *  the English name for lines added in English). Its quantity is never counted in the group it is priced from. */
+export const isLaborItem = (i: Pick<TakeoffItem, "id" | "category">) =>
+  (i.id || "").startsWith("auto-labor-") || [LABOR_CATEGORY, EN[LABOR_CATEGORY]].includes((i.category || "").trim());
 
 const KEY = "qto_pricebook_v1";
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -149,7 +155,7 @@ export function applyBook(items: TakeoffItem[], book: PriceBook, mode: "empty" |
 /** Which one-price group a line belongs to (null: priced on its own). */
 export function groupOf(it: TakeoffItem): RateGroup | null {
   const cat = it.category || "", d = it.description || "", u = (it.unit || "").trim();
-  if (cat === LABOR_CATEGORY) return null;
+  if (isLaborItem(it)) return null;
   const steelCat = /هياكل|معدن/.test(cat);
   if (u === "طن" && /تسليح|rebar/i.test(`${cat} ${d}`) && !steelCat) return "rebar";
   if (u === "طن" && steelCat) return /مداد|purlin|ZZ\d/i.test(d) ? "purlin" : "frame";
@@ -179,7 +185,7 @@ export function syncLabor(items: TakeoffItem[], book: PriceBook, sheetId: string
   let out = items.slice(), changed = false;
   for (const d of defs) {
     const idx = out.findIndex((i) => i.id === d.id);
-    const base = out.filter((i) => i.category !== LABOR_CATEGORY);
+    const base = out.filter((i) => !isLaborItem(i));
     const b = d.rate ? LABOR_BASES[d.kind].find((x) => x.id === d.rate!.basis) : undefined;
     let qty = 0;
     if (b) qty = b.id === "lump" ? 1 : d.kind === "masonry" ? sumBy(base, ["masonry", "masonryInsulated"]) : d.kind === "bone" ? sumBy(base, [b.id === "m3" ? "concrete" : "rebar"]) : sumBy(base, b.id === "ton" ? ["frame", "purlin"] : ["cladding"]);
@@ -188,7 +194,7 @@ export function syncLabor(items: TakeoffItem[], book: PriceBook, sheetId: string
     const line = { quantity: qty, unit: b.unit, unitPrice: price, totalPrice: r2(qty * price) };
     if (idx >= 0) {
       const o = out[idx];
-      if (o.quantity !== qty || o.unit !== b.unit || o.unitPrice !== price) { out[idx] = { ...o, ...line, description: d.desc }; changed = true; }
+      if (o.quantity !== qty || o.unit !== b.unit || o.unitPrice !== price || o.category !== LABOR_CATEGORY) { out[idx] = { ...o, ...line, description: d.desc, category: LABOR_CATEGORY }; changed = true; }
     } else {
       out.push({ id: d.id, sheetId, itemCode: "L", description: d.desc, category: LABOR_CATEGORY, dimensionType: b.id === "m2" ? "area" : "count", location: "", count: 1, ...line,
         isVerified: true, reviewStatus: "approved", extractionSource: "manual_input", notes: b.id === "lump" ? t("مبلغ مقطوع") : b.label } as TakeoffItem);

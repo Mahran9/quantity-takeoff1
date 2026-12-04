@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { TakeoffItem, BlueprintSheet, TradeCategory, DimensionType, ReviewStatus } from "../types";
 import { importBoqFromExcel } from "../utils/boqExporter";
+import { t, td } from "../i18n";
 
 /**
  * Quantity field that commits on leaving the field (or Enter), not per keystroke, and asks for a short reason that
@@ -39,12 +40,12 @@ const QtyInput: React.FC<{ item: TakeoffItem; className: string; onCommit: (item
     const q = Number(v);
     if (!Number.isFinite(q) || q < 0) { setV(String(item.quantity)); return; }
     if (Math.abs(q - item.quantity) < 1e-9) return;
-    const r = window.prompt(`سبب تعديل الكمية من ${item.quantity} إلى ${q}؟ (مختصر، يُحفظ في سجل البند)`, "");
+    const r = window.prompt(t("سبب تعديل الكمية من {0} إلى {1}؟ (مختصر، يُحفظ في سجل البند)", [item.quantity, q]), "");
     if (r === null) { setV(String(item.quantity)); return; }
     onCommit({ ...item, quantity: q, totalPrice: Number((q * (item.unitPrice || 0)).toFixed(2)) }, r.trim() || undefined);
   };
   return (
-    <input type="number" step="0.01" min={0} inputMode="decimal" aria-label="الكمية" value={v} className={className}
+    <input type="number" step="0.01" min={0} inputMode="decimal" aria-label={t("الكمية")} value={v} className={className}
       onChange={(e) => setV(e.target.value)} onBlur={commit}
       onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") { setV(String(item.quantity)); } }} />
   );
@@ -99,12 +100,12 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
   const money2 = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   const STATUS_META: Record<ReviewStatus, { label: string; cls: string }> = {
-    draft: { label: "مسودة", cls: "bg-slate-100 text-slate-700 border-slate-300" },
-    extracted: { label: "مستخرج", cls: "bg-cyan-50 text-cyan-800 border-cyan-300" },
-    needs_review: { label: "يحتاج مراجعة", cls: "bg-amber-50 text-amber-800 border-amber-300" },
-    reviewed: { label: "تمت مراجعته", cls: "bg-blue-50 text-blue-800 border-blue-300" },
-    approved: { label: "معتمد ✓", cls: "bg-emerald-50 text-emerald-800 border-emerald-300" },
-    rejected: { label: "مرفوض", cls: "bg-rose-50 text-rose-700 border-rose-300" },
+    draft: { label: t("مسودة"), cls: "bg-slate-100 text-slate-700 border-slate-300" },
+    extracted: { label: t("مستخرج"), cls: "bg-cyan-50 text-cyan-800 border-cyan-300" },
+    needs_review: { label: t("يحتاج مراجعة"), cls: "bg-amber-50 text-amber-800 border-amber-300" },
+    reviewed: { label: t("تمت مراجعته"), cls: "bg-blue-50 text-blue-800 border-blue-300" },
+    approved: { label: t("معتمد ✓"), cls: "bg-emerald-50 text-emerald-800 border-emerald-300" },
+    rejected: { label: t("مرفوض"), cls: "bg-rose-50 text-rose-700 border-rose-300" },
   };
 
   const getEffectiveStatus = (item: TakeoffItem): ReviewStatus => {
@@ -120,12 +121,12 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
     try {
       const imported = await importBoqFromExcel(file, sheet);
       if (imported.length === 0) {
-        alert("لم يتم العثور على بنود صالحة داخل ملف Excel.");
+        alert(t("لم يتم العثور على بنود صالحة داخل ملف Excel."));
       } else {
         onImportExcelItems(imported);
       }
     } catch (err: any) {
-      alert(err?.message || "تعذر قراءة ملف Excel.");
+      alert(err?.message || t("تعذر قراءة ملف Excel."));
     } finally {
       if (excelInputRef.current) excelInputRef.current.value = "";
     }
@@ -174,7 +175,7 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
   const phoneGroups = (() => {
     const map = new Map<string, { title: string; rows: { item: TakeoffItem; index: number }[] }>();
     filteredItems.forEach((item, index) => {
-      const title = item.category || "بدون تصنيف";
+      const title = item.category || t("بدون تصنيف");
       if (!map.has(title)) map.set(title, { title, rows: [] });
       map.get(title)!.rows.push({ item, index });
     });
@@ -234,7 +235,7 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
       sheetCode: sheet.code,
       sheetTitle: sheet.title,
       itemCode: newItem.itemCode || `${items.length + 1}.01`,
-      description: newItem.description || "بند جديد",
+      description: newItem.description || t("بند جديد"),
       category: newItem.category || "أعمال متنوعة أخرى",
       dimensionType: newItem.dimensionType || "volume",
       location: newItem.location || "",
@@ -279,8 +280,8 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
     const duplicated: TakeoffItem = {
       ...item,
       id: `item-${Date.now()}`,
-      itemCode: `${item.itemCode}-نسخة`,
-      description: `${item.description} (نسخة مكررة)`,
+      itemCode: t("{0}-نسخة", [item.itemCode]),
+      description: t("{0} (نسخة مكررة)", [item.description]),
     };
     onAddItem(duplicated);
   };
@@ -296,19 +297,19 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
                 {sheet.code}
               </span>
               <h2 className="text-base sm:text-lg font-bold text-slate-800">
-                {combined ? `جدول الكميات: ${sheet.title}` : `دفتر حصر كميات: ${sheet.title}`}
+                {combined ? t("جدول الكميات: {0}", [sheet.title]) : t("دفتر حصر كميات: {0}", [sheet.title])}
               </h2>
             </div>
             {combined ? (
-              <p className="text-xs text-slate-500 mt-1 hidden sm:block">كل لوحات المشروع في جدول واحد ({sheet.fileName}). رمز اللوحة بجانب كل بند.</p>
+              <p className="text-xs text-slate-500 mt-1 hidden sm:block">{t("كل لوحات المشروع في جدول واحد ({0}). رمز اللوحة بجانب كل بند.", [sheet.fileName])}</p>
             ) : (
               <p className="text-xs text-slate-500 mt-1 hidden sm:flex items-center gap-2 flex-wrap">
-                <span>التخصص: {sheet.discipline}</span>
+                <span>{t("التخصص: {0}", [td(sheet.discipline)])}</span>
                 <span>•</span>
-                <span>الملف: {sheet.fileName}</span>
+                <span>{t("الملف: {0}", [sheet.fileName])}</span>
                 <span>•</span>
                 <span className="text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                  حصر منعزل ومربوط باللوحة {sheet.code}
+                  {t("حصر منعزل ومربوط باللوحة {0}", [sheet.code])}
                 </span>
               </p>
             )}
@@ -320,12 +321,12 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
               className="flex-1 flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3 py-3 text-sm font-bold text-white"
             >
               <Plus className="w-4 h-4 text-amber-400" />
-              <span>بند يدوي</span>
+              <span>{t("بند يدوي")}</span>
             </button>
             {(onImportExcelItems || draftItems.length > 0) && (
               <button
                 onClick={() => setMenuOpen((o) => !o)}
-                aria-label="خيارات أخرى"
+                aria-label={t("خيارات أخرى")}
                 aria-expanded={menuOpen}
                 className="flex h-12 w-12 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700"
               >
@@ -333,24 +334,24 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
               </button>
             )}
             {menuOpen && (
-              <div className="absolute left-0 top-full z-20 mt-2 w-64 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
+              <div className="absolute end-0 top-full z-20 mt-2 w-64 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
                 {onImportExcelItems && (
                   <button
                     onClick={() => { setMenuOpen(false); excelInputRef.current?.click(); }}
-                    className="flex w-full items-center gap-2 rounded-lg px-3 py-3 text-right text-sm font-semibold text-slate-800 hover:bg-slate-50"
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-3 text-start text-sm font-semibold text-slate-800 hover:bg-slate-50"
                   >
-                    <FileUp className="w-4 h-4 text-slate-500" /> استيراد بنود من Excel
+                    <FileUp className="w-4 h-4 text-slate-500" /> {t("استيراد بنود من Excel")}
                   </button>
                 )}
                 {draftItems.length > 0 && onDeleteMany && (
                   <button
                     onClick={() => {
                       setMenuOpen(false);
-                      if (window.confirm(`سيُحذف ${draftItems.length} بنداً غير معتمد من هذه اللوحة، وتبقى البنود المعتمدة. يمكنك التراجع بزر الرجوع الأحمر في الأعلى.`)) onDeleteMany(draftItems.map((i) => i.id));
+                      if (window.confirm(t("سيُحذف {0} بنداً غير معتمد من هذه اللوحة، وتبقى البنود المعتمدة. يمكنك التراجع بزر الرجوع الأحمر في الأعلى.", [draftItems.length]))) onDeleteMany(draftItems.map((i) => i.id));
                     }}
-                    className="flex w-full items-center gap-2 rounded-lg px-3 py-3 text-right text-sm font-semibold text-rose-700 hover:bg-rose-50"
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-3 text-start text-sm font-semibold text-rose-700 hover:bg-rose-50"
                   >
-                    <Trash2 className="w-4 h-4" /> حذف غير المعتمدة ({draftItems.length})
+                    <Trash2 className="w-4 h-4" /> {t("حذف غير المعتمدة ({0})", [draftItems.length])}
                   </button>
                 )}
               </div>
@@ -364,13 +365,13 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
               return (
                 <button
                   onClick={() => {
-                    if (window.confirm(`سيُحذف ${drafts.length} بنداً غير معتمد من هذه اللوحة، وتبقى البنود المعتمدة. يمكنك التراجع بزر الرجوع الأحمر في الأعلى.`)) onDeleteMany(drafts.map((i) => i.id));
+                    if (window.confirm(t("سيُحذف {0} بنداً غير معتمد من هذه اللوحة، وتبقى البنود المعتمدة. يمكنك التراجع بزر الرجوع الأحمر في الأعلى.", [drafts.length]))) onDeleteMany(drafts.map((i) => i.id));
                   }}
                   className="col-span-2 sm:col-span-1 flex items-center justify-center gap-1.5 px-3 py-2 bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 rounded-xl text-xs font-semibold transition-all"
-                  title="يحذف كل البنود التي لم تعتمدها بعد"
+                  title={t("يحذف كل البنود التي لم تعتمدها بعد")}
                 >
                   <Trash2 className="w-4 h-4" />
-                  <span>حذف غير المعتمدة ({drafts.length})</span>
+                  <span>{t("حذف غير المعتمدة ({0})", [drafts.length])}</span>
                 </button>
               );
             })()}
@@ -386,10 +387,10 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
                 <button
                   onClick={() => excelInputRef.current?.click()}
                   className="flex items-center justify-center gap-1.5 px-3 py-2.5 sm:py-2 bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 rounded-xl text-xs font-bold transition-all"
-                  title="استيراد بنود من جدول Excel موجود إلى هذه اللوحة"
+                  title={t("استيراد بنود من جدول Excel موجود إلى هذه اللوحة")}
                 >
                   <FileUp className="w-4 h-4 text-slate-500" />
-                  <span>استيراد Excel</span>
+                  <span>{t("استيراد Excel")}</span>
                 </button>
               </>
             )}
@@ -400,65 +401,65 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
               className="flex items-center justify-center gap-1.5 px-3 py-2.5 sm:py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold shadow-sm transition-all"
             >
               <Plus className="w-4 h-4 text-amber-400" />
-              <span>بند يدوي</span>
+              <span>{t("بند يدوي")}</span>
             </button>
 
           </div>
         </div>
 
         {/* Metric Badges for this specific sheet */}
-        <div className="hidden sm:grid sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3 text-right -mx-1 px-1 sm:mx-0 sm:px-0 qto-stagger">
+        <div className="hidden sm:grid sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3 text-start -mx-1 px-1 sm:mx-0 sm:px-0 qto-stagger">
           <div className="bg-white p-2.5 rounded-xl border border-slate-200/80 shadow-2xs shrink-0 min-w-[132px] sm:min-w-0">
             <span className="text-[11px] text-slate-500 flex items-center gap-1">
-              <Box className="w-3 h-3 text-purple-600" /> الحجوم والخرسانات
+              <Box className="w-3 h-3 text-purple-600" /> {t("الحجوم والخرسانات")}
             </span>
             <span className="text-base font-bold font-mono text-slate-800">
               {volumeTotal.toFixed(2)}{" "}
-              <span className="text-xs font-normal text-slate-500">م³</span>
+              <span className="text-xs font-normal text-slate-500">{t("م³")}</span>
             </span>
           </div>
 
           <div className="bg-white p-2.5 rounded-xl border border-slate-200/80 shadow-2xs shrink-0 min-w-[132px] sm:min-w-0">
             <span className="text-[11px] text-slate-500 flex items-center gap-1">
-              <Square className="w-3 h-3 text-blue-600" /> المسطحات والمباني
+              <Square className="w-3 h-3 text-blue-600" /> {t("المسطحات والمباني")}
             </span>
             <span className="text-base font-bold font-mono text-slate-800">
               {areaTotal.toFixed(1)}{" "}
-              <span className="text-xs font-normal text-slate-500">م²</span>
+              <span className="text-xs font-normal text-slate-500">{t("م²")}</span>
             </span>
           </div>
 
           <div className="bg-white p-2.5 rounded-xl border border-slate-200/80 shadow-2xs shrink-0 min-w-[132px] sm:min-w-0">
             <span className="text-[11px] text-slate-500 flex items-center gap-1">
-              <Ruler className="w-3 h-3 text-emerald-600" /> الأطوال والمسارات
+              <Ruler className="w-3 h-3 text-emerald-600" /> {t("الأطوال والمسارات")}
             </span>
             <span className="text-base font-bold font-mono text-slate-800">
               {lengthTotal.toFixed(1)}{" "}
-              <span className="text-xs font-normal text-slate-500">م.ط</span>
+              <span className="text-xs font-normal text-slate-500">{t("م.ط")}</span>
             </span>
           </div>
 
           <div className="bg-white p-2.5 rounded-xl border border-slate-200/80 shadow-2xs shrink-0 min-w-[132px] sm:min-w-0">
             <span className="text-[11px] text-slate-500 flex items-center gap-1">
-              <Hash className="w-3 h-3 text-amber-600" /> الأعداد والقطع
+              <Hash className="w-3 h-3 text-amber-600" /> {t("الأعداد والقطع")}
             </span>
             <span className="text-base font-bold font-mono text-slate-800">
               {countTotal}{" "}
-              <span className="text-xs font-normal text-slate-500">عدد</span>
+              <span className="text-xs font-normal text-slate-500">{t("عدد")}</span>
             </span>
           </div>
 
           <div className="bg-white p-2.5 rounded-xl border border-slate-200/80 shadow-2xs shrink-0 min-w-[132px] sm:min-w-0">
-            <span className="text-[11px] text-slate-500 block">حديد التسليح</span>
+            <span className="text-[11px] text-slate-500 block">{t("حديد التسليح")}</span>
             <span className="text-base font-bold font-mono text-slate-800">
               {weightTotal.toFixed(2)}{" "}
-              <span className="text-xs font-normal text-slate-500">طن</span>
+              <span className="text-xs font-normal text-slate-500">{t("طن")}</span>
             </span>
           </div>
 
           <div className="bg-amber-50/70 p-2.5 rounded-xl border border-amber-200/80 shadow-2xs">
             <span className="text-[11px] text-amber-800 font-medium block">
-              قيمة أعمال المخطط
+              {t("قيمة أعمال المخطط")}
             </span>
             <span className="text-base font-bold font-mono text-amber-900">
               {sheetCostTotal.toLocaleString("en-US", { maximumFractionDigits: 1 })}{" "}
@@ -472,38 +473,38 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
       <div className="px-4 py-2.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3 bg-white">
         <div className="flex items-center gap-2 flex-1 max-w-sm">
           <div className="relative w-full">
-            <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="بحث في بنود هذا المخطط (الوصف، الرمز، الموقع)..."
+              placeholder={t("بحث في بنود هذا المخطط (الوصف، الرمز، الموقع)...")}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pr-9 pl-3 py-1.5 text-xs rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:border-amber-500 transition-all text-slate-800 placeholder:text-slate-400"
+              className="w-full ps-9 pe-3 py-1.5 text-xs rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:border-amber-500 transition-all text-slate-800 placeholder:text-slate-400"
             />
           </div>
         </div>
 
         {/* Review Status Filter */}
         <div className="hidden sm:flex items-center gap-1.5">
-          <span className="text-xs text-slate-500">الحالة:</span>
+          <span className="text-xs text-slate-500">{t("الحالة:")}</span>
           <select
             value={selectedStatus}
             onChange={(e) => setSelectedStatus(e.target.value as "all" | ReviewStatus)}
             className="px-2.5 py-1 text-xs rounded-lg bg-slate-50 border border-slate-200 text-slate-700 font-semibold"
           >
-            <option value="all">جميع الحالات</option>
-            <option value="draft">مسودة</option>
-            <option value="extracted">مستخرج</option>
-            <option value="needs_review">يحتاج مراجعة</option>
-            <option value="reviewed">تمت مراجعته</option>
-            <option value="approved">معتمد ✓</option>
-            <option value="rejected">مرفوض</option>
+            <option value="all">{t("جميع الحالات")}</option>
+            <option value="draft">{t("مسودة")}</option>
+            <option value="extracted">{t("مستخرج")}</option>
+            <option value="needs_review">{t("يحتاج مراجعة")}</option>
+            <option value="reviewed">{t("تمت مراجعته")}</option>
+            <option value="approved">{t("معتمد ✓")}</option>
+            <option value="rejected">{t("مرفوض")}</option>
           </select>
         </div>
 
         {/* Dimension Type Quick Filters */}
         <div className="hidden sm:flex items-center gap-1.5 sm:flex-wrap">
-          <span className="text-xs text-slate-500 ml-1 whitespace-nowrap">نوع القياس:</span>
+          <span className="text-xs text-slate-500 me-1 whitespace-nowrap">{t("نوع القياس:")}</span>
           <button
             onClick={() => setSelectedDimensionType("all")}
             className={`shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
@@ -512,7 +513,7 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
                 : "bg-slate-100 text-slate-600 hover:bg-slate-200"
             }`}
           >
-            الكل ({items.length})
+            {t("الكل ({0})", [items.length])}
           </button>
           <button
             onClick={() => setSelectedDimensionType("volume")}
@@ -523,7 +524,7 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
             }`}
           >
             <Box className="w-3 h-3" />
-            <span>حجوم (م³)</span>
+            <span>{t("حجوم (م³)")}</span>
           </button>
           <button
             onClick={() => setSelectedDimensionType("area")}
@@ -534,7 +535,7 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
             }`}
           >
             <Square className="w-3 h-3" />
-            <span>مساحات (م²)</span>
+            <span>{t("مساحات (م²)")}</span>
           </button>
           <button
             onClick={() => setSelectedDimensionType("linear")}
@@ -545,7 +546,7 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
             }`}
           >
             <Ruler className="w-3 h-3" />
-            <span>أطوال (م.ط)</span>
+            <span>{t("أطوال (م.ط)")}</span>
           </button>
           <button
             onClick={() => setSelectedDimensionType("count")}
@@ -556,22 +557,22 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
             }`}
           >
             <Hash className="w-3 h-3" />
-            <span>أعداد</span>
+            <span>{t("أعداد")}</span>
           </button>
         </div>
 
         <div className="hidden sm:flex items-center gap-2 text-xs">
           <Filter className="w-3.5 h-3.5 text-slate-400" />
-          <span className="text-slate-500">التصنيف:</span>
+          <span className="text-slate-500">{t("التصنيف:")}</span>
           <select
             value={selectedCategory}
             onChange={(e) => setSelectedCategory(e.target.value)}
             className="bg-slate-50 border border-slate-200 text-slate-700 rounded-lg px-2 py-1 text-xs focus:outline-none focus:border-amber-500"
           >
-            <option value="all">جميع التصنيفات</option>
+            <option value="all">{t("جميع التصنيفات")}</option>
             {categories.map((cat) => (
               <option key={cat} value={cat}>
-                {cat}
+                {td(cat)}
               </option>
             ))}
           </select>
@@ -598,7 +599,7 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
             const isOn = getEffectiveStatus(it) === "approved";
             if (isOn !== allOn) continue;
             const next: ReviewStatus = allOn ? before(it) : "approved";
-            if (onUpdateStatus) onUpdateStatus(it, next, allOn ? "إلغاء تحديد الكل" : "تحديد الكل");
+            if (onUpdateStatus) onUpdateStatus(it, next, allOn ? t("إلغاء تحديد الكل") : t("تحديد الكل"));
             else onUpdateItem({ ...it, reviewStatus: next, isVerified: next === "approved" });
           }
         };
@@ -612,10 +613,10 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
               <span className={`grid h-6 w-6 place-items-center rounded-full border-2 ${allOn ? "bg-emerald-500 border-emerald-500 text-white" : "border-slate-300 text-transparent"}`}>
                 <Check className="w-3.5 h-3.5" />
               </span>
-              {allOn ? "إلغاء تحديد الكل" : "تحديد الكل"}
+              {allOn ? t("إلغاء تحديد الكل") : t("تحديد الكل")}
             </button>
             <span className="text-[12px] text-slate-500">
-              {shown.filter((i) => getEffectiveStatus(i) === "approved").length} من {shown.length} معتمد
+              {t("{0} من {1} معتمد", [shown.filter((i) => getEffectiveStatus(i) === "approved").length, shown.length])}
             </span>
           </div>
         );
@@ -625,18 +626,18 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
       {isAddingNew && (
         <div className="p-4 bg-amber-50/50 border-b border-amber-200 text-xs">
           <div className="font-bold text-amber-900 mb-3 flex items-center justify-between">
-            <span>إضافة بند حصر هندسي جديد للوحة {sheet.code}:</span>
+            <span>{t("إضافة بند حصر هندسي جديد للوحة {0}:", [sheet.code])}</span>
             <button
               onClick={() => setIsAddingNew(false)}
               className="text-slate-500 hover:text-slate-800"
             >
-              إلغاء
+              {t("إلغاء")}
             </button>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div>
-              <label className="text-slate-600 block mb-1">رمز البند:</label>
+              <label className="text-slate-600 block mb-1">{t("رمز البند:")}</label>
               <input
                 type="text"
                 value={newItem.itemCode}
@@ -646,30 +647,30 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
             </div>
 
             <div>
-              <label className="text-slate-600 block mb-1">تصنيف الأعمال:</label>
+              <label className="text-slate-600 block mb-1">{t("تصنيف الأعمال:")}</label>
               <select
                 value={newItem.category}
                 onChange={(e) => setNewItem({ ...newItem, category: e.target.value })}
                 className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg"
               >
-                <option value="أعمال الحفر والردم والأساسات">أعمال الحفر والردم والأساسات</option>
-                <option value="أعمال خرسانية مسلحة وعادية">أعمال خرسانية مسلحة وعادية</option>
-                <option value="أعمال حديد التسليح">أعمال حديد التسليح</option>
-                <option value="أعمال المباني والبلوك">أعمال المباني والبلوك</option>
-                <option value="أعمال العزل المائي والحراري">أعمال العزل المائي والحراري</option>
-                <option value="أعمال البياض والتشطيبات الداخلية">أعمال البياض والتشطيبات الداخلية</option>
-                <option value="أعمال الأرضيات والرخام والبورسلين">أعمال الأرضيات والرخام والبورسلين</option>
-                <option value="أعمال الأبواب والشبابيك والألمنيوم">أعمال الأبواب والشبابيك والألمنيوم</option>
-                <option value="أعمال التغذية والصرف الصحي">أعمال التغذية والصرف الصحي</option>
-                <option value="أعمال التمديدات الكهربائية والإنارة">أعمال التمديدات الكهربائية والإنارة</option>
+                <option value="أعمال الحفر والردم والأساسات">{t("أعمال الحفر والردم والأساسات")}</option>
+                <option value="أعمال خرسانية مسلحة وعادية">{t("أعمال خرسانية مسلحة وعادية")}</option>
+                <option value="أعمال حديد التسليح">{t("أعمال حديد التسليح")}</option>
+                <option value="أعمال المباني والبلوك">{t("أعمال المباني والبلوك")}</option>
+                <option value="أعمال العزل المائي والحراري">{t("أعمال العزل المائي والحراري")}</option>
+                <option value="أعمال البياض والتشطيبات الداخلية">{t("أعمال البياض والتشطيبات الداخلية")}</option>
+                <option value="أعمال الأرضيات والرخام والبورسلين">{t("أعمال الأرضيات والرخام والبورسلين")}</option>
+                <option value="أعمال الأبواب والشبابيك والألمنيوم">{t("أعمال الأبواب والشبابيك والألمنيوم")}</option>
+                <option value="أعمال التغذية والصرف الصحي">{t("أعمال التغذية والصرف الصحي")}</option>
+                <option value="أعمال التمديدات الكهربائية والإنارة">{t("أعمال التمديدات الكهربائية والإنارة")}</option>
               </select>
             </div>
 
             <div className="sm:col-span-2">
-              <label className="text-slate-600 block mb-1">الوصف الهندسي للبند:</label>
+              <label className="text-slate-600 block mb-1">{t("الوصف الهندسي للبند:")}</label>
               <input
                 type="text"
-                placeholder="مثال: خرسانة مسلحة للأعمدة سُمك 25 سم..."
+                placeholder={t("مثال: خرسانة مسلحة للأعمدة سُمك 25 سم...")}
                 value={newItem.description}
                 onChange={(e) => setNewItem({ ...newItem, description: e.target.value })}
                 className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg"
@@ -677,10 +678,10 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
             </div>
 
             <div>
-              <label className="text-slate-600 block mb-1">الموقع / المحاور:</label>
+              <label className="text-slate-600 block mb-1">{t("الموقع / المحاور:")}</label>
               <input
                 type="text"
-                placeholder="محاور A-D، الدور الأرضي..."
+                placeholder={t("محاور A-D، الدور الأرضي...")}
                 value={newItem.location}
                 onChange={(e) => setNewItem({ ...newItem, location: e.target.value })}
                 className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg"
@@ -688,7 +689,7 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
             </div>
 
             <div>
-              <label className="text-slate-600 block mb-1">العدد × الطول × العرض × الارتفاع:</label>
+              <label className="text-slate-600 block mb-1">{t("العدد × الطول × العرض × الارتفاع:")}</label>
               <div className="grid grid-cols-4 gap-1">
                 <input
                   type="number"
@@ -699,21 +700,21 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
                 />
                 <input
                   type="number"
-                  placeholder="طول"
+                  placeholder={t("طول")}
                   value={newItem.length || ""}
                   onChange={(e) => setNewItem({ ...newItem, length: Number(e.target.value) })}
                   className="px-1.5 py-1 bg-white border border-slate-300 rounded text-center font-mono"
                 />
                 <input
                   type="number"
-                  placeholder="عرض"
+                  placeholder={t("عرض")}
                   value={newItem.width || ""}
                   onChange={(e) => setNewItem({ ...newItem, width: Number(e.target.value) })}
                   className="px-1.5 py-1 bg-white border border-slate-300 rounded text-center font-mono"
                 />
                 <input
                   type="number"
-                  placeholder="ارتفاع"
+                  placeholder={t("ارتفاع")}
                   value={newItem.height || ""}
                   onChange={(e) => setNewItem({ ...newItem, height: Number(e.target.value) })}
                   className="px-1.5 py-1 bg-white border border-slate-300 rounded text-center font-mono"
@@ -722,7 +723,7 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
             </div>
 
             <div>
-              <label className="text-slate-600 block mb-1">الكمية الصافية والوحدة:</label>
+              <label className="text-slate-600 block mb-1">{t("الكمية الصافية والوحدة:")}</label>
               <div className="flex gap-1.5">
                 <input
                   type="number"
@@ -735,14 +736,14 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
                   onChange={(e) => setNewItem({ ...newItem, unit: e.target.value })}
                   className="flex-1 px-2 py-1 bg-white border border-slate-300 rounded"
                 >
-                  <option value="م³">م³</option>
-                  <option value="م²">م²</option>
-                  <option value="م.ط">م.ط</option>
-                  <option value="عدد">عدد</option>
-                  <option value="طن">طن</option>
-                  <option value="كجم">كجم</option>
-                  <option value="نقطة">نقطة</option>
-                  <option value="مقطوعية">مقطوعية</option>
+                  <option value="م³">{t("م³")}</option>
+                  <option value="م²">{t("م²")}</option>
+                  <option value="م.ط">{t("م.ط")}</option>
+                  <option value="عدد">{t("عدد")}</option>
+                  <option value="طن">{t("طن")}</option>
+                  <option value="كجم">{t("كجم")}</option>
+                  <option value="نقطة">{t("نقطة")}</option>
+                  <option value="مقطوعية">{t("مقطوعية")}</option>
                 </select>
               </div>
             </div>
@@ -755,7 +756,7 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
             )}
 
             <div>
-              <label className="text-slate-600 block mb-1">سعر الوحدة التقديري ({currencySymbol}):</label>
+              <label className="text-slate-600 block mb-1">{t("سعر الوحدة التقديري ({0}):", [currencySymbol])}</label>
               <div className="flex gap-2">
                 <input
                   type="number"
@@ -768,7 +769,7 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
                   className="flex-1 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded px-3 py-1 flex items-center justify-center gap-1"
                 >
                   <Check className="w-4 h-4" />
-                  حفظ البند
+                  {t("حفظ البند")}
                 </button>
               </div>
             </div>
@@ -782,8 +783,8 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
         {filteredItems.length === 0 ? (
           <div className="py-10 px-4 text-center text-slate-400">
             <Calculator className="w-8 h-8 mx-auto text-slate-300 mb-2" />
-            <p className="font-semibold text-slate-600 text-sm">لا توجد بنود في هذا المخطط بعد</p>
-            <p className="text-xs mt-1">اضغط «حلّل اللوحة» أو أضف بنداً يدوياً.</p>
+            <p className="font-semibold text-slate-600 text-sm">{t("لا توجد بنود في هذا المخطط بعد")}</p>
+            <p className="text-xs mt-1">{t("اضغط «حلّل اللوحة» أو أضف بنداً يدوياً.")}</p>
           </div>
         ) : (
           phoneGroups.map((grp) => {
@@ -794,10 +795,10 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
                 <button
                   onClick={() => setCatClosed((m) => ({ ...m, [grp.title]: !closed }))}
                   aria-expanded={!closed}
-                  className="w-full flex items-center gap-2 bg-slate-100 px-3 py-2.5 text-right"
+                  className="w-full flex items-center gap-2 bg-slate-100 px-3 py-2.5 text-start"
                 >
                   <ChevronDown className={`w-4 h-4 shrink-0 text-slate-500 transition-transform ${closed ? "-rotate-90" : ""}`} />
-                  <span className="flex-1 min-w-0 truncate text-xs font-bold text-slate-800">{grp.title}</span>
+                  <span className="flex-1 min-w-0 truncate text-xs font-bold text-slate-800">{td(grp.title)}</span>
                   <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[11px] font-mono text-slate-600 border border-slate-200">{grp.rows.length}</span>
                   <span className="shrink-0 font-mono text-[11px] font-bold text-amber-800">{money2(subtotal)}</span>
                 </button>
@@ -810,7 +811,7 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
                       const rejected = st === "rejected";
                       const fld = "w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-sm font-mono text-center focus:bg-white focus:border-amber-500 focus:outline-none";
                       const setStatus = (next: ReviewStatus) => {
-                        if (onUpdateStatus) onUpdateStatus(item, next, next === "rejected" ? undefined : "تغيير الحالة من الجدول");
+                        if (onUpdateStatus) onUpdateStatus(item, next, next === "rejected" ? undefined : t("تغيير الحالة من الجدول"));
                         else onUpdateItem({ ...item, reviewStatus: next, isVerified: next === "approved" });
                       };
                       return (
@@ -818,14 +819,14 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
                           <div className="flex items-start gap-2.5">
                             <button
                               onClick={() => setStatus(st === "approved" ? "reviewed" : "approved")}
-                              aria-label={st === "approved" ? "إلغاء الاعتماد" : "اعتماد البند"}
+                              aria-label={st === "approved" ? t("إلغاء الاعتماد") : t("اعتماد البند")}
                               aria-pressed={st === "approved"}
                               className={`mt-0.5 shrink-0 w-8 h-8 rounded-full border-2 flex items-center justify-center transition ${st === "approved" ? "bg-emerald-500 border-emerald-500 text-white" : "border-slate-300 text-transparent hover:border-emerald-400"}`}
                             >
                               <Check className="w-4 h-4" />
                             </button>
-                            <button onClick={() => setOpenId(open ? null : item.id)} className="min-w-0 flex-1 text-right" aria-expanded={open}>
-                              <div className={`text-[13px] font-semibold leading-5 text-slate-900 ${open ? "" : "line-clamp-2"} ${rejected ? "line-through" : ""}`}>{item.description || "بند بلا وصف"}</div>
+                            <button onClick={() => setOpenId(open ? null : item.id)} className="min-w-0 flex-1 text-start" aria-expanded={open}>
+                              <div className={`text-[13px] font-semibold leading-5 text-slate-900 ${open ? "" : "line-clamp-2"} ${rejected ? "line-through" : ""}`}>{item.description || t("بند بلا وصف")}</div>
                               <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-slate-500">
                                 <span className="font-mono">#{index + 1}</span>
                                 {combined && item.sheetCode && <span className="font-mono font-bold text-slate-600">{item.sheetCode}</span>}
@@ -834,19 +835,19 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
                               </div>
                             </button>
                             {onShowHistory && (
-                              <button onClick={() => onShowHistory(item)} aria-label="سجل تعديلات البند" title={`سجل التعديلات · الإصدار ${item.version || 1}`} className="shrink-0 p-1.5 rounded-lg text-slate-500 hover:bg-slate-100">
+                              <button onClick={() => onShowHistory(item)} aria-label={t("سجل تعديلات البند")} title={t("سجل التعديلات · الإصدار {0}", [item.version || 1])} className="shrink-0 p-1.5 rounded-lg text-slate-500 hover:bg-slate-100">
                                 <History className="w-4 h-4" />
                               </button>
                             )}
                             <button
                               onClick={() => setStatus(rejected ? "needs_review" : "rejected")}
-                              aria-label={rejected ? "إلغاء الرفض وإرجاعه للمراجعة" : "رفض البند"} title={rejected ? "إرجاع للمراجعة" : "رفض (يُطلب السبب)"}
+                              aria-label={rejected ? t("إلغاء الرفض وإرجاعه للمراجعة") : t("رفض البند")} title={rejected ? t("إرجاع للمراجعة") : t("رفض (يُطلب السبب)")}
                               aria-pressed={rejected}
                               className={`shrink-0 p-1.5 rounded-lg ${rejected ? "bg-rose-100 text-rose-700" : "text-slate-400 hover:bg-rose-50 hover:text-rose-600"}`}
                             >
                               <X className="w-4 h-4" />
                             </button>
-                            <button onClick={() => setOpenId(open ? null : item.id)} aria-label={open ? "إغلاق التعديل" : "تعديل البند"} className="shrink-0 p-1.5 rounded-lg text-slate-500 hover:bg-slate-100">
+                            <button onClick={() => setOpenId(open ? null : item.id)} aria-label={open ? t("إغلاق التعديل") : t("تعديل البند")} className="shrink-0 p-1.5 rounded-lg text-slate-500 hover:bg-slate-100">
                               <ChevronDown className={`w-4 h-4 transition-transform ${open ? "rotate-180" : ""}`} />
                             </button>
                           </div>
@@ -854,43 +855,43 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
                           <div className="mt-2 flex items-center gap-2">
                             <span className="min-w-[88px] font-mono text-sm font-bold text-slate-900 whitespace-nowrap">
                               {item.quantity.toLocaleString("en-US", { maximumFractionDigits: 2 })}
-                              <span className="mr-1 font-sans text-[11px] font-normal text-slate-500">{item.unit}</span>
+                              <span className="ms-1 font-sans text-[11px] font-normal text-slate-500">{td(item.unit)}</span>
                             </span>
                             <span className="text-slate-300">×</span>
                             <input
-                              type="number" min={0} step="any" inputMode="decimal" aria-label="سعر الوحدة"
-                              value={item.unitPrice || ""} placeholder="السعر"
+                              type="number" min={0} step="any" inputMode="decimal" aria-label={t("سعر الوحدة")}
+                              value={item.unitPrice || ""} placeholder={t("السعر")}
                               onChange={(e) => { const price = Math.max(0, Number(e.target.value) || 0); onUpdateItem({ ...item, unitPrice: price, totalPrice: Number((item.quantity * price).toFixed(2)) }); }}
                               className={`w-[84px] rounded-lg border px-2 py-1.5 text-center font-mono text-sm focus:outline-none focus:border-amber-500 ${item.unitPrice > 0 ? "border-slate-300 bg-white" : "border-amber-400 bg-amber-50"}`}
                             />
-                            <span className="mr-auto font-mono text-sm font-bold text-amber-800 whitespace-nowrap">
+                            <span className="ms-auto font-mono text-sm font-bold text-amber-800 whitespace-nowrap">
                               {money2(total)}
                             </span>
                           </div>
 
                           {open && (
                             <div className="mt-3 space-y-2.5 rounded-xl bg-slate-50 border border-slate-200 p-3">
-                              <label className="block text-[11px] font-semibold text-slate-600">الوصف
+                              <label className="block text-[11px] font-semibold text-slate-600">{t("الوصف")}
                                 <textarea rows={2} value={item.description} onChange={(e) => onUpdateItem({ ...item, description: e.target.value })}
                                   className="mt-1 w-full resize-none rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm leading-6 focus:border-amber-500 focus:outline-none" />
                               </label>
                               <div className="grid grid-cols-3 gap-2">
-                                <label className="text-[11px] font-semibold text-slate-600">الكمية
+                                <label className="text-[11px] font-semibold text-slate-600">{t("الكمية")}
                                   <QtyInput item={item} className={`mt-1 ${fld} font-bold`} onCommit={onUpdateItem} />
                                 </label>
-                                <label className="text-[11px] font-semibold text-slate-600">الوحدة
+                                <label className="text-[11px] font-semibold text-slate-600">{t("الوحدة")}
                                   <select value={item.unit} className={`mt-1 ${fld}`} onChange={(e) => onUpdateItem({ ...item, unit: e.target.value })}>
-                                    {["م³", "م²", "م.ط", "عدد", "طن", "كجم", "نقطة", "مقطوعية"].map((u) => <option key={u} value={u}>{u}</option>)}
+                                    {["م³", "م²", "م.ط", "عدد", "طن", "كجم", "نقطة", "مقطوعية"].map((u) => <option key={u} value={u}>{td(u)}</option>)}
                                   </select>
                                 </label>
-                                <label className="text-[11px] font-semibold text-slate-600">الحالة
+                                <label className="text-[11px] font-semibold text-slate-600">{t("الحالة")}
                                   <select value={st} className={`mt-1 ${fld} font-sans`} onChange={(e) => setStatus(e.target.value as ReviewStatus)}>
-                                    <option value="draft">مسودة</option>
-                                    <option value="extracted">مستخرج</option>
-                                    <option value="needs_review">يحتاج مراجعة</option>
-                                    <option value="reviewed">تمت مراجعته</option>
-                                    <option value="approved">معتمد</option>
-                                    <option value="rejected">مرفوض</option>
+                                    <option value="draft">{t("مسودة")}</option>
+                                    <option value="extracted">{t("مستخرج")}</option>
+                                    <option value="needs_review">{t("يحتاج مراجعة")}</option>
+                                    <option value="reviewed">{t("تمت مراجعته")}</option>
+                                    <option value="approved">{t("معتمد")}</option>
+                                    <option value="rejected">{t("مرفوض")}</option>
                                   </select>
                                 </label>
                               </div>
@@ -899,15 +900,15 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
                               )}
                               <div className="flex items-center justify-end gap-1.5">
                                 {onInspectItemOnSheet && (
-                                  <button onClick={() => onInspectItemOnSheet(item)} className="flex items-center gap-1 rounded-lg bg-cyan-50 px-3 py-2 text-xs font-bold text-cyan-800"><Eye className="w-4 h-4" />على المخطط</button>
+                                  <button onClick={() => onInspectItemOnSheet(item)} className="flex items-center gap-1 rounded-lg bg-cyan-50 px-3 py-2 text-xs font-bold text-cyan-800"><Eye className="w-4 h-4" />{t("على المخطط")}</button>
                                 )}
                                 {onShowHistory && (
-                                  <button onClick={() => onShowHistory(item)} className="flex items-center gap-1 rounded-lg bg-slate-100 px-3 py-2 text-xs font-bold text-slate-700"><History className="w-4 h-4" />السجل{item.version && item.version > 1 ? ` (v${item.version})` : ""}</button>
+                                  <button onClick={() => onShowHistory(item)} className="flex items-center gap-1 rounded-lg bg-slate-100 px-3 py-2 text-xs font-bold text-slate-700"><History className="w-4 h-4" />{t("السجل{0}", [item.version && item.version > 1 ? ` (v${item.version})` : ""])}</button>
                                 )}
-                                <button onClick={() => handleDuplicate(item)} className="flex items-center gap-1 rounded-lg bg-slate-100 px-3 py-2 text-xs font-bold text-slate-700"><Copy className="w-4 h-4" />تكرار</button>
+                                <button onClick={() => handleDuplicate(item)} className="flex items-center gap-1 rounded-lg bg-slate-100 px-3 py-2 text-xs font-bold text-slate-700"><Copy className="w-4 h-4" />{t("تكرار")}</button>
                                 <button
-                                  onClick={() => { if (window.confirm(`هل أنت متأكد من حذف البند "${item.description}"؟`)) onDeleteItem(item.id); }}
-                                  className="flex items-center gap-1 rounded-lg bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700"><Trash2 className="w-4 h-4" />حذف</button>
+                                  onClick={() => { if (window.confirm(t("هل أنت متأكد من حذف البند \"{0}\"؟", [item.description]))) onDeleteItem(item.id); }}
+                                  className="flex items-center gap-1 rounded-lg bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700"><Trash2 className="w-4 h-4" />{t("حذف")}</button>
                               </div>
                             </div>
                           )}
@@ -923,20 +924,20 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
       </div>
 
       <div className="hidden sm:block overflow-x-auto">
-        <table className="w-full text-right text-xs border-collapse">
+        <table className="w-full text-start text-xs border-collapse">
           <thead>
             <tr className="bg-slate-100/90 text-slate-700 font-semibold border-b border-slate-200">
               <th className="py-2.5 px-3 w-10 text-center">#</th>
-              <th className="py-2.5 px-3 w-20">كود البند</th>
-              <th className="py-2.5 px-2 text-center w-24">نوع القياس</th>
-              <th className="py-2.5 px-3 min-w-[190px]">الوصف الهندسي والمواصفات</th>
-              <th className="py-2.5 px-3 min-w-[120px]">الموقع / المحاور</th>
-              <th className="py-2.5 px-3 text-center font-bold text-slate-900">الكمية الصافية</th>
-              <th className="py-2.5 px-3 text-center">الوحدة</th>
-              <th className="py-2.5 px-3 text-center">سعر الوحدة ({currencySymbol})</th>
-              <th className="py-2.5 px-3 text-center font-bold text-amber-900">الإجمالي ({currencySymbol})</th>
-              <th className="py-2.5 px-2 text-center w-28">حالة المراجعة</th>
-              <th className="py-2.5 px-3 text-center w-24">إجراءات</th>
+              <th className="py-2.5 px-3 w-20">{t("كود البند")}</th>
+              <th className="py-2.5 px-2 text-center w-24">{t("نوع القياس")}</th>
+              <th className="py-2.5 px-3 min-w-[190px]">{t("الوصف الهندسي والمواصفات")}</th>
+              <th className="py-2.5 px-3 min-w-[120px]">{t("الموقع / المحاور")}</th>
+              <th className="py-2.5 px-3 text-center font-bold text-slate-900">{t("الكمية الصافية")}</th>
+              <th className="py-2.5 px-3 text-center">{t("الوحدة")}</th>
+              <th className="py-2.5 px-3 text-center">{t("سعر الوحدة ({0})", [currencySymbol])}</th>
+              <th className="py-2.5 px-3 text-center font-bold text-amber-900">{t("الإجمالي ({0})", [currencySymbol])}</th>
+              <th className="py-2.5 px-2 text-center w-28">{t("حالة المراجعة")}</th>
+              <th className="py-2.5 px-3 text-center w-24">{t("إجراءات")}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -944,9 +945,9 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
               <tr>
                 <td colSpan={11} className="py-12 text-center text-slate-400">
                   <Calculator className="w-8 h-8 mx-auto text-slate-300 mb-2" />
-                  <p className="font-semibold text-slate-600">لا توجد بنود حصر في هذا المخطط حتى الآن.</p>
+                  <p className="font-semibold text-slate-600">{t("لا توجد بنود حصر في هذا المخطط حتى الآن.")}</p>
                   <p className="text-xs text-slate-400 mt-1">
-                    انقر على "استخراج الكميات الهندسية" أو "بحث بصري في الملف" لقراءة المخطط واستخراج الكميات فوراً.
+                    {t("انقر على \"استخراج الكميات الهندسية\" أو \"بحث بصري في الملف\" لقراءة المخطط واستخراج الكميات فوراً.")}
                   </p>
                 </td>
               </tr>
@@ -977,19 +978,19 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
                     <td className="py-2.5 px-2 text-center">
                       {item.dimensionType === "volume" || item.unit === "م³" ? (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 text-[10px] font-semibold whitespace-nowrap">
-                          <Box className="w-3 h-3" /> حجم (م³)
+                          <Box className="w-3 h-3" /> {t("حجم (م³)")}
                         </span>
                       ) : item.dimensionType === "area" || item.unit === "م²" ? (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-semibold whitespace-nowrap">
-                          <Square className="w-3 h-3" /> مساحة (م²)
+                          <Square className="w-3 h-3" /> {t("مساحة (م²)")}
                         </span>
                       ) : item.dimensionType === "linear" || item.unit === "م.ط" ? (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold whitespace-nowrap">
-                          <Ruler className="w-3 h-3" /> طول (م.ط)
+                          <Ruler className="w-3 h-3" /> {t("طول (م.ط)")}
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-semibold whitespace-nowrap">
-                          <Hash className="w-3 h-3" /> عدد
+                          <Hash className="w-3 h-3" /> {t("عدد")}
                         </span>
                       )}
                     </td>
@@ -1007,7 +1008,7 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
                       </div>
                       <div className="text-[10px] text-slate-400 flex items-center gap-2 mt-0.5 flex-wrap">
                         <span className="px-1.5 py-0.2 rounded bg-slate-100 text-slate-600">
-                          {item.category}
+                          {td(item.category)}
                         </span>
                         {item.extractionSource === "cad_geometry" && (
                           <span className="px-1.5 py-0.2 rounded bg-blue-50 text-blue-700 border border-blue-200 font-mono">
@@ -1043,14 +1044,14 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
                         }
                         className="bg-transparent hover:bg-slate-100 rounded px-1 py-0.5 text-xs text-slate-700"
                       >
-                        <option value="م³">م³</option>
-                        <option value="م²">م²</option>
-                        <option value="م.ط">م.ط</option>
-                        <option value="عدد">عدد</option>
-                        <option value="طن">طن</option>
-                        <option value="كجم">كجم</option>
-                        <option value="نقطة">نقطة</option>
-                        <option value="مقطوعية">مقطوعية</option>
+                        <option value="م³">{t("م³")}</option>
+                        <option value="م²">{t("م²")}</option>
+                        <option value="م.ط">{t("م.ط")}</option>
+                        <option value="عدد">{t("عدد")}</option>
+                        <option value="طن">{t("طن")}</option>
+                        <option value="كجم">{t("كجم")}</option>
+                        <option value="نقطة">{t("نقطة")}</option>
+                        <option value="مقطوعية">{t("مقطوعية")}</option>
                       </select>
                     </td>
 
@@ -1079,7 +1080,7 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
                         onChange={(e) => {
                           const nextSt = e.target.value as ReviewStatus;
                           if (onUpdateStatus) {
-                            onUpdateStatus(item, nextSt, nextSt === "rejected" ? undefined : "تغيير الحالة من الجدول");
+                            onUpdateStatus(item, nextSt, nextSt === "rejected" ? undefined : t("تغيير الحالة من الجدول"));
                           } else {
                             onUpdateItem({
                               ...item,
@@ -1091,16 +1092,16 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
                         className={`text-[11px] font-bold px-2 py-1 rounded-lg border cursor-pointer ${STATUS_META[getEffectiveStatus(item)].cls}`}
                         title={
                           item.auditLog && item.auditLog.length > 0
-                            ? `سجل المراجعة (${item.auditLog.length} حركة) — آخر تحديث: ${item.auditLog[item.auditLog.length - 1].action}`
-                            : "اختر حالة المراجعة والاعتماد"
+                            ? t("سجل المراجعة ({0} حركة) — آخر تحديث: {1}", [item.auditLog.length, item.auditLog[item.auditLog.length - 1].action])
+                            : t("اختر حالة المراجعة والاعتماد")
                         }
                       >
-                        <option value="draft">مسودة</option>
-                        <option value="extracted">مستخرج</option>
-                        <option value="needs_review">يحتاج مراجعة</option>
-                        <option value="reviewed">تمت مراجعته</option>
-                        <option value="approved">معتمد ✓</option>
-                        <option value="rejected">مرفوض</option>
+                        <option value="draft">{t("مسودة")}</option>
+                        <option value="extracted">{t("مستخرج")}</option>
+                        <option value="needs_review">{t("يحتاج مراجعة")}</option>
+                        <option value="reviewed">{t("تمت مراجعته")}</option>
+                        <option value="approved">{t("معتمد ✓")}</option>
+                        <option value="rejected">{t("مرفوض")}</option>
                       </select>
                     </td>
 
@@ -1110,7 +1111,7 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
                           <button
                             onClick={() => onInspectItemOnSheet(item)}
                             className="p-1 text-cyan-600 hover:text-cyan-800 rounded hover:bg-cyan-50"
-                            title="مراجعة الحصر على اللوحة"
+                            title={t("مراجعة الحصر على اللوحة")}
                           >
                             <Eye className="w-3.5 h-3.5" />
                           </button>
@@ -1118,18 +1119,18 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
                         <button
                           onClick={() => handleDuplicate(item)}
                           className="p-1 text-slate-400 hover:text-slate-700 rounded hover:bg-slate-100"
-                          title="تكرار البند"
+                          title={t("تكرار البند")}
                         >
                           <Copy className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => {
-                            if (window.confirm(`هل أنت متأكد من حذف البند "${item.description}"؟`)) {
+                            if (window.confirm(t("هل أنت متأكد من حذف البند \"{0}\"؟", [item.description]))) {
                               onDeleteItem(item.id);
                             }
                           }}
                           className="p-1 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50"
-                          title="حذف البند"
+                          title={t("حذف البند")}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { WifiOff } from "lucide-react";
+import { t } from "../i18n";
 
 export const OfflineIndicator: React.FC = () => {
   const [isOnline, setIsOnline] = useState(
@@ -22,9 +23,9 @@ export const OfflineIndicator: React.FC = () => {
   if (isOnline) return null;
 
   return (
-    <div className="fixed bottom-4 left-4 z-50 flex items-center gap-2 rounded-xl bg-slate-900 border border-amber-500/40 px-3.5 py-2 text-xs font-medium text-amber-300 shadow-xl shadow-black/40 animate-in slide-in-from-bottom-2">
+    <div className="fixed bottom-4 end-4 z-50 flex items-center gap-2 rounded-xl bg-slate-900 border border-amber-500/40 px-3.5 py-2 text-xs font-medium text-amber-300 shadow-xl shadow-black/40 animate-in slide-in-from-bottom-2">
       <WifiOff className="w-4 h-4 text-amber-400 animate-pulse" />
-      <span>وضع عدم الاتصال — يتم تشغيل التطبيق من الذاكرة المحلية المخزنة (PWA Cache).</span>
+      <span>{t("وضع عدم الاتصال — يتم تشغيل التطبيق من الذاكرة المحلية المخزنة (PWA Cache).")}</span>
     </div>
   );
 };

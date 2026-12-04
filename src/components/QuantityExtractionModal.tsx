@@ -37,6 +37,7 @@ import {
   RefreshCw,
   ScanSearch,
 } from "lucide-react";
+import { t, td, dir, arNumLocale } from "../i18n";
 
 export interface QuantityExtractionModalProps {
   sheet?: BlueprintSheet;
@@ -69,11 +70,11 @@ const RULE_CATEGORIES: TradeCategory[] = [
 ];
 
 const RULE_KIND_LABELS: Record<"auto" | LayerRuleKind, string> = {
-  auto: "تلقائي",
-  area: "مساحة",
-  linear: "طول",
+  auto: t("تلقائي"),
+  area: t("مساحة"),
+  linear: t("طول"),
   count: "عدد",
-  ignore: "تجاهل",
+  ignore: t("تجاهل"),
 };
 
 export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = ({
@@ -300,7 +301,7 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
       sheetCode: sheet.code,
       sheetTitle: sheet.title,
       itemCode: `HATCH-${existingItemsCount + 1}`,
-      description: `مساحة تهشير مستعادة يدوياً من طبقة (${rec.layer})${rec.holeCount > 0 ? ` بعد طرح ${rec.holeCount} فتحة` : ""}`,
+      description: t("مساحة تهشير مستعادة يدوياً من طبقة ({0}){1}", [rec.layer, rec.holeCount > 0 ? t(" بعد طرح {0} فتحة", [rec.holeCount]) : ""]),
       category: "أعمال متنوعة أخرى",
       dimensionType: "area",
       location: sheet.title,
@@ -309,20 +310,20 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
       unit: "م²",
       unitPrice: 0,
       totalPrice: 0,
-      formula: `مساحة HATCH صافية (${areaM2} م²) — مستعادة بعد مراجعة الازدواجية`,
+      formula: t("مساحة HATCH صافية ({0} م²) — مستعادة بعد مراجعة الازدواجية", [areaM2]),
       extractionSource: "cad_geometry",
       reviewStatus: "needs_review",
       restoredDeduplicatedId: rec.id,
-      sourceEvidence: `تهشير مستعاد من طبقة ${rec.layer} (${rec.reason})`,
+      sourceEvidence: t("تهشير مستعاد من طبقة {0} ({1})", [rec.layer, rec.reason]),
       sourceDetails: {
         layer: rec.layer,
-        entityType: "HATCH (مستعاد)",
+        entityType: t("HATCH (مستعاد)"),
       },
-      notes: "تمت استعادة هذا العنصر يدوياً من قائمة المستبعدات بسبب الازدواجية — يرجى مطابقته على اللوحة وإدخال السعر.",
+      notes: t("تمت استعادة هذا العنصر يدوياً من قائمة المستبعدات بسبب الازدواجية — يرجى مطابقته على اللوحة وإدخال السعر."),
       auditLog: [
         {
           timestamp: now,
-          action: "استعادة عنصر مستبعد بسبب الازدواجية",
+          action: t("استعادة عنصر مستبعد بسبب الازدواجية"),
           reason: rec.reason,
           newQty: areaM2,
           status: "needs_review",
@@ -353,7 +354,7 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
           description: q.description,
           category: q.suggestedCategory,
           dimensionType: q.type,
-          location: `طبقة أوتوكاد: ${q.layer}`,
+          location: t("طبقة أوتوكاد: {0}", [q.layer]),
           count: q.count || 1,
           length: q.length,
           width: q.width,
@@ -364,10 +365,10 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
           unit: q.unit,
           unitPrice: 0,
           totalPrice: 0,
-          notes: `تم الاستخراج الآلي من العناصر الهندسية للوحة (${sheet.code} - ${sheet.title})${audit ? ` — تدقيق: ${summarizeAudit(audit)}` : ""}`,
+          notes: t("تم الاستخراج الآلي من العناصر الهندسية للوحة ({0} - {1}){2}", [sheet.code, sheet.title, audit ? t(" — تدقيق: {0}", [summarizeAudit(audit)]) : ""]),
           isVerified: false,
-          sourceEvidence: `هندسة CAD من الطبقة ${q.layer}؛ يلزم مطابقة التصنيف والأبعاد مع اللوحة${audit ? ` (${summarizeAudit(audit)})` : ""}`,
-          reviewFlags: ["كمية هندسية مستخرجة من هندسة CAD وتحتاج مراجعة مهندس قبل الاعتماد", "لم يتم إدخال سعر وحدة"],
+          sourceEvidence: t("هندسة CAD من الطبقة {0}؛ يلزم مطابقة التصنيف والأبعاد مع اللوحة{1}", [q.layer, audit ? ` (${summarizeAudit(audit)})` : ""]),
+          reviewFlags: [t("كمية هندسية مستخرجة من هندسة CAD وتحتاج مراجعة مهندس قبل الاعتماد"), t("لم يتم إدخال سعر وحدة")],
           extractionSource: "cad_geometry",
           sourceDetails: {
             layer: q.layer,
@@ -395,26 +396,26 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
       qty = Math.max(0, gross - manualDeduction);
       unit = "م³";
       formula = `${manualCount} × ${manualLength} × ${manualWidth} × ${manualHeight}${
-        manualDeduction > 0 ? ` - خصم (${manualDeduction})` : ""
+        manualDeduction > 0 ? t(" - خصم ({0})", [manualDeduction]) : ""
       }`;
     } else if (manualType === "area") {
       const gross = manualCount * manualLength * manualWidth;
       qty = Math.max(0, gross - manualDeduction);
       unit = "م²";
       formula = `${manualCount} × ${manualLength} × ${manualWidth}${
-        manualDeduction > 0 ? ` - خصم (${manualDeduction})` : ""
+        manualDeduction > 0 ? t(" - خصم ({0})", [manualDeduction]) : ""
       }`;
     } else if (manualType === "linear") {
       const gross = manualCount * manualLength;
       qty = Math.max(0, gross - manualDeduction);
       unit = "م.ط";
       formula = `${manualCount} × ${manualLength}${
-        manualDeduction > 0 ? ` - خصم (${manualDeduction})` : ""
+        manualDeduction > 0 ? t(" - خصم ({0})", [manualDeduction]) : ""
       }`;
     } else {
       qty = Math.max(0, manualCount - manualDeduction);
       unit = "عدد";
-      formula = `تكرار بالعدد = ${qty}`;
+      formula = t("تكرار بالعدد = {0}", [qty]);
     }
 
     const newItem: TakeoffItem = {
@@ -426,7 +427,7 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
       description: manualName,
       category: manualCategory,
       dimensionType: manualType,
-      location: manualLocation || `لوحة ${sheet.code}`,
+      location: manualLocation || t("لوحة {0}", [sheet.code]),
       count: manualCount,
       length: manualType !== "count" ? manualLength : undefined,
       width: manualType === "volume" || manualType === "area" ? manualWidth : undefined,
@@ -437,7 +438,7 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
       unit: unit,
       unitPrice: manualUnitPrice,
       totalPrice: Number((qty * manualUnitPrice).toFixed(2)),
-      notes: `تم حسابه يدوياً بمعادلة الأبعاد للوحة ${sheet.code}`,
+      notes: t("تم حسابه يدوياً بمعادلة الأبعاد للوحة {0}", [sheet.code]),
       isVerified: true,
       extractionSource: "manual_input",
     };
@@ -450,7 +451,7 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
     <div
       id="quantity-extraction-modal"
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-0 sm:p-4 overflow-y-auto"
-      dir="rtl"
+      dir={dir()}
     >
       <div className="relative w-full max-w-5xl bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col h-[100dvh] sm:h-auto sm:max-h-[90dvh] rounded-none sm:rounded-2xl">
         {/* Header */}
@@ -461,13 +462,13 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
             </div>
             <div>
               <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-                <span className="sm:hidden">استخراج الكميات</span><span className="hidden sm:inline">مركز استخراج الكميات الهندسية التفصيلية</span>
+                <span className="sm:hidden">{t("استخراج الكميات")}</span><span className="hidden sm:inline">{t("مركز استخراج الكميات الهندسية التفصيلية")}</span>
                 <span className="text-xs px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-mono">
                   {sheet.code}
                 </span>
               </h2>
               <p className="text-xs text-slate-400 truncate max-w-[60vw] sm:max-w-none">
-                <span className="hidden sm:inline">اللوحة الحالية: </span><span className="text-slate-200 font-semibold">{sheet.title}</span><span className="hidden sm:inline"> | ربط تلقائي باللوحة لمنع تداخل الكميات</span>
+                <span className="hidden sm:inline">{t("اللوحة الحالية:")} </span><span className="text-slate-200 font-semibold">{sheet.title}</span><span className="hidden sm:inline"> {t("| ربط تلقائي باللوحة لمنع تداخل الكميات")}</span>
               </p>
             </div>
           </div>
@@ -484,15 +485,14 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
             <span>
-              <strong>ضمان العزل الهندسي:</strong> جميع البنود المستخرجة سترتبط حصراً بالمعرف{" "}
+              <strong>{t("ضمان العزل الهندسي:")}</strong> {t("جميع البنود المستخرجة سترتبط حصراً بالمعرف{0}", [" "])}
               <code className="bg-emerald-900/60 px-1.5 py-0.5 rounded text-emerald-200 font-mono">
                 sheetId: {sheet.id}
-              </code>{" "}
-              ولن تختلط مع أي لوحة أو موضوع آخر في المشروع.
+              </code>{t("{0} ولن تختلط مع أي لوحة أو موضوع آخر في المشروع.", [" "])}
             </span>
           </div>
           <span className="text-emerald-400/80 font-mono hidden sm:inline">
-            نوع اللوحة: {sheet.fileType.toUpperCase()}
+            {t("نوع اللوحة: {0}", [sheet.fileType.toUpperCase()])}
           </span>
         </div>
 
@@ -508,7 +508,7 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
               }`}
             >
               <Layers className="w-4 h-4" />
-              <span><span className="sm:hidden">عناصر الرسم</span><span className="hidden sm:inline">استخراج هندسي مباشر من عناصر الأوتوكاد (DXF)</span></span>
+              <span><span className="sm:hidden">{t("عناصر الرسم")}</span><span className="hidden sm:inline">{t("استخراج هندسي مباشر من عناصر الأوتوكاد (DXF)")}</span></span>
               <span className="px-1.5 py-0.2 bg-amber-500/20 text-amber-300 rounded text-[10px]">
                 {cadQuantities.length}
               </span>
@@ -527,7 +527,7 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
               }`}
             >
               <ScanSearch className="w-4 h-4" />
-              <span>التحليل البصري المحلي</span>
+              <span>{t("التحليل البصري المحلي")}</span>
             </button>
           )}
 
@@ -540,7 +540,7 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
             }`}
           >
             <Calculator className="w-4 h-4" />
-            <span><span className="sm:hidden">حاسبة سريعة</span><span className="hidden sm:inline">حاسبة الأبعاد السريعة (حجوم / مساحات / أطوال)</span></span>
+            <span><span className="sm:hidden">{t("حاسبة سريعة")}</span><span className="hidden sm:inline">{t("حاسبة الأبعاد السريعة (حجوم / مساحات / أطوال)")}</span></span>
           </button>
         </div>
 
@@ -569,20 +569,20 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                       <AlertCircle className={`w-5 h-5 ${audit.level === "error" ? "text-red-400" : "text-amber-300"}`} />
                     )}
                     <span>
-                      {audit.level === "ok" ? "تدقيق الاستخراج: سليم" : audit.level === "warn" ? "تدقيق الاستخراج: يحتاج مراجعة" : "تدقيق الاستخراج: أخطاء محتملة في الأرقام"}
+                      {audit.level === "ok" ? t("تدقيق الاستخراج: سليم") : audit.level === "warn" ? t("تدقيق الاستخراج: يحتاج مراجعة") : t("تدقيق الاستخراج: أخطاء محتملة في الأرقام")}
                     </span>
                   </div>
                   <div className="flex items-center gap-3 font-mono">
                     <span>
-                      الثقة:{" "}
-                      <b>{audit.confidence === "high" ? "عالية" : audit.confidence === "medium" ? "متوسطة" : "منخفضة"}</b>
+                      {t("الثقة:{0}", [" "])}
+                      <b>{audit.confidence === "high" ? t("عالية") : audit.confidence === "medium" ? t("متوسطة") : t("منخفضة")}</b>
                     </span>
                     <span>
-                      تغطية التصنيف: <b>{Math.round(audit.coveragePct)}%</b>
+                      {t("تغطية التصنيف:")} <b>{Math.round(audit.coveragePct)}%</b>
                     </span>
                     {audit.checks.length > 0 && (
                       <button onClick={() => setAuditOpen((v) => !v)} className="underline underline-offset-2">
-                        {auditOpen ? "إخفاء التفاصيل" : `عرض التفاصيل (${audit.checks.length})`}
+                        {auditOpen ? t("إخفاء التفاصيل") : t("عرض التفاصيل ({0})", [audit.checks.length])}
                       </button>
                     )}
                   </div>
@@ -591,7 +591,7 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                 {canIncludeHidden && (
                   <label className="mt-3 flex items-center gap-2 cursor-pointer">
                     <input type="checkbox" checked={includeHidden} onChange={(e) => setIncludeHidden(e.target.checked)} />
-                    <span>تضمين الطبقات المجمّدة / المطفأة ({sheet?.dxfData?.hiddenLayers?.map((h: any) => h.name).join("، ")})</span>
+                    <span>{t("تضمين الطبقات المجمّدة / المطفأة ({0})", [sheet?.dxfData?.hiddenLayers?.map((h: any) => h.name).join(t("، "))])}</span>
                   </label>
                 )}
 
@@ -615,13 +615,13 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
 
                 {auditOpen && audit.unclassified.length > 0 && (
                   <div className="mt-3 border-t border-white/10 pt-3">
-                    <div className="font-bold mb-2">طبقات غير مصنّفة ({audit.unclassified.length}) — صنّفها لتظهر بتصنيف صحيح:</div>
+                    <div className="font-bold mb-2">{t("طبقات غير مصنّفة ({0}) — صنّفها لتظهر بتصنيف صحيح:", [audit.unclassified.length])}</div>
                     <ul className="space-y-1.5">
                       {audit.unclassified.map((u) => (
                         <li key={u.layer} className="flex flex-wrap items-center gap-2">
                           <span className="font-mono text-amber-300">{u.layer}</span>
                           <span className="opacity-75">
-                            {u.entityCount} عنصر · {u.areaM2} م² · {u.lengthM} م
+                            {t("{0} عنصر · {1} م² · {2} م", [u.entityCount, u.areaM2, u.lengthM])}
                           </span>
                           <select
                             value={quickCategory[u.layer] ?? ruleCategory}
@@ -630,7 +630,7 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                           >
                             {RULE_CATEGORIES.map((c) => (
                               <option key={c} value={c}>
-                                {c}
+                                {td(c)}
                               </option>
                             ))}
                           </select>
@@ -643,7 +643,7 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                             }
                             className="px-2.5 py-1 bg-amber-500 text-slate-950 hover:bg-amber-500 text-white font-bold rounded-lg"
                           >
-                            تصنيف
+                            {t("تصنيف")}
                           </button>
                           <button
                             onClick={() =>
@@ -654,7 +654,7 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                             }
                             className="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 text-slate-100 rounded-lg"
                           >
-                            تجاهل
+                            {t("تجاهل")}
                           </button>
                         </li>
                       ))}
@@ -665,7 +665,7 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                 {auditNeedsAck && (
                   <label className="mt-3 flex items-start gap-2 cursor-pointer font-bold text-red-100">
                     <input type="checkbox" checked={riskAccepted} onChange={(e) => setRiskAccepted(e.target.checked)} className="mt-0.5" />
-                    <span>راجعت التحذيرات وأتحمل مسؤولية الأرقام</span>
+                    <span>{t("راجعت التحذيرات وأتحمل مسؤولية الأرقام")}</span>
                   </label>
                 )}
               </div>
@@ -675,7 +675,7 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
             <div className="sm:hidden space-y-2">
               {filteredCadItems.length === 0 ? (
                 <div className="p-6 text-center text-slate-400 text-sm border border-slate-700 rounded-xl">
-                  لا توجد عناصر مطابقة لهذا النوع في الملف.
+                  {t("لا توجد عناصر مطابقة لهذا النوع في الملف.")}
                 </div>
               ) : (
                 filteredCadItems.map((item) => {
@@ -685,7 +685,7 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                       key={`m-${item.id}`}
                       type="button"
                       onClick={() => setSelectedItems((prev) => ({ ...prev, [item.id]: !prev[item.id] }))}
-                      className={`w-full text-right rounded-xl border p-3 flex items-start gap-3 transition-colors ${
+                      className={`w-full text-start rounded-xl border p-3 flex items-start gap-3 transition-colors ${
                         isSelected ? "border-amber-500/60 bg-amber-950/30" : "border-slate-700 bg-slate-900"
                       }`}
                     >
@@ -699,11 +699,11 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                         <div className="mt-1 text-[11px] text-slate-400 font-mono truncate">{item.layer}</div>
                         <div className="mt-1 text-[11px] text-slate-500 truncate">{item.suggestedCategory}</div>
                       </div>
-                      <div className="text-left shrink-0">
+                      <div className="text-end shrink-0">
                         <div className="font-mono font-bold text-emerald-400 text-base leading-none">
-                          {item.value.toLocaleString("ar-SA", { maximumFractionDigits: 2 })}
+                          {item.value.toLocaleString(arNumLocale(), { maximumFractionDigits: 2 })}
                         </div>
-                        <div className="text-[11px] text-slate-300 mt-1">{item.unit}</div>
+                        <div className="text-[11px] text-slate-300 mt-1">{td(item.unit)}</div>
                       </div>
                     </button>
                   );
@@ -712,24 +712,24 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
             </div>
             <div className="hidden sm:block border border-slate-700 rounded-xl overflow-hidden bg-slate-900">
               <div className="overflow-x-auto">
-                <table className="w-full text-right text-xs">
+                <table className="w-full text-start text-xs">
                   <thead className="bg-slate-800/90 text-slate-300 border-b border-slate-700">
                     <tr>
-                      <th className="p-3 w-10 text-center">اختيار</th>
-                      <th className="p-3">نوع الكمية</th>
-                      <th className="p-3">طبقة / بلوك الأوتوكاد</th>
-                      <th className="p-3">الوصف الهندسي المقترح</th>
-                      <th className="p-3">معادلة الحساب الهندسية</th>
-                      <th className="p-3 text-center">الكمية الصافية</th>
-                      <th className="p-3 text-center">الوحدة</th>
-                      <th className="p-3">التصنيف</th>
+                      <th className="p-3 w-10 text-center">{t("اختيار")}</th>
+                      <th className="p-3">{t("نوع الكمية")}</th>
+                      <th className="p-3">{t("طبقة / بلوك الأوتوكاد")}</th>
+                      <th className="p-3">{t("الوصف الهندسي المقترح")}</th>
+                      <th className="p-3">{t("معادلة الحساب الهندسية")}</th>
+                      <th className="p-3 text-center">{t("الكمية الصافية")}</th>
+                      <th className="p-3 text-center">{t("الوحدة")}</th>
+                      <th className="p-3">{t("التصنيف")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800">
                     {filteredCadItems.length === 0 ? (
                       <tr>
                         <td colSpan={8} className="p-8 text-center text-slate-400">
-                          لا توجد عناصر هندسية مطابقة لهذا النوع في ملف الأوتوكاد.
+                          {t("لا توجد عناصر هندسية مطابقة لهذا النوع في ملف الأوتوكاد.")}
                         </td>
                       </tr>
                     ) : (
@@ -763,22 +763,22 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                             <td className="p-3">
                               {item.type === "volume" && (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30 text-[11px] font-semibold">
-                                  <Box className="w-3 h-3" /> حجوم (م³)
+                                  <Box className="w-3 h-3" /> {t("حجوم (م³)")}
                                 </span>
                               )}
                               {item.type === "area" && (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[11px] font-semibold">
-                                  <Square className="w-3 h-3" /> مساحات (م²)
+                                  <Square className="w-3 h-3" /> {t("مساحات (م²)")}
                                 </span>
                               )}
                               {item.type === "linear" && (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[11px] font-semibold">
-                                  <Ruler className="w-3 h-3" /> أطوال (م.ط)
+                                  <Ruler className="w-3 h-3" /> {t("أطوال (م.ط)")}
                                 </span>
                               )}
                               {item.type === "count" && (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[11px] font-semibold">
-                                  <Hash className="w-3 h-3" /> أعداد (عدد)
+                                  <Hash className="w-3 h-3" /> {t("أعداد (عدد)")}
                                 </span>
                               )}
                             </td>
@@ -796,11 +796,11 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                             </td>
 
                             <td className="p-3 text-center font-mono font-bold text-emerald-400 text-sm">
-                              {item.value.toLocaleString("ar-SA", { maximumFractionDigits: 2 })}
+                              {item.value.toLocaleString(arNumLocale(), { maximumFractionDigits: 2 })}
                             </td>
 
                             <td className="p-3 text-center text-slate-300 font-semibold">
-                              {item.unit}
+                              {td(item.unit)}
                             </td>
 
                             <td className="p-3 text-slate-400 text-[11px] max-w-[140px] truncate">
@@ -819,13 +819,13 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
             <details className="group bg-slate-800/60 border border-slate-700/80 rounded-xl p-4">
               <summary className="flex items-center gap-2 text-xs font-bold text-slate-300 cursor-pointer list-none">
                 <Settings2 className="w-4 h-4 text-amber-400" />
-                <span>معايير الارتفاع والسماكة (اختياري)</span>
-                <span className="mr-auto text-[11px] font-normal text-slate-500 group-open:hidden">اضغط للتعديل — الفارغ = بدون افتراض</span>
+                <span>{t("معايير الارتفاع والسماكة (اختياري)")}</span>
+                <span className="ms-auto text-[11px] font-normal text-slate-500 group-open:hidden">{t("اضغط للتعديل — الفارغ = بدون افتراض")}</span>
               </summary>
               <div className="mt-3" />
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 text-xs">
                 <div>
-                  <label className="block text-slate-400 mb-1">ارتفاع الجدران من المخطط (م):</label>
+                  <label className="block text-slate-400 mb-1">{t("ارتفاع الجدران من المخطط (م):")}</label>
                   <input
                     type="number"
                     step="0.1"
@@ -835,11 +835,11 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                     onChange={(e) => setWallHeight(Number(e.target.value) || 0)}
                     className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white font-mono"
                   />
-                  <span className="text-[10px] text-slate-400">اتركه 0 إذا لم يكن موضحاً؛ لن يتم افتراض ارتفاع</span>
+                  <span className="text-[10px] text-slate-400">{t("اتركه 0 إذا لم يكن موضحاً؛ لن يتم افتراض ارتفاع")}</span>
                 </div>
 
                 <div>
-                  <label className="block text-slate-400 mb-1">سمك بلاطة السقف من المخطط (م):</label>
+                  <label className="block text-slate-400 mb-1">{t("سمك بلاطة السقف من المخطط (م):")}</label>
                   <input
                     type="number"
                     step="0.01"
@@ -849,11 +849,11 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                     onChange={(e) => setSlabThickness(Number(e.target.value) || 0)}
                     className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white font-mono"
                   />
-                  <span className="text-[10px] text-slate-400">اتركه 0 إذا لم يكن موضحاً؛ لن يتم افتراض سمك</span>
+                  <span className="text-[10px] text-slate-400">{t("اتركه 0 إذا لم يكن موضحاً؛ لن يتم افتراض سمك")}</span>
                 </div>
 
                 <div>
-                  <label className="block text-slate-400 mb-1">عمق القواعد من المخطط (م):</label>
+                  <label className="block text-slate-400 mb-1">{t("عمق القواعد من المخطط (م):")}</label>
                   <input
                     type="number"
                     step="0.05"
@@ -863,11 +863,11 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                     onChange={(e) => setFootingDepth(Number(e.target.value) || 0)}
                     className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white font-mono"
                   />
-                  <span className="text-[10px] text-slate-400">لبثق مكعب خرسانة القواعد (م³)</span>
+                  <span className="text-[10px] text-slate-400">{t("لبثق مكعب خرسانة القواعد (م³)")}</span>
                 </div>
 
                 <div>
-                  <label className="block text-slate-400 mb-1">سمك خرسانة الأرضية SOG (م):</label>
+                  <label className="block text-slate-400 mb-1">{t("سمك خرسانة الأرضية SOG (م):")}</label>
                   <input
                     type="number"
                     step="0.01"
@@ -877,11 +877,11 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                     onChange={(e) => setFloorSlabThickness(Number(e.target.value) || 0)}
                     className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white font-mono"
                   />
-                  <span className="text-[10px] text-slate-400">لصبة أرضية المستودع (مثال: 0.15 أو 0.20)</span>
+                  <span className="text-[10px] text-slate-400">{t("لصبة أرضية المستودع (مثال: 0.15 أو 0.20)")}</span>
                 </div>
 
                 <div>
-                  <label className="block text-slate-400 mb-1">سمك صبة النظافة (م):</label>
+                  <label className="block text-slate-400 mb-1">{t("سمك صبة النظافة (م):")}</label>
                   <input
                     type="number"
                     step="0.01"
@@ -891,23 +891,23 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                     onChange={(e) => setBlindingThickness(Number(e.target.value) || 0)}
                     className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white font-mono"
                   />
-                  <span className="text-[10px] text-slate-400">أسفل القواعد والميدات (مثال: 0.10)</span>
+                  <span className="text-[10px] text-slate-400">{t("أسفل القواعد والميدات (مثال: 0.10)")}</span>
                 </div>
 
                 <div>
-                  <label className="block text-slate-400 mb-1">وحدة الرسم الأصلية:</label>
+                  <label className="block text-slate-400 mb-1">{t("وحدة الرسم الأصلية:")}</label>
                   <select
                     value={unitScale}
                     onChange={(e) => setUnitScale(Number(e.target.value))}
                     className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white"
                   >
-                    <option value={1.0}>متر (1 وحدة = 1 متر)</option>
-                    <option value={0.001}>مليمتر (1000 وحدة = 1 متر)</option>
-                    <option value={0.01}>سنتيمتر (100 وحدة = 1 متر)</option>
-                    <option value={0.0254}>بوصة (Inch)</option>
-                    <option value={0.3048}>قدم (Foot)</option>
+                    <option value={1.0}>{t("متر (1 وحدة = 1 متر)")}</option>
+                    <option value={0.001}>{t("مليمتر (1000 وحدة = 1 متر)")}</option>
+                    <option value={0.01}>{t("سنتيمتر (100 وحدة = 1 متر)")}</option>
+                    <option value={0.0254}>{t("بوصة (Inch)")}</option>
+                    <option value={0.3048}>{t("قدم (Foot)")}</option>
                   </select>
-                  <span className="text-[10px] text-slate-400">معامل التحويل للأمتار القياسية</span>
+                  <span className="text-[10px] text-slate-400">{t("معامل التحويل للأمتار القياسية")}</span>
                 </div>
               </div>
             </details>
@@ -918,21 +918,19 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                 <div className="space-y-1">
                   <div className="flex items-center gap-2 font-bold text-amber-300">
                     <AlertCircle className="w-4 h-4" />
-                    <span>وحدة الرسم غير محددة في الملف — يرجى تأكيدها قبل الإدراج</span>
+                    <span>{t("وحدة الرسم غير محددة في الملف — يرجى تأكيدها قبل الإدراج")}</span>
                   </div>
                   <div>
-                    أكبر بُعد في الرسم ≈{" "}
-                    <span className="font-mono font-bold">{Math.round(drawingSpanRaw).toLocaleString("en-US")}</span> وحدة
-                    ← بالوحدة المختارة يساوي{" "}
-                    <span className="font-mono font-bold">{(drawingSpanRaw * unitScale).toLocaleString("en-US", { maximumFractionDigits: 1 })}</span> م.
-                    إن كان هذا الطول يطابق أبعاد المبنى الحقيقية فأكّد الوحدة، وإلا غيّرها من القائمة أعلاه.
+                    {t("أكبر بُعد في الرسم ≈{0}", [" "])}
+                    <span className="font-mono font-bold">{Math.round(drawingSpanRaw).toLocaleString("en-US")}</span> {t("وحدة ← بالوحدة المختارة يساوي{0}", [" "])}
+                    <span className="font-mono font-bold">{(drawingSpanRaw * unitScale).toLocaleString("en-US", { maximumFractionDigits: 1 })}</span> {t("م. إن كان هذا الطول يطابق أبعاد المبنى الحقيقية فأكّد الوحدة، وإلا غيّرها من القائمة أعلاه.")}
                   </div>
                 </div>
                 <button
                   onClick={() => setUnitConfirmed(true)}
                   className="px-4 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg"
                 >
-                  تأكيد الوحدة
+                  {t("تأكيد الوحدة")}
                 </button>
               </div>
             )}
@@ -947,8 +945,8 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                   className="mt-0.5"
                 />
                 <span>
-                  <span className="font-semibold text-white block">الجدران مرسومة بخطين متوازيين</span>
-                  <span className="text-[10px] text-slate-400">يقسم أطوال طبقات الجدران/البلوك على 2 حتى لا يتضاعف طول الجدار</span>
+                  <span className="font-semibold text-white block">{t("الجدران مرسومة بخطين متوازيين")}</span>
+                  <span className="text-[10px] text-slate-400">{t("يقسم أطوال طبقات الجدران/البلوك على 2 حتى لا يتضاعف طول الجدار")}</span>
                 </span>
               </label>
               <label className="flex items-start gap-2 cursor-pointer">
@@ -959,8 +957,8 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                   className="mt-0.5"
                 />
                 <span>
-                  <span className="font-semibold text-white block">احتساب محيط الأشكال المغلقة ضمن الأطوال</span>
-                  <span className="text-[10px] text-slate-400">لطبقات الجدران والكمرات والميدات المرسومة كمستطيلات مغلقة (تظهر أيضاً كمساحات)</span>
+                  <span className="font-semibold text-white block">{t("احتساب محيط الأشكال المغلقة ضمن الأطوال")}</span>
+                  <span className="text-[10px] text-slate-400">{t("لطبقات الجدران والكمرات والميدات المرسومة كمستطيلات مغلقة (تظهر أيضاً كمساحات)")}</span>
                 </span>
               </label>
             </div>
@@ -970,9 +968,9 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
               <div className="bg-slate-800/60 border border-amber-500/30 rounded-xl p-4 text-xs">
                 <div className="flex items-center gap-2 mb-2 font-bold text-amber-300">
                   <AlertCircle className="w-4 h-4" />
-                  <span>تنبيهات تحليل الملف ({dxfWarnings.length})</span>
+                  <span>{t("تنبيهات تحليل الملف ({0})", [dxfWarnings.length])}</span>
                 </div>
-                <ul className="space-y-1 text-slate-300 list-disc pr-5">
+                <ul className="space-y-1 text-slate-300 list-disc ps-5">
                   {dxfWarnings.map((w, i) => (
                     <li key={i}>{w}</li>
                   ))}
@@ -984,25 +982,25 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
             <details className="bg-slate-800/60 border border-slate-700/80 rounded-xl p-4 text-xs">
               <summary className="flex items-center gap-2 mb-1 font-bold text-slate-300 cursor-pointer list-none">
                 <Settings2 className="w-4 h-4 text-amber-400" />
-                <span>قواعد تصنيف الطبقات والبلوكات (اختياري)</span>
+                <span>{t("قواعد تصنيف الطبقات والبلوكات (اختياري)")}</span>
               </summary>
               <p className="text-[10px] text-slate-400 mb-3">
-                اكتب جزءاً من اسم الطبقة أو البلوك ليُصنَّف كما تريد، أو اختر «تجاهل». القواعد لها الأولوية على التصنيف التلقائي.
+                {t("اكتب جزءاً من اسم الطبقة أو البلوك ليُصنَّف كما تريد، أو اختر «تجاهل». القواعد لها الأولوية على التصنيف التلقائي.")}
               </p>
               <div className="flex flex-wrap items-end gap-2">
                 <div>
-                  <label className="block text-slate-400 mb-1">اسم الطبقة/البلوك يحتوي</label>
+                  <label className="block text-slate-400 mb-1">{t("اسم الطبقة/البلوك يحتوي")}</label>
                   <input
                     type="text"
                     value={ruleMatch}
                     onChange={(e) => setRuleMatch(e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && handleAddLayerRule()}
-                    placeholder="مثال: WALL-EXT"
+                    placeholder={t("مثال: WALL-EXT")}
                     className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white font-mono w-44"
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-400 mb-1">القياس</label>
+                  <label className="block text-slate-400 mb-1">{t("القياس")}</label>
                   <select
                     value={ruleKind}
                     onChange={(e) => setRuleKind(e.target.value as "auto" | LayerRuleKind)}
@@ -1017,7 +1015,7 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                 </div>
                 {ruleKind !== "ignore" && (
                   <div>
-                    <label className="block text-slate-400 mb-1">التصنيف</label>
+                    <label className="block text-slate-400 mb-1">{t("التصنيف")}</label>
                     <select
                       value={ruleCategory}
                       onChange={(e) => setRuleCategory(e.target.value)}
@@ -1025,7 +1023,7 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                     >
                       {RULE_CATEGORIES.map((c) => (
                         <option key={c} value={c}>
-                          {c}
+                          {td(c)}
                         </option>
                       ))}
                     </select>
@@ -1037,7 +1035,7 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                   className="flex items-center gap-1 px-3 py-1.5 bg-amber-500 text-slate-950 hover:bg-amber-500 text-white font-bold rounded-lg disabled:opacity-50"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>إضافة قاعدة</span>
+                  <span>{t("إضافة قاعدة")}</span>
                 </button>
               </div>
               {layerRules.length > 0 && (
@@ -1049,11 +1047,11 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                     >
                       <span className="font-mono text-amber-300">{r.match}</span>
                       <span className="text-slate-500">←</span>
-                      <span>{r.kind === "ignore" ? "تجاهل" : `${r.category || "تلقائي"}${r.kind ? ` · ${RULE_KIND_LABELS[r.kind]}` : ""}`}</span>
+                      <span>{r.kind === "ignore" ? t("تجاهل") : `${td(r.category) || t("تلقائي")}${r.kind ? ` · ${RULE_KIND_LABELS[r.kind]}` : ""}`}</span>
                       <button
                         onClick={() => updateLayerRules(layerRules.filter((x) => x.match !== r.match))}
                         className="text-slate-400 hover:text-red-400"
-                        aria-label="حذف القاعدة"
+                        aria-label={t("حذف القاعدة")}
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
@@ -1067,7 +1065,7 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
             <div className="flex items-center justify-between flex-wrap gap-3">
               <div className="flex items-center gap-2 min-w-0 w-full sm:w-auto">
                 <span className="hidden sm:flex text-xs text-slate-400 items-center gap-1">
-                  <Filter className="w-3.5 h-3.5" /> تصفية نوع الكمية:
+                  <Filter className="w-3.5 h-3.5" /> {t("تصفية نوع الكمية:")}
                 </span>
                 <div className="flex gap-1.5 overflow-x-auto no-scrollbar min-w-0">
                   <button
@@ -1078,7 +1076,7 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                         : "bg-slate-800 text-slate-400 hover:text-white"
                     }`}
                   >
-                    الكل ({cadQuantities.length})
+                    {t("الكل ({0})", [cadQuantities.length])}
                   </button>
                   <button
                     onClick={() => setTypeFilter("volume")}
@@ -1089,7 +1087,7 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                     }`}
                   >
                     <Box className="w-3.5 h-3.5" />
-                    <span>حجوم (م³)</span>
+                    <span>{t("حجوم (م³)")}</span>
                     <span className="text-[10px] opacity-75">
                       ({cadQuantities.filter((q) => q.type === "volume").length})
                     </span>
@@ -1103,7 +1101,7 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                     }`}
                   >
                     <Square className="w-3.5 h-3.5" />
-                    <span>مساحات (م²)</span>
+                    <span>{t("مساحات (م²)")}</span>
                     <span className="text-[10px] opacity-75">
                       ({cadQuantities.filter((q) => q.type === "area").length})
                     </span>
@@ -1117,7 +1115,7 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                     }`}
                   >
                     <Ruler className="w-3.5 h-3.5" />
-                    <span>أطوال (م.ط)</span>
+                    <span>{t("أطوال (م.ط)")}</span>
                     <span className="text-[10px] opacity-75">
                       ({cadQuantities.filter((q) => q.type === "linear").length})
                     </span>
@@ -1131,7 +1129,7 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                     }`}
                   >
                     <Hash className="w-3.5 h-3.5" />
-                    <span>أعداد (عدد)</span>
+                    <span>{t("أعداد (عدد)")}</span>
                     <span className="text-[10px] opacity-75">
                       ({cadQuantities.filter((q) => q.type === "count").length})
                     </span>
@@ -1145,11 +1143,10 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                   className="text-xs text-amber-400 hover:text-amber-300 flex items-center gap-1"
                 >
                   <CheckSquare className="w-3.5 h-3.5" />
-                  تحديد / إلغاء تحديد الكل
+                  {t("تحديد / إلغاء تحديد الكل")}
                 </button>
                 <span className="text-xs text-slate-400">
-                  المحدد: <strong className="text-white">{selectedCadCount}</strong> من{" "}
-                  {cadQuantities.length}
+                  {t("المحدد:")} <strong className="text-white">{selectedCadCount}</strong> {t("من{0} {1}", [" ", cadQuantities.length])}
                 </span>
               </div>
             </div>
@@ -1161,15 +1158,12 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                   <div className="flex items-center gap-2 text-xs text-amber-200">
                     <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
                     <span>
-                      تم استبعاد{" "}
-                      <strong className="text-amber-300 font-mono">{deduplicatedHatches.length}</strong>{" "}
-                      عنصر تهشير (HATCH) بسبب الازدواجية المكانية مع حدود مغلقة
+                      {t("تم استبعاد{0}", [" "])}
+                      <strong className="text-amber-300 font-mono">{deduplicatedHatches.length}</strong>{t("{0} عنصر تهشير (HATCH) بسبب الازدواجية المكانية مع حدود مغلقة", [" "])}
                       {skippedPaperSpaceCount > 0 && (
                         <>
-                          {" "}
-                          و{" "}
-                          <strong className="text-slate-200 font-mono">{skippedPaperSpaceCount}</strong>{" "}
-                          عنصر من Paper Space
+                          {t("{0} و{1}", [" ", " "])}
+                          <strong className="text-slate-200 font-mono">{skippedPaperSpaceCount}</strong>{t("{0} عنصر من Paper Space", [" "])}
                         </>
                       )}
                       .
@@ -1182,8 +1176,8 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                       className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-300 text-xs font-bold transition-colors"
                     >
                       {showExcludedHatches
-                        ? "إخفاء العناصر المستبعدة"
-                        : `عرض العناصر المستبعدة للمراجعة (${deduplicatedHatches.length})`}
+                        ? t("إخفاء العناصر المستبعدة")
+                        : t("عرض العناصر المستبعدة للمراجعة ({0})", [deduplicatedHatches.length])}
                     </button>
                   )}
                 </div>
@@ -1191,16 +1185,16 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                 {showExcludedHatches && deduplicatedHatches.length > 0 && (
                   <div className="border border-amber-500/30 rounded-lg overflow-hidden bg-slate-950/80">
                     <div className="overflow-x-auto">
-                      <table className="w-full text-right text-xs">
+                      <table className="w-full text-start text-xs">
                         <thead className="bg-slate-900 text-amber-300 border-b border-slate-800">
                           <tr>
-                            <th className="p-2.5">الطبقة</th>
-                            <th className="p-2.5 text-center">المساحة المستبعدة</th>
-                            <th className="p-2.5 text-center">مساحة الـ Polyline المطابق</th>
-                            <th className="p-2.5 text-center">فرق المساحة</th>
-                            <th className="p-2.5 text-center">التداخل المكاني (IoU)</th>
-                            <th className="p-2.5">سبب الاستبعاد</th>
-                            <th className="p-2.5 text-center">إجراء</th>
+                            <th className="p-2.5">{t("الطبقة")}</th>
+                            <th className="p-2.5 text-center">{t("المساحة المستبعدة")}</th>
+                            <th className="p-2.5 text-center">{t("مساحة الـ Polyline المطابق")}</th>
+                            <th className="p-2.5 text-center">{t("فرق المساحة")}</th>
+                            <th className="p-2.5 text-center">{t("التداخل المكاني (IoU)")}</th>
+                            <th className="p-2.5">{t("سبب الاستبعاد")}</th>
+                            <th className="p-2.5 text-center">{t("إجراء")}</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-800 text-slate-300">
@@ -1212,14 +1206,14 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                               <tr key={rec.id} className="hover:bg-slate-900/60">
                                 <td className="p-2.5 font-mono text-amber-200">{rec.layer}</td>
                                 <td className="p-2.5 text-center font-mono font-bold text-white">
-                                  {netM2} م²
+                                  {t("{0} م²", [netM2])}
                                   {rec.holeCount > 0 && (
                                     <span className="block text-[10px] text-slate-400">
-                                      (طُرحت {rec.holeCount} فتحة)
+                                      {t("(طُرحت {0} فتحة)", [rec.holeCount])}
                                     </span>
                                   )}
                                 </td>
-                                <td className="p-2.5 text-center font-mono text-slate-300">{matchedM2} م²</td>
+                                <td className="p-2.5 text-center font-mono text-slate-300">{t("{0} م²", [matchedM2])}</td>
                                 <td className="p-2.5 text-center font-mono text-cyan-300">{rec.areaDiffPercent}%</td>
                                 <td className="p-2.5 text-center font-mono text-emerald-300">{rec.bboxIoU}%</td>
                                 <td className="p-2.5 text-[11px] text-slate-400">{rec.reason}</td>
@@ -1233,7 +1227,7 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                                         : "bg-amber-500 hover:bg-amber-400 text-slate-950"
                                     }`}
                                   >
-                                    {isRestored ? "مستعاد مسبقاً ✓" : "استعادة للحصر"}
+                                    {isRestored ? t("مستعاد مسبقاً ✓") : t("استعادة للحصر")}
                                   </button>
                                 </td>
                               </tr>
@@ -1257,16 +1251,16 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
               <div className="flex items-center gap-2">
                 <Calculator className="w-5 h-5 text-amber-400" />
                 <h3 className="text-sm font-bold text-white">
-                  حاسبة الأبعاد السريعة (إضافة بند حصر يدوي مع معادلة الأبعاد)
+                  {t("حاسبة الأبعاد السريعة (إضافة بند حصر يدوي مع معادلة الأبعاد)")}
                 </h3>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
                 <div className="md:col-span-2">
-                  <label className="block text-slate-300 mb-1 font-semibold">وصف البند الهندسي:</label>
+                  <label className="block text-slate-300 mb-1 font-semibold">{t("وصف البند الهندسي:")}</label>
                   <input
                     type="text"
-                    placeholder="مثال: خرسانة مسلحة لقواعد منفصلة ق3 أو بياض محارة لصالة الاستقبال..."
+                    placeholder={t("مثال: خرسانة مسلحة لقواعد منفصلة ق3 أو بياض محارة لصالة الاستقبال...")}
                     value={manualName}
                     onChange={(e) => setManualName(e.target.value)}
                     className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white"
@@ -1274,47 +1268,47 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                 </div>
 
                 <div>
-                  <label className="block text-slate-300 mb-1 font-semibold">نوع البند الهندسي:</label>
+                  <label className="block text-slate-300 mb-1 font-semibold">{t("نوع البند الهندسي:")}</label>
                   <select
                     value={manualType}
                     onChange={(e) => setManualType(e.target.value as DimensionType)}
                     className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white font-semibold"
                   >
-                    <option value="volume">حجم مكعب (م³) - عدد × طول × عرض × ارتفاع</option>
-                    <option value="area">مسطح ومساحة (م²) - عدد × طول × عرض</option>
-                    <option value="linear">طول خطي (م.ط) - عدد × طول</option>
-                    <option value="count">عدد وقطع (عدد) - عدد وتكرار</option>
+                    <option value="volume">{t("حجم مكعب (م³) - عدد × طول × عرض × ارتفاع")}</option>
+                    <option value="area">{t("مسطح ومساحة (م²) - عدد × طول × عرض")}</option>
+                    <option value="linear">{t("طول خطي (م.ط) - عدد × طول")}</option>
+                    <option value="count">{t("عدد وقطع (عدد) - عدد وتكرار")}</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="block text-slate-300 mb-1 font-semibold">بند الأعمال / التخصص:</label>
+                  <label className="block text-slate-300 mb-1 font-semibold">{t("بند الأعمال / التخصص:")}</label>
                   <select
                     value={manualCategory}
                     onChange={(e) => setManualCategory(e.target.value as TradeCategory)}
                     className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white"
                   >
-                    <option value="أعمال الحفر والردم والأساسات">أعمال الحفر والردم والأساسات</option>
-                    <option value="أعمال خرسانية مسلحة وعادية">أعمال خرسانية مسلحة وعادية</option>
-                    <option value="أعمال حديد التسليح">أعمال حديد التسليح</option>
-                    <option value="أعمال المباني والبلوك">أعمال المباني والبلوك</option>
-                    <option value="أعمال العزل المائي والحراري">أعمال العزل المائي والحراري</option>
-                    <option value="أعمال البياض والتشطيبات الداخلية">أعمال البياض والتشطيبات الداخلية</option>
-                    <option value="أعمال الأرضيات والرخام والبورسلين">أعمال الأرضيات والرخام والبورسلين</option>
-                    <option value="أعمال الدهانات والديكورات">أعمال الدهانات والديكورات</option>
-                    <option value="أعمال الأبواب والشبابيك والألمنيوم">أعمال الأبواب والشبابيك والألمنيوم</option>
-                    <option value="أعمال التغذية والصرف الصحي">أعمال التغذية والصرف الصحي</option>
-                    <option value="أعمال التمديدات الكهربائية والإنارة">أعمال التمديدات الكهربائية والإنارة</option>
-                    <option value="أعمال التكييف والتهوية">أعمال التكييف والتهوية</option>
-                    <option value="أعمال متنوعة أخرى">أعمال متنوعة أخرى</option>
+                    <option value="أعمال الحفر والردم والأساسات">{t("أعمال الحفر والردم والأساسات")}</option>
+                    <option value="أعمال خرسانية مسلحة وعادية">{t("أعمال خرسانية مسلحة وعادية")}</option>
+                    <option value="أعمال حديد التسليح">{t("أعمال حديد التسليح")}</option>
+                    <option value="أعمال المباني والبلوك">{t("أعمال المباني والبلوك")}</option>
+                    <option value="أعمال العزل المائي والحراري">{t("أعمال العزل المائي والحراري")}</option>
+                    <option value="أعمال البياض والتشطيبات الداخلية">{t("أعمال البياض والتشطيبات الداخلية")}</option>
+                    <option value="أعمال الأرضيات والرخام والبورسلين">{t("أعمال الأرضيات والرخام والبورسلين")}</option>
+                    <option value="أعمال الدهانات والديكورات">{t("أعمال الدهانات والديكورات")}</option>
+                    <option value="أعمال الأبواب والشبابيك والألمنيوم">{t("أعمال الأبواب والشبابيك والألمنيوم")}</option>
+                    <option value="أعمال التغذية والصرف الصحي">{t("أعمال التغذية والصرف الصحي")}</option>
+                    <option value="أعمال التمديدات الكهربائية والإنارة">{t("أعمال التمديدات الكهربائية والإنارة")}</option>
+                    <option value="أعمال التكييف والتهوية">{t("أعمال التكييف والتهوية")}</option>
+                    <option value="أعمال متنوعة أخرى">{t("أعمال متنوعة أخرى")}</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="block text-slate-300 mb-1 font-semibold">الموقع أو المحاور في اللوحة:</label>
+                  <label className="block text-slate-300 mb-1 font-semibold">{t("الموقع أو المحاور في اللوحة:")}</label>
                   <input
                     type="text"
-                    placeholder="مثال: محاور A-C أو سقف الدور الأرضي..."
+                    placeholder={t("مثال: محاور A-C أو سقف الدور الأرضي...")}
                     value={manualLocation}
                     onChange={(e) => setManualLocation(e.target.value)}
                     className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white"
@@ -1322,7 +1316,7 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                 </div>
 
                 <div>
-                  <label className="block text-slate-300 mb-1 font-semibold">سعر الوحدة التقديري (ر.س):</label>
+                  <label className="block text-slate-300 mb-1 font-semibold">{t("سعر الوحدة التقديري (ر.س):")}</label>
                   <input
                     type="number"
                     min="0"
@@ -1337,12 +1331,12 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
               <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
                 <div className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
                   <Ruler className="w-4 h-4" />
-                  <span>معادلة الأبعاد الهندسية (العدد × الطول × العرض × الارتفاع - الخصم):</span>
+                  <span>{t("معادلة الأبعاد الهندسية (العدد × الطول × العرض × الارتفاع - الخصم):")}</span>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
                   <div>
-                    <label className="block text-slate-400 mb-1">العدد / التكرار:</label>
+                    <label className="block text-slate-400 mb-1">{t("العدد / التكرار:")}</label>
                     <input
                       type="number"
                       min="1"
@@ -1354,7 +1348,7 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
 
                   {manualType !== "count" && (
                     <div>
-                      <label className="block text-slate-400 mb-1">الطول (م):</label>
+                      <label className="block text-slate-400 mb-1">{t("الطول (م):")}</label>
                       <input
                         type="number"
                         step="0.01"
@@ -1368,7 +1362,7 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
 
                   {(manualType === "volume" || manualType === "area") && (
                     <div>
-                      <label className="block text-slate-400 mb-1">العرض (م):</label>
+                      <label className="block text-slate-400 mb-1">{t("العرض (م):")}</label>
                       <input
                         type="number"
                         step="0.01"
@@ -1382,7 +1376,7 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
 
                   {manualType === "volume" && (
                     <div>
-                      <label className="block text-slate-400 mb-1">الارتفاع / السُمك (م):</label>
+                      <label className="block text-slate-400 mb-1">{t("الارتفاع / السُمك (م):")}</label>
                       <input
                         type="number"
                         step="0.01"
@@ -1395,7 +1389,7 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                   )}
 
                   <div>
-                    <label className="block text-slate-400 mb-1">الخصم (فتحات/فراغات):</label>
+                    <label className="block text-slate-400 mb-1">{t("الخصم (فتحات/فراغات):")}</label>
                     <input
                       type="number"
                       step="0.01"
@@ -1410,22 +1404,22 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                 {/* Calculation Preview */}
                 <div className="p-3 bg-slate-800/80 rounded-lg flex items-center justify-between text-xs mt-2 border border-slate-700/50">
                   <div className="flex items-center gap-2">
-                    <span className="text-slate-400">الناتج الصافي المحسوب:</span>
+                    <span className="text-slate-400">{t("الناتج الصافي المحسوب:")}</span>
                     <strong className="text-emerald-400 font-mono text-base">
                       {manualType === "volume" &&
-                        Math.max(0, manualCount * manualLength * manualWidth * manualHeight - manualDeduction).toFixed(2) + " م³"}
+                        Math.max(0, manualCount * manualLength * manualWidth * manualHeight - manualDeduction).toFixed(2) + t(" م³")}
                       {manualType === "area" &&
-                        Math.max(0, manualCount * manualLength * manualWidth - manualDeduction).toFixed(2) + " م²"}
+                        Math.max(0, manualCount * manualLength * manualWidth - manualDeduction).toFixed(2) + t(" م²")}
                       {manualType === "linear" &&
-                        Math.max(0, manualCount * manualLength - manualDeduction).toFixed(2) + " م.ط"}
+                        Math.max(0, manualCount * manualLength - manualDeduction).toFixed(2) + t(" م.ط")}
                       {manualType === "count" &&
-                        Math.max(0, manualCount - manualDeduction) + " عدد"}
+                        Math.max(0, manualCount - manualDeduction) + t(" عدد")}
                     </strong>
                   </div>
                   <div className="text-slate-300 font-mono">
-                    إجمالي القيمة:{" "}
+                    {t("إجمالي القيمة:{0}", [" "])}
                     <strong className="text-white">
-                      {(
+                      {t("{0}{1} ر.س", [(
                         (manualType === "volume"
                           ? Math.max(0, manualCount * manualLength * manualWidth * manualHeight - manualDeduction)
                           : manualType === "area"
@@ -1433,8 +1427,7 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                           : manualType === "linear"
                           ? Math.max(0, manualCount * manualLength - manualDeduction)
                           : Math.max(0, manualCount - manualDeduction)) * manualUnitPrice
-                      ).toLocaleString("ar-SA")}{" "}
-                      ر.س
+                      ).toLocaleString(arNumLocale()), " "])}
                     </strong>
                   </div>
                 </div>
@@ -1447,7 +1440,7 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                   className="flex items-center gap-2 px-5 py-2.5 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-xl shadow-lg transition-all disabled:opacity-50 text-xs"
                 >
                   <Plus className="w-4 h-4" />
-                  <span>إضافة البند المحسوب إلى دفتر حصر هذه اللوحة</span>
+                  <span>{t("إضافة البند المحسوب إلى دفتر حصر هذه اللوحة")}</span>
                 </button>
               </div>
             </div>
@@ -1457,7 +1450,7 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
         {/* Footer Actions */}
         <div className="px-3 sm:px-6 py-3 sm:py-4 border-t border-slate-800 bg-slate-950/90 flex items-center justify-between gap-2" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
           <div className="hidden sm:flex text-xs text-slate-400 items-center gap-2">
-            <span>اللوحة المستهدفة:</span>
+            <span>{t("اللوحة المستهدفة:")}</span>
             <span className="text-white font-semibold">{sheet.code} - {sheet.title}</span>
           </div>
 
@@ -1465,14 +1458,14 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
             {activeTab === "cad" && prevCadCount > 0 && (
               <label className="w-full sm:w-auto flex items-center gap-2 text-xs text-amber-300 font-bold cursor-pointer">
                 <input type="checkbox" checked={replacePrev} onChange={(e) => setReplacePrev(e.target.checked)} />
-                حذف البنود المستخرجة سابقاً من هذه اللوحة ({prevCadCount}) قبل الإدراج
+                {t("حذف البنود المستخرجة سابقاً من هذه اللوحة ({0}) قبل الإدراج", [prevCadCount])}
               </label>
             )}
             <button
               onClick={onClose}
               className="px-4 py-3 sm:py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs rounded-xl transition-colors"
             >
-              إلغاء
+              {t("إلغاء")}
             </button>
 
             {activeTab === "cad" && (
@@ -1481,15 +1474,15 @@ export const QuantityExtractionModal: React.FC<QuantityExtractionModalProps> = (
                 disabled={selectedCadCount === 0 || unitNeedsConfirmation || (auditNeedsAck && !riskAccepted)}
                 title={
                   unitNeedsConfirmation
-                    ? "أكّد وحدة الرسم أولاً"
+                    ? t("أكّد وحدة الرسم أولاً")
                     : auditNeedsAck && !riskAccepted
-                    ? "ثقة التدقيق منخفضة — أقرّ بمراجعة التحذيرات أولاً"
+                    ? t("ثقة التدقيق منخفضة — أقرّ بمراجعة التحذيرات أولاً")
                     : undefined
                 }
                 className="flex-1 sm:flex-none justify-center flex items-center gap-2 px-5 py-3 sm:py-2 bg-amber-500 text-slate-950 hover:bg-amber-500 text-white text-sm sm:text-xs font-bold rounded-xl shadow-lg transition-all disabled:opacity-50"
               >
                 <Plus className="w-4 h-4" />
-                <span><span className="sm:hidden">إدراج ({selectedCadCount}) بنود</span><span className="hidden sm:inline">إدراج ({selectedCadCount}) بنود هندسية إلى اللوحة</span></span>
+                <span><span className="sm:hidden">{t("إدراج ({0}) بنود", [selectedCadCount])}</span><span className="hidden sm:inline">{t("إدراج ({0}) بنود هندسية إلى اللوحة", [selectedCadCount])}</span></span>
               </button>
             )}
 

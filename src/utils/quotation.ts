@@ -1,5 +1,6 @@
 import { CompanyProfile, ProjectMetadata, TakeoffItem } from "../types";
 import { getSiteExecutionRank } from "./executionOrder";
+import { inLang } from "../i18n";
 
 /**
  * Pure quotation model: groups priced items into trade sections with sub-totals,
@@ -141,6 +142,7 @@ export function buildQuotation(items: TakeoffItem[], taxRate: number): Quotation
   };
 }
 
+// i18n-keep-file: a quotation has its own language (Arabic or English), whatever the app language.
 export const QUOTATION_LABELS: Record<QuotationLang, Record<string, string>> = {
   ar: {
     title: "عرض سعر",
@@ -213,7 +215,7 @@ export function buildQuotationSheetData(
   meta: QuotationMeta
 ): { rows: (string | number)[][]; merges: { s: { r: number; c: number }; e: { r: number; c: number } }[]; moneyCells: [number, number][] } {
   const L = QUOTATION_LABELS[meta.lang];
-  const sym = metadata.currencySymbol;
+  const sym = inLang(meta.lang, metadata.currencySymbol);
   const rows: (string | number)[][] = [];
   const merges: { s: { r: number; c: number }; e: { r: number; c: number } }[] = [];
   const moneyCells: [number, number][] = [];

@@ -1,4 +1,5 @@
 import { TakeoffItem } from "../types";
+import { t as tr } from "../i18n";
 
 /**
  * Offline reading of the numbers PRINTED on a drawing (area labels like "AREA = 330.38 SQ.M" and summary tables
@@ -41,7 +42,7 @@ export function extractLabelledQuantities(text: string): LabelledQty[] {
     // a value followed by a unit is much less likely to be a room dimension.
     const a = normalized.match(/(?:AREA|المساحة|مساحة|المسطح|مسطح)[^0-9]{0,30}(\d[\d,]*(?:\.\d{1,3})?)(?:\s*(?:SQ\.?\s*M(?:ETRE|ETER)?|SO\.?\s*M|S0\.?\s*M|M2|M²|متر\s*مربع|م\s*[²2]))?(?:\s*[.،:_\-|]{0,3}\s*)$/i); // OCR often adds "_" or "|" after the unit
     if (a && !/^(GROUND|TOTAL|FLOOR)/i.test(line)) {
-      const label = /STORE|مخزن/i.test(line) ? "مخزن (STORE)" : "مساحة مدوّنة";
+      const label = /STORE|مخزن/i.test(line) ? tr("مخزن (STORE)") : tr("مساحة مدوّنة");
       out.push({ label, value: num(a[1]), unit: "م²", kind: "area-label", raw: line });
       continue;
     }
@@ -61,7 +62,7 @@ export function extractLabelledQuantities(text: string): LabelledQty[] {
 export function labelledToTakeoff(items: LabelledQty[], sheet: { id: string; code: string; title: string }, startIndex: number): TakeoffItem[] {
   let areaSeq = 0;
   return items.map((q, idx) => {
-    const desc = q.kind === "area-label" ? `${q.label} — مساحة مدوّنة رقم ${++areaSeq}` : `${q.label} (من جدول اللوحة)`;
+    const desc = q.kind === "area-label" ? tr("{0} — مساحة مدوّنة رقم {1}", [q.label, ++areaSeq]) : tr("{0} (من جدول اللوحة)", [q.label]);
     return {
       id: `item-ocr-${Date.now()}-${idx}`,
       sheetId: sheet.id,
@@ -71,17 +72,17 @@ export function labelledToTakeoff(items: LabelledQty[], sheet: { id: string; cod
       description: desc,
       category: "أعمال متنوعة أخرى",
       dimensionType: q.unit === "م³" ? "volume" : q.unit === "م²" ? "area" : q.unit === "م.ط" ? "linear" : "count",
-      location: "مقروء من النصوص المدوّنة على اللوحة",
+      location: tr("مقروء من النصوص المدوّنة على اللوحة"),
       count: 1,
       deduction: 0,
       quantity: q.value,
       unit: q.unit,
       unitPrice: 0,
       totalPrice: 0,
-      notes: "رقم مقروء بالتعرف الضوئي على النص المدوّن في اللوحة (بدون إنترنت)",
+      notes: tr("رقم مقروء بالتعرف الضوئي على النص المدوّن في اللوحة (بدون إنترنت)"),
       isVerified: false,
-      sourceEvidence: `السطر المقروء: «${q.raw}»`,
-      reviewFlags: ["رقم مقروء بالتعرف الضوئي: قد يخطئ في خانة أو أكثر، طابقه مع اللوحة", "لم يتم إدخال سعر وحدة"],
+      sourceEvidence: tr("السطر المقروء: «{0}»", [q.raw]),
+      reviewFlags: [tr("رقم مقروء بالتعرف الضوئي: قد يخطئ في خانة أو أكثر، طابقه مع اللوحة"), tr("لم يتم إدخال سعر وحدة")],
       extractionSource: "visual_search",
     } as TakeoffItem;
   });
@@ -117,15 +118,15 @@ export async function readPrintedLabels(
     let best: { deg: 0 | 90 | 270; score: number } = { deg: 0, score: -1 };
     let step = 0;
     for (const deg of [0, 90, 270] as const) {
-      onProgress?.("تحديد اتجاه اللوحة…", 5 + step++ * 10);
+      onProgress?.(tr("تحديد اتجاه اللوحة…"), 5 + step++ * 10);
       const r = await worker.recognize(rotated(img, deg, 1400));
       const score = ocrTextScore(r.data.text || "");
       if (score > best.score) best = { deg, score };
     }
-    onProgress?.("قراءة الأرقام المدوّنة…", 40);
+    onProgress?.(tr("قراءة الأرقام المدوّنة…"), 40);
     const r = await worker.recognize(rotated(img, best.deg, 3200));
     const text: string = r.data.text || "";
-    onProgress?.("تم", 100);
+    onProgress?.(tr("تم"), 100);
     return { quantities: extractLabelledQuantities(text), text, rotation: best.deg };
   } finally {
     await worker.terminate();

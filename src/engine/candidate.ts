@@ -1,4 +1,5 @@
 import { DimensionType, TakeoffItem } from "../types";
+import { t } from "../i18n";
 
 /**
  * One piece of evidence about a quantity, from any reader (CAD geometry, PDF vectors, printed numbers read by OCR, written marks).
@@ -63,7 +64,7 @@ export function mergeRepeatedMarks(perSheet: { sheetId: string; code: string; ca
         if (!first) { seen.set(key, x); continue; }
         drop.add(x.c);
         const prev = replace.get(first.c) || first.c;
-        replace.set(first.c, { ...prev, checks: [...prev.checks, `نفس العلامات بنفس الأعداد مكررة في اللوحة ${x.code}: حُسبت مرة واحدة`] });
+        replace.set(first.c, { ...prev, checks: [...prev.checks, t("نفس العلامات بنفس الأعداد مكررة في اللوحة {0}: حُسبت مرة واحدة", [x.code])] });
       }
       continue;
     }
@@ -73,26 +74,26 @@ export function mergeRepeatedMarks(perSheet: { sheetId: string; code: string; ca
       const best: Record<string, number> = {};
       for (const x of list) for (const [m, n] of Object.entries(x.c.perMark!)) best[m] = Math.max(best[m] || 0, n);
       qty = Object.values(best).reduce((a, b) => a + b, 0);
-      detail = Object.entries(best).map(([m, n]) => `${m}×${n}`).join("، ");
+      detail = Object.entries(best).map(([m, n]) => `${m}×${n}`).join(t("، "));
     } else {
       qty = Math.max(...list.map((x) => x.c.quantity));
     }
     const keep = list.reduce((a, b) => (b.c.quantity > a.c.quantity ? b : a));
-    const codes = list.map((x) => x.code).join("، ");
+    const codes = list.map((x) => x.code).join(t("، "));
     replace.set(keep.c, {
       ...keep.c,
       quantity: qty,
       count: qty,
       description: keep.c.description.replace(/\s*\([^()]*\)\s*—/, " —"),
-      evidence: `نفس العلامات مكتوبة في ${list.length} لوحات (${codes}): أُخذ لكل علامة أكبر عدد في لوحة واحدة، ولم تُجمع اللوحات${detail ? ` — ${detail}` : ""}`,
-      checks: [...keep.c.checks, `لو جُمعت اللوحات لكان ${list.reduce((a, x) => a + x.c.quantity, 0)} — وهذا تكرار لنفس العناصر`],
+      evidence: t("نفس العلامات مكتوبة في {0} لوحات ({1}): أُخذ لكل علامة أكبر عدد في لوحة واحدة، ولم تُجمع اللوحات{2}", [list.length, codes, detail ? ` — ${detail}` : ""]),
+      checks: [...keep.c.checks, t("لو جُمعت اللوحات لكان {0} — وهذا تكرار لنفس العناصر", [list.reduce((a, x) => a + x.c.quantity, 0)])],
     });
     for (const x of list) if (x !== keep) drop.add(x.c);
   }
   return perSheet.map((s) => ({ sheetId: s.sheetId, cands: s.cands.filter((c) => !drop.has(c)).map((c) => replace.get(c) || c) }));
 }
 
-export const SOURCE_LABEL: Record<Source, string> = { cad: "هندسة الملف", pdf: "خطوط PDF المتجهة", ocr: "نص مدوّن على اللوحة", mark: "علامات مكتوبة على اللوحة" };
+export const SOURCE_LABEL: Record<Source, string> = { cad: t("هندسة الملف"), pdf: t("خطوط PDF المتجهة"), ocr: t("نص مدوّن على اللوحة"), mark: t("علامات مكتوبة على اللوحة") };
 export const SOURCE_PREFIX: Record<Source, string> = { cad: "CAD", pdf: "PDF", ocr: "TXT", mark: "MRK" };
 
 const CODE: Record<string, string> = { volume: "VOL", area: "ARA", linear: "LIN", count: "CNT" };
@@ -114,7 +115,7 @@ export function candidatesToTakeoff(
     dimensionType: c.dim,
     // Only a CAD/PDF layer is a «طبقة»; written marks and schedules are where the number came from.
     location: c.layer
-      ? (c.sources.includes("mark") || c.sources.includes("ocr") ? `المصدر: ${c.layer}` : `طبقة: ${c.layer}`)
+      ? (c.sources.includes("mark") || c.sources.includes("ocr") ? t("المصدر: {0}", [c.layer]) : t("طبقة: {0}", [c.layer]))
       : c.sources.map((s) => SOURCE_LABEL[s]).join(" + "),
     count: c.count || 1,
     length: c.length,
@@ -126,12 +127,12 @@ export function candidatesToTakeoff(
     unit: c.unit,
     unitPrice: 0,
     totalPrice: 0,
-    notes: `المصدر: ${c.sources.map((s) => SOURCE_LABEL[s]).join(" + ")} — الثقة: ${c.confidence === "high" ? "عالية" : c.confidence === "medium" ? "متوسطة" : "منخفضة"}`,
+    notes: t("المصدر: {0} — الثقة: {1}", [c.sources.map((s) => SOURCE_LABEL[s]).join(" + "), c.confidence === "high" ? t("عالية") : c.confidence === "medium" ? t("متوسطة") : t("منخفضة")]),
     isVerified: false,
     sourceEvidence: [c.evidence, ...c.checks].filter(Boolean).join(" | "),
     reviewFlags: [
-      ...(c.confidence === "low" ? ["ثقة منخفضة: راجع الرقم على اللوحة قبل الاعتماد"] : []),
-      "لم يتم إدخال سعر وحدة",
+      ...(c.confidence === "low" ? [t("ثقة منخفضة: راجع الرقم على اللوحة قبل الاعتماد")] : []),
+      t("لم يتم إدخال سعر وحدة"),
     ],
     extractionSource: c.sources.length === 1 ? EXTRACTION[c.sources[0]] : "cad_geometry",
     ...(c.review ? { reviewStatus: "needs_review" as const } : {}),

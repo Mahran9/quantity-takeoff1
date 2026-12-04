@@ -5,6 +5,7 @@ import { Candidate } from "./candidate";
 import { readCadMembers } from "./cadMembers";
 import { measureGroup, ptToMetres, suggestRole } from "../utils/pdfPlan";
 import { pdfScaleDenominator } from "../utils/sheetScale";
+import { t, isEn } from "../i18n";
 
 /** CAD geometry reader: layers, closed shapes, blocks (already parsed when the file was uploaded). */
 export interface CadAssumptions { wallHeight?: number; footingDepth?: number; slabThickness?: number; floorSlabThickness?: number; storeyHeight?: number;
@@ -39,7 +40,7 @@ export function readCad(sheet: BlueprintSheet, a: CadAssumptions = {}): Candidat
     quantity: q.value,
     sources: ["cad"],
     confidence: q.selected === false ? "low" : "medium",
-    evidence: `هندسة الملف — الطبقة ${q.layer}${q.formula ? `: ${q.formula}` : ""}${caveat ? ` — ${caveat}` : ""}`,
+    evidence: t("هندسة الملف — الطبقة {0}{1}{2}", [q.layer, q.formula ? `: ${q.formula}` : "", caveat ? ` — ${caveat}` : ""]),
     checks: [],
     selected: q.selected !== false,
     layer: q.layer,
@@ -54,15 +55,15 @@ export function readCad(sheet: BlueprintSheet, a: CadAssumptions = {}): Candidat
   for (const c of generic)
     if (c.layer && memberLayers.has(c.layer) && c.selected) {
       c.selected = false;
-      c.checks = [...c.checks, "خطوط هذه الطبقة حُسبت كمرات بالمتر المكعب في بند الكمرات"];
+      c.checks = [...c.checks, t("خطوط هذه الطبقة حُسبت كمرات بالمتر المكعب في بند الكمرات")];
     }
   // Once the members are measured from schedules × plans, layer totals for concrete (a stray outline on a footing
   // layer, a count of column rectangles) and bar lengths drawn in details are not quantities beside them.
   if (members.length)
     for (const c of generic)
-      if (c.selected && (/خرسان/.test(c.category) || /حديد التسليح/.test(c.category) || /colum|عمود|أعمدة/i.test(`${c.layer} ${c.description}`)) && !/معدني|HEA|IPE/i.test(c.description)) {
+      if (c.selected && (/خرسان/.test(c.category) || /حديد التسليح/.test(c.category) || /colum|عمود|أعمدة/i.test(`${c.layer} ${c.description}`)) && !(isEn() ? /معدني|steel (structure|purlin)|I-beam|HEA|IPE/i : /معدني|HEA|IPE/i).test(c.description)) {
         c.selected = false;
-        c.checks = [...c.checks, "الخرسانة محسوبة من جداول المقاسات وعلامات المخططات في بنود أدق؛ هذا مجموع طبقة فقط"];
+        c.checks = [...c.checks, t("الخرسانة محسوبة من جداول المقاسات وعلامات المخططات في بنود أدق؛ هذا مجموع طبقة فقط")];
       }
   // A unit inferred from the drawing's size (no header, or a header the geometry contradicts) is a guess, not a
   // verified scale: every measured line waits for the person to confirm the unit. Counts do not depend on it.
@@ -72,7 +73,7 @@ export function readCad(sheet: BlueprintSheet, a: CadAssumptions = {}): Candidat
       if (c.dim !== "count" && c.unit !== "عدد") {
         c.review = true;
         if (c.confidence === "high") c.confidence = "medium";
-        const why = `وحدة الرسم مستنتجة وليست مؤكدة (${u.name})؛ أكدها من «وحدة الملف» عند الرفع قبل الاعتماد`;
+        const why = t("وحدة الرسم مستنتجة وليست مؤكدة ({0})؛ أكدها من «وحدة الملف» عند الرفع قبل الاعتماد", [u.name]);
         if (!c.checks.includes(why)) c.checks = [...c.checks, why];
       }
   return [...members, ...generic];
@@ -83,14 +84,14 @@ export function fromOcr(found: LabelledQty[]): Candidate[] {
   let seq = 0;
   return found.map((q, i) => ({
     id: `ocr-${i}`,
-    description: q.kind === "area-label" ? `${q.label} — مساحة مدوّنة رقم ${++seq}` : `${q.label} (من جدول اللوحة)`,
+    description: q.kind === "area-label" ? t("{0} — مساحة مدوّنة رقم {1}", [q.label, ++seq]) : t("{0} (من جدول اللوحة)", [q.label]),
     category: "أعمال متنوعة أخرى",
     dim: q.unit === "م³" ? "volume" : q.unit === "م²" ? "area" : q.unit === "م.ط" ? "linear" : "count",
     unit: q.unit,
     quantity: q.value,
     sources: ["ocr"],
     confidence: "medium",
-    evidence: `السطر المقروء: «${q.raw}»`,
+    evidence: t("السطر المقروء: «{0}»", [q.raw]),
     checks: [],
     selected: true,
   }));
@@ -130,7 +131,7 @@ export function readPdf(sheet: BlueprintSheet): Candidate[] {
         id: `pdf-${g.id}-${i}${idSuffix}`,
         // What the item is comes first; a colour/thickness label means nothing to the reader, so it goes last.
         description: !trusted
-          ? `خطوط غير مسمّاة (${g.label}) — مجموع كل الخطوط بهذا اللون والسمك`
+          ? t("خطوط غير مسمّاة ({0}) — مجموع كل الخطوط بهذا اللون والسمك", [g.label])
           : named ? `${g.label} — ${hint}` : `${hint} — ${g.label}`,
         category: "أعمال متنوعة أخرى",
         dim: mode === "count" ? "count" : mode === "area" ? "area" : "linear",
@@ -140,7 +141,7 @@ export function readPdf(sheet: BlueprintSheet): Candidate[] {
         // A group named by the drawing's own layer is an element; a bare colour/thickness bucket is every line of that
         // look added together (hatching, text outlines, furniture) and must never reach the BOQ unless the person picks it.
         confidence: sure && trusted ? "medium" : "low",
-        evidence: `رسم PDF متجه بمقياس 1:${den} (${sure ? "مؤكَّد من أرقام الأبعاد" : "تقدير يحتاج تأكيد"}) — ${g.pathCount} عنصر`,
+        evidence: t("رسم PDF متجه بمقياس 1:{0} ({1}) — {2} عنصر", [den, sure ? t("مؤكَّد من أرقام الأبعاد") : t("تقدير يحتاج تأكيد"), g.pathCount]),
         checks: [],
         selected: preselect,
         layer: g.layer || g.label,
@@ -153,7 +154,7 @@ export function readPdf(sheet: BlueprintSheet): Candidate[] {
       const k = ptToMetres(1, den, v.userUnit || 1);
       g.sizeClusters.slice(0, 5).forEach((c, ci) => {
         if (c.count < 1) return;
-        push(c.count, "count", `أعمدة/قواعد بمقاس ${(c.wPt * k).toFixed(2)}×${(c.hPt * k).toFixed(2)} م (${c.count} عنصراً)`, `-c${ci}`, c.count);
+        push(c.count, "count", t("أعمدة/قواعد بمقاس {0}×{1} م ({2} عنصراً)", [(c.wPt * k).toFixed(2), (c.hPt * k).toFixed(2), c.count]), `-c${ci}`, c.count);
       });
       return;
     }

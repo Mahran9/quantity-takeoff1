@@ -1,14 +1,15 @@
 import { ProjectMetadata } from "../types";
+import { t } from "../i18n";
 
 /** A new project starts completely empty: no demo drawings, no demo items. */
 export const initialProjectMetadata: ProjectMetadata = {
-  projectName: "مشروع جديد",
+  projectName: t("مشروع جديد"),
   projectCode: "",
   clientName: "",
   contractorName: "",
   consultantName: "",
   currency: "SAR",
-  currencySymbol: "ر.س",
+  currencySymbol: t("ر.س"),
   date: new Date().toISOString().slice(0, 10),
   taxRate: 15,
   notes: "",

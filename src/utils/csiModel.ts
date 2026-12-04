@@ -6,6 +6,7 @@
  * guessing from drawing layers. Units: the file's own length unit (ETABS "UNITS", SAFE "CurrUnits"); converted to m.
  */
 import type { TakeoffItem } from "../types";
+import { t as tr } from "../i18n";
 
 export type ModelGroup = "columns" | "beams" | "slabs" | "walls" | "footings" | "other";
 
@@ -137,7 +138,7 @@ export function readE2k(text: string): ModelReadResult {
     const head = t[0];
     switch (head) {
       case "PROGRAM": { const k = kv(t, 0); version = k.VERSION; break; }
-      case "UNITS": { const u = (t[2] || "M").toUpperCase(); unitToM = LEN_UNIT[u] ?? 1; if (!(u in LEN_UNIT)) warnings.push(`وحدة طول غير معروفة «${t[2]}» — افترضت المتر.`); break; }
+      case "UNITS": { const u = (t[2] || "M").toUpperCase(); unitToM = LEN_UNIT[u] ?? 1; if (!(u in LEN_UNIT)) warnings.push(tr("وحدة طول غير معروفة «{0}» — افترضت المتر.", [t[2]])); break; }
       case "STORY": { const k = kv(t, 2); storyOrder.push({ name: t[1], height: k.HEIGHT !== undefined ? Number(k.HEIGHT) : undefined, elev: k.ELEV !== undefined ? Number(k.ELEV) : undefined }); break; }
       case "MATERIAL": { const k = kv(t, 2); if (k.TYPE) materials.set(t[1], k.TYPE); break; }
       case "FRAMESECTION": {
@@ -216,14 +217,14 @@ export function readE2k(text: string): ModelReadResult {
     const circle = /circle/i.test(sec.shape);
     const d = sec.d * unitToM, b = sec.b * unitToM;
     const csArea = circle ? (Math.PI * d * d) / 4 : b * d;
-    const dims = circle ? `قطر ${round(d, 2)}` : `${round(b, 2)}×${round(d, 2)}`;
+    const dims = circle ? tr("قطر {0}", [round(d, 2)]) : `${round(b, 2)}×${round(d, 2)}`;
     const ts = slabT.get(as.story) ?? 0;
     if (o.kind === "COLUMN") {
       const h = storyH.get(as.story) ?? 0;
       const clear = Math.max(0, h - ts);
       addAgg(agg, "columns", as.story, as.section, {
         length: clear, volume: conc ? csArea * clear : 0, dims, material: sec.material,
-        formula: `المقطع ${dims} × الارتفاع الصافي (ارتفاع الدور ${round(h, 2)} − البلاطة ${round(ts, 2)})`,
+        formula: tr("المقطع {0} × الارتفاع الصافي (ارتفاع الدور {1} − البلاطة {2})", [dims, round(h, 2), round(ts, 2)]),
       });
       if (as.story === planStory) { const p = P(o.p1); if (p) plan.columns.push({ x: p.x, y: p.y, b, d }); }
     } else {
@@ -233,7 +234,7 @@ export function readE2k(text: string): ModelReadResult {
       const netD = Math.max(0, d - ts);
       addAgg(agg, o.kind === "BEAM" ? "beams" : "other", as.story, as.section, {
         length: L, volume: conc ? (circle ? csArea : b * netD) * L : 0, dims, material: sec.material,
-        formula: circle ? `مساحة المقطع × الطول` : `العرض ${round(b, 2)} × العمق تحت البلاطة (${round(d, 2)} − ${round(ts, 2)}) × الطول`,
+        formula: circle ? tr("مساحة المقطع × الطول") : tr("العرض {0} × العمق تحت البلاطة ({1} − {2}) × الطول", [round(b, 2), round(d, 2), round(ts, 2)]),
       });
       if (as.story === planStory) plan.beams.push([p1.x, p1.y, p2.x, p2.y]);
     }
@@ -243,7 +244,7 @@ export function readE2k(text: string): ModelReadResult {
       const a = Number(nm[1]) / 100, c = Number(nm[2]) / 100;
       const same = (Math.abs(a - b) < 0.006 && Math.abs(c - d) < 0.006) || (Math.abs(a - d) < 0.006 && Math.abs(c - b) < 0.006);
       if (!same) {
-        const msg = `المقطع «${as.section}» اسمه يوحي بـ ${a}×${c} لكنه معرَّف في النموذج ${round(b, 2)}×${round(d, 2)} — حُسب بالمعرَّف؛ طابِقه مع اللوحات.`;
+        const msg = tr("المقطع «{0}» اسمه يوحي بـ {1}×{2} لكنه معرَّف في النموذج {3}×{4} — حُسب بالمعرَّف؛ طابِقه مع اللوحات.", [as.section, a, c, round(b, 2), round(d, 2)]);
         if (!warnings.includes(msg)) warnings.push(msg);
       }
     }
@@ -273,8 +274,8 @@ export function readE2k(text: string): ModelReadResult {
       const h = Math.max(0, (storyH.get(as.story) ?? 0) - (slabT.get(as.story) ?? 0));
       const tt = sp.t * unitToM;
       addAgg(agg, "walls", as.story, as.section, {
-        length: L, area: L * h, volume: conc ? L * h * tt : 0, dims: `سماكة ${round(tt, 2)}`, material: sp.material,
-        formula: `الطول × الارتفاع الصافي ${round(h, 2)} × السماكة ${round(tt, 2)}`,
+        length: L, area: L * h, volume: conc ? L * h * tt : 0, dims: tr("سماكة {0}", [round(tt, 2)]), material: sp.material,
+        formula: tr("الطول × الارتفاع الصافي {0} × السماكة {1}", [round(h, 2), round(tt, 2)]),
       });
       continue;
     }
@@ -285,21 +286,21 @@ export function readE2k(text: string): ModelReadResult {
     const tt = sp.t * unitToM;
     if (/stiff/i.test(sp.slabType)) {
       addAgg(agg, "other", as.story, as.section, {
-        area: A, volume: conc ? A * tt : 0, dims: `سماكة ${round(tt, 2)}`, material: sp.material,
-        formula: `المساحة × ${round(tt, 2)}`,
-        review: "عنصر «Stiff» في ETABS غالباً عنصر نمذجة (منطقة جاسئة) وليس خرسانة فعلية — لا يُعتمد إلا إذا قابله عنصر في اللوحات.",
+        area: A, volume: conc ? A * tt : 0, dims: tr("سماكة {0}", [round(tt, 2)]), material: sp.material,
+        formula: tr("المساحة × {0}", [round(tt, 2)]),
+        review: tr("عنصر «Stiff» في ETABS غالباً عنصر نمذجة (منطقة جاسئة) وليس خرسانة فعلية — لا يُعتمد إلا إذا قابله عنصر في اللوحات."),
       });
       continue;
     }
-    let vol = A * tt, formula = `المساحة × السماكة ${round(tt, 2)}`, dims = `سماكة ${round(tt, 2)}`;
+    let vol = A * tt, formula = tr("المساحة × السماكة {0}", [round(tt, 2)]), dims = tr("سماكة {0}", [round(tt, 2)]);
     if (/waffle|ribbed/i.test(sp.slabType) && sp.depth && sp.ribW && sp.ribS1) {
       // Topping + ribs: rib volume per m² = ribW × (depth − topping) / spacing (each direction for waffle).
       const top = sp.t * unitToM, depth = sp.depth * unitToM, rw = sp.ribW * unitToM;
       const ribH = Math.max(0, depth - top);
       const perM2 = top + (rw * ribH) / (sp.ribS1 * unitToM) + (/waffle/i.test(sp.slabType) && sp.ribS2 ? (rw * ribH) / (sp.ribS2 * unitToM) : 0);
       vol = A * perM2;
-      formula = `المساحة × ${round(perM2, 3)} م³/م² (بلاطة ${round(top, 2)} + أعصاب ${round(rw, 2)}×${round(ribH, 2)})`;
-      dims = `هوردي/أعصاب عمق ${round(depth, 2)}`;
+      formula = tr("المساحة × {0} م³/م² (بلاطة {1} + أعصاب {2}×{3})", [round(perM2, 3), round(top, 2), round(rw, 2), round(ribH, 2)]);
+      dims = tr("هوردي/أعصاب عمق {0}", [round(depth, 2)]);
     }
     addAgg(agg, "slabs", as.story, as.section, { area: A, volume: conc ? vol : 0, dims, formula, material: sp.material });
   }
@@ -311,12 +312,12 @@ export function readE2k(text: string): ModelReadResult {
     const perM2 = target.area > 0 ? target.volume / target.area : 0;
     target.area -= oa;
     target.volume -= oa * perM2;
-    target.formula += ` − فتحات ${round(oa, 2)} م²`;
+    target.formula += tr(" − فتحات {0} م²", [round(oa, 2)]);
   }
 
-  if (missingSec.size) warnings.push(`مقاطع مستخدمة غير معرَّفة في الملف (تُركت): ${[...missingSec].join("، ")}.`);
-  if (!lineAssign.length && !areaAssign.length) warnings.push("لم أجد عناصر مُسنَدة لأدوار في الملف (LINEASSIGN/AREAASSIGN).");
-  warnings.push("الكمرات محسوبة أسفل البلاطة والأعمدة حتى أسفل البلاطة، حتى لا تُحسب الخرسانة مرتين.");
+  if (missingSec.size) warnings.push(tr("مقاطع مستخدمة غير معرَّفة في الملف (تُركت): {0}.", [[...missingSec].join(tr("، "))]));
+  if (!lineAssign.length && !areaAssign.length) warnings.push(tr("لم أجد عناصر مُسنَدة لأدوار في الملف (LINEASSIGN/AREAASSIGN)."));
+  warnings.push(tr("الكمرات محسوبة أسفل البلاطة والأعمدة حتى أسفل البلاطة، حتى لا تُحسب الخرسانة مرتين."));
 
   return { program: "ETABS", version, unitToM, stories, items: finish(agg), warnings, plan };
 }
@@ -391,9 +392,9 @@ export function readSafe(text: string): ModelReadResult {
       blindArea += A + polyPerimeter(poly) * BLINDING_OFFSET + Math.PI * BLINDING_OFFSET ** 2;
       blindCount++;
     }
-    addAgg(agg, group, "الأساسات", secName!, {
-      area: A, volume: A * sp.t, dims: `سماكة ${round(sp.t, 2)}`, material: sp.material,
-      formula: `المساحة × السماكة ${round(sp.t, 2)}`,
+    addAgg(agg, group, "الأساسات", secName!, { // i18n-keep: storey key
+      area: A, volume: A * sp.t, dims: tr("سماكة {0}", [round(sp.t, 2)]), material: sp.material,
+      formula: tr("المساحة × السماكة {0}", [round(sp.t, 2)]),
     });
   }
   // Grade/tie beams in SAFE
@@ -408,13 +409,13 @@ export function readSafe(text: string): ModelReadResult {
     if (!p1 || !p2 || !sec) continue;
     const L = Math.hypot(p2.x - p1.x, p2.y - p1.y);
     plan.beams.push([p1.x, p1.y, p2.x, p2.y]);
-    addAgg(agg, "beams", "الأساسات", bAssign.get(name)!, {
+    addAgg(agg, "beams", "الأساسات", bAssign.get(name)!, { // i18n-keep
       length: L, volume: sec.b * sec.d * L, dims: `${round(sec.b, 2)}×${round(sec.d, 2)}`, material: sec.material,
-      formula: `${round(sec.b, 2)} × ${round(sec.d, 2)} × الطول`,
+      formula: tr("{0} × {1} × الطول", [round(sec.b, 2), round(sec.d, 2)]),
     });
   }
-  if (unassigned) warnings.push(`${unassigned} مسطح بلا خاصية مُسندة — تُرك.`);
-  if (!agg.size) warnings.push("لم أجد قواعد أو لبشة أو بلاطات في ملف SAFE.");
+  if (unassigned) warnings.push(tr("{0} مسطح بلا خاصية مُسندة — تُرك.", [unassigned]));
+  if (!agg.size) warnings.push(tr("لم أجد قواعد أو لبشة أو بلاطات في ملف SAFE."));
   return {
     program: "SAFE", version: ctrl.Version, unitToM, stories: [], items: finish(agg), warnings, plan,
     blinding: blindCount ? { area: round(blindArea, 2), count: blindCount } : undefined,
@@ -425,16 +426,16 @@ export function readSafe(text: string): ModelReadResult {
 export function readStructuralModel(text: string): ModelReadResult {
   if (isE2k(text)) return readE2k(text);
   if (isSafeText(text)) return readSafe(text);
-  throw new Error("الملف ليس نموذج ETABS (.e2k) ولا SAFE (.$sf / .f2k) نصياً. من ETABS: File › Export › ETABS .e2k؛ ومن SAFE: File › Export › SAFE .f2k.");
+  throw new Error(tr("الملف ليس نموذج ETABS (.e2k) ولا SAFE (.$sf / .f2k) نصياً. من ETABS: File › Export › ETABS .e2k؛ ومن SAFE: File › Export › SAFE .f2k."));
 }
 
 export const GROUP_LABEL: Record<ModelGroup, string> = {
-  footings: "قواعد ولبشة",
-  columns: "أعمدة",
-  walls: "جدران خرسانية",
-  beams: "كمرات",
-  slabs: "بلاطات",
-  other: "عناصر أخرى",
+  footings: tr("قواعد ولبشة"),
+  columns: tr("أعمدة"),
+  walls: tr("جدران خرسانية"),
+  beams: tr("كمرات"),
+  slabs: tr("بلاطات"),
+  other: tr("عناصر أخرى"),
 };
 
 /**
@@ -450,10 +451,10 @@ export function modelToTakeoffItems(
   const items: TakeoffItem[] = [];
   const prefix: Record<ModelGroup, string> = { footings: "FDN", columns: "COL", walls: "WAL", beams: "BM", slabs: "SLB", other: "OTH" };
   for (const q of r.items) {
-    if (q.review) { skipped.push(`${GROUP_LABEL[q.group]} ${q.section} (${q.story}): ${q.volume} م³ — ${q.review}`); continue; }
-    if (!(q.volume > 0)) { skipped.push(`${GROUP_LABEL[q.group]} ${q.section} (${q.story}): ليس خرسانياً — طوله ${q.length ?? 0} م.`); continue; }
+    if (q.review) { skipped.push(tr("{0} {1} ({2}): {3} م³ — {4}", [GROUP_LABEL[q.group], q.section, q.story, q.volume, q.review])); continue; }
+    if (!(q.volume > 0)) { skipped.push(tr("{0} {1} ({2}): ليس خرسانياً — طوله {3} م.", [GROUP_LABEL[q.group], q.section, q.story, q.length ?? 0])); continue; }
     const n = startIndex + items.length + 1;
-    const where = q.story === "الأساسات" ? "الأساسات" : `الدور ${q.story}`;
+    const where = q.story === "الأساسات" ? tr("الأساسات") : tr("الدور {0}", [q.story]);
     // Description names the work (element + concrete grade) so the quotation can merge floors into one priced line;
     // the section and its size stay in the location so the detailed table still shows every member type.
     items.push({
@@ -462,7 +463,7 @@ export function modelToTakeoffItems(
       sheetCode: sheet.code,
       sheetTitle: sheet.title,
       itemCode: `${prefix[q.group]}-${String(n).padStart(2, "0")}`,
-      description: `توريد وصب خرسانة مسلحة — ${GROUP_LABEL[q.group]}${q.material ? ` (${q.material})` : ""}`,
+      description: tr("توريد وصب خرسانة مسلحة — {0}{1}", [GROUP_LABEL[q.group], q.material ? ` (${q.material})` : ""]),
       category: "أعمال خرسانية مسلحة وعادية",
       dimensionType: "volume",
       location: `${where} · ${q.section} ${q.dims}`,
@@ -474,10 +475,10 @@ export function modelToTakeoffItems(
       unit: "م³",
       unitPrice: 0,
       totalPrice: 0,
-      notes: `المصدر: نموذج ${r.program} — ${q.count} عنصر${q.length ? `، طول ${q.length} م` : ""}${q.area ? `، مساحة ${q.area} م²` : ""}${q.material ? ` — ${q.material}` : ""}`,
+      notes: tr("المصدر: نموذج {0} — {1} عنصر{2}{3}{4}", [r.program, q.count, q.length ? tr("، طول {0} م", [q.length]) : "", q.area ? tr("، مساحة {0} م²", [q.area]) : "", q.material ? ` — ${q.material}` : ""]),
       isVerified: false,
       sourceEvidence: `${r.program} ${r.version ?? ""}: ${q.section} @ ${q.story} — ${q.formula}`,
-      reviewFlags: ["لم يتم إدخال سعر وحدة"],
+      reviewFlags: [tr("لم يتم إدخال سعر وحدة")],
       extractionSource: "structural_model",
       sourceDetails: { layer: q.section },
     });
@@ -493,22 +494,22 @@ export function modelToTakeoffItems(
       sheetCode: sheet.code,
       sheetTitle: sheet.title,
       itemCode: `BLD-${String(n).padStart(2, "0")}`,
-      description: "توريد وصب خرسانة عادية (نظافة) أسفل القواعد",
+      description: tr("توريد وصب خرسانة عادية (نظافة) أسفل القواعد"),
       category: "أعمال خرسانية مسلحة وعادية",
       dimensionType: "volume",
-      location: "الأساسات",
+      location: tr("الأساسات"),
       count: r.blinding.count,
-      formula: `(مساحة القواعد + بروز ${BLINDING_OFFSET} م من كل جانب) ${Math.round(r.blinding.area * 100) / 100} م² × ${BLINDING_T}`,
+      formula: tr("(مساحة القواعد + بروز {0} م من كل جانب) {1} م² × {2}", [BLINDING_OFFSET, Math.round(r.blinding.area * 100) / 100, BLINDING_T]),
       deduction: 0,
       quantity: vol,
       unit: "م³",
       unitPrice: 0,
       totalPrice: 0,
-      notes: `افتراض قياسي: سماكة ${BLINDING_T * 100} سم وبروز ${BLINDING_OFFSET * 100} سم — غير موجود في النموذج، طابِقه مع لوحة الأساسات.`,
+      notes: tr("افتراض قياسي: سماكة {0} سم وبروز {1} سم — غير موجود في النموذج، طابِقه مع لوحة الأساسات.", [BLINDING_T * 100, BLINDING_OFFSET * 100]),
       isVerified: false,
       reviewStatus: "needs_review",
-      sourceEvidence: `${r.program}: ${r.blinding.count} قاعدة/لبشة`,
-      reviewFlags: ["افتراض: سماكة وبروز النظافة غير مذكورين في النموذج", "لم يتم إدخال سعر وحدة"],
+      sourceEvidence: tr("{0}: {1} قاعدة/لبشة", [r.program, r.blinding.count]),
+      reviewFlags: [tr("افتراض: سماكة وبروز النظافة غير مذكورين في النموذج"), tr("لم يتم إدخال سعر وحدة")],
       extractionSource: "structural_model",
     });
   }

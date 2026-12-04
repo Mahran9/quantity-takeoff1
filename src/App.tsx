@@ -84,6 +84,7 @@ import {
   loadProjectFile,
   deleteProjectFile,
 } from "./utils/projectStorage";
+import { t as tr, dir, td } from "./i18n";
 
 export const APP_VERSION = "8.49.2";
 
@@ -111,7 +112,7 @@ function stripLegacyDemo(p: ProjectRecord): ProjectRecord {
     sheets: p.sheets.filter((s) => !demo.has(s.id)),
     takeoffItems: p.takeoffItems.filter((i) => !demo.has(i.sheetId)),
     metadata: isDemoName
-      ? { ...p.metadata, projectName: "مشروع جديد", projectCode: "", clientName: p.metadata.clientName === "العميل (مثال)" ? "" : p.metadata.clientName, notes: "" }
+      ? { ...p.metadata, projectName: tr("مشروع جديد"), projectCode: "", clientName: p.metadata.clientName === "العميل (مثال)" ? "" : p.metadata.clientName, notes: "" }
       : p.metadata,
   };
 }
@@ -223,14 +224,14 @@ export default function App() {
   // Client / project name written in the drawing's title block fills the empty fields (never overwrites what the person typed).
   useEffect(() => {
     if (!sheets.length) return;
-    const need = isUnsetName(metadata.clientName) || !metadata.projectName || metadata.projectName === "مشروع جديد";
+    const need = isUnsetName(metadata.clientName) || !metadata.projectName || [ "مشروع جديد", tr("مشروع جديد") ].includes(metadata.projectName); // i18n-keep
     if (!need) return;
     const found = readTitleBlockNames(sheets);
     if (!found.client && !found.project) return;
     setMetadata((m) => ({
       ...m,
       clientName: isUnsetName(m.clientName) && found.client ? found.client : m.clientName,
-      projectName: (!m.projectName || m.projectName === "مشروع جديد") && found.project ? found.project : m.projectName,
+      projectName: (!m.projectName || [ "مشروع جديد", tr("مشروع جديد") ].includes(m.projectName)) && found.project ? found.project : m.projectName, // i18n-keep
     }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sheets]);
@@ -362,8 +363,8 @@ export default function App() {
       metadata: last.metadata,
     }));
     setFocusedItem(null);
-    setNotice("تم التراجع عن آخر تعديل.");
-    window.setTimeout(() => setNotice((n) => (n === "تم التراجع عن آخر تعديل." ? null : n)), 2500);
+    setNotice(tr("تم التراجع عن آخر تعديل."));
+    window.setTimeout(() => setNotice((n) => (n === tr("تم التراجع عن آخر تعديل.") ? null : n)), 2500);
   };
 
   // Ctrl+Z / ⌘Z undoes the last change, except while typing in a field (the field keeps its own undo).
@@ -411,7 +412,7 @@ export default function App() {
 
   /** Audit trail: events are written to the append-only log first, then the item is saved. A rejection needs a reason. */
   const askRejectReason = (it: TakeoffItem): string | null => {
-    const r = window.prompt(`سبب رفض البند «${it.description.slice(0, 60)}»؟ (يُحفظ في سجل التعديلات)`, "");
+    const r = window.prompt(tr("سبب رفض البند «{0}»؟ (يُحفظ في سجل التعديلات)", [it.description.slice(0, 60)]), "");
     return r && r.trim() ? r.trim() : null;
   };
   const summarize = (events: ReturnType<typeof planItemEdit>["events"]) =>
@@ -436,16 +437,16 @@ export default function App() {
   // These tools add items to a drawing, so with no drawing yet we send the user to "add drawing" instead of doing nothing.
   const needSheet = (open: () => void, what: string) => () => {
     if (!currentSheet) {
-      setNotice(`أضف مخططاً أولاً لتستخدم ${what}`);
+      setNotice(tr("أضف مخططاً أولاً لتستخدم {0}", [what]));
       setIsUploadOpen(true);
       window.setTimeout(() => setNotice(null), 4000);
       return;
     }
     open();
   };
-  const openExtraction = needSheet(() => setIsExtractionModalOpen(true), "حصر الكميات");
-  const openAnalyze = needSheet(() => setIsAnalyzeOpen(true), "تحليل اللوحة");
-  const openVisualSearch = needSheet(() => setIsVisualSearchOpen(true), "البحث البصري");
+  const openExtraction = needSheet(() => setIsExtractionModalOpen(true), tr("حصر الكميات"));
+  const openAnalyze = needSheet(() => setIsAnalyzeOpen(true), tr("تحليل اللوحة"));
+  const openVisualSearch = needSheet(() => setIsVisualSearchOpen(true), tr("البحث البصري"));
   const currentSheetItems = takeoffItems.filter((item) => item.sheetId === currentSheet?.id);
 
   // Item handlers with Audit Trail & Undo support
@@ -468,7 +469,7 @@ export default function App() {
       auditLog: newItem.auditLog || [
         {
           timestamp: now,
-          action: "إنشاء البند",
+          action: tr("إنشاء البند"),
           newQty: newItem.quantity,
           status: initialStatus,
         },
@@ -576,7 +577,7 @@ export default function App() {
     if (!ids.length) return;
     const gone = new Set(ids);
     pushUndoSnapshot();
-    logBulk([], takeoffItems.filter((i) => gone.has(i.id)), "items.extracted", "حذف جماعي");
+    logBulk([], takeoffItems.filter((i) => gone.has(i.id)), "items.extracted", tr("حذف جماعي"));
     updateActiveProject((p) => ({ ...p, takeoffItems: p.takeoffItems.filter((i) => !gone.has(i.id)) }));
     if (focusedItem && gone.has(focusedItem.id)) setFocusedItem(null);
   };
@@ -600,13 +601,13 @@ export default function App() {
       auditLog: item.auditLog || [
         {
           timestamp: now,
-          action: "استخراج/استيراد مجمع",
+          action: tr("استخراج/استيراد مجمع"),
           newQty: item.quantity,
           status: item.reviewStatus || ("extracted" as ReviewStatus),
         },
       ],
     }));
-    logBulk(stamped, takeoffItems.filter((it) => opts?.replaceSheetId && it.sheetId === opts.replaceSheetId && (it.extractionSource === "cad_geometry" || it.extractionSource === "pdf_vector")), "items.extracted", "استُبدل بقراءة جديدة للوحة");
+    logBulk(stamped, takeoffItems.filter((it) => opts?.replaceSheetId && it.sheetId === opts.replaceSheetId && (it.extractionSource === "cad_geometry" || it.extractionSource === "pdf_vector")), "items.extracted", tr("استُبدل بقراءة جديدة للوحة"));
     updateActiveProject((p) => ({
       ...p,
       takeoffItems: [
@@ -622,7 +623,7 @@ export default function App() {
   /** «تصدير Excel» opens a list where the person picks all lines, a section, or just a few. */
   const exportSelectedToExcel = () => {
     if (!takeoffItems.length) {
-      window.alert("لا توجد بنود بعد. شغّل «اقرأ واحصر» أو أضف بنداً ثم صدّر.");
+      window.alert(tr("لا توجد بنود بعد. شغّل «اقرأ واحصر» أو أضف بنداً ثم صدّر."));
       return;
     }
     setExportPickerOpen(true);
@@ -668,36 +669,36 @@ export default function App() {
     }
     // From the drawing screen the button reads only the open sheet: say so, and where the whole file is read.
     if (!fresh.length && onlySheetId && sheetList.length > 1)
-      return "هذه اللوحة وحدها لا تحوي كمية مؤكدة (الكميات تأتي من جمع علامات المخططات مع جداول المقاسات في لوحات أخرى). لقراءة الملف كله اضغط «اقرأ واحصر» في شاشة «الكميات» مع اختيار «كل اللوحات».";
+      return tr("هذه اللوحة وحدها لا تحوي كمية مؤكدة (الكميات تأتي من جمع علامات المخططات مع جداول المقاسات في لوحات أخرى). لقراءة الملف كله اضغط «اقرأ واحصر» في شاشة «الكميات» مع اختيار «كل اللوحات».");
     // Say what WAS read, so "no quantities" is not mistaken for "the file was not read".
     const readChars = scope.reduce((n, x) => n + (x.pdfTextContent?.length || ((x.dxfData as any)?.textNotes || []).join(" ").length || 0), 0);
-    const readNote = `${det.source.length ? ` قرأت من المخطط: ${det.source.join(" و ")}، ووضعته في خانتي الارتفاع والسمك.` : ""}${readChars ? ` قُرئ ${readChars.toLocaleString("en-US")} حرف من نص اللوحة؛ تراه في «راجع».` : ""}`;
+    const readNote = `${det.source.length ? tr(" قرأت من المخطط: {0}، ووضعته في خانتي الارتفاع والسمك.", [det.source.join(tr(" و "))]) : ""}${readChars ? tr(" قُرئ {0} حرف من نص اللوحة؛ تراه في «راجع».", [readChars.toLocaleString("en-US")]) : ""}`;
     if (!fresh.length) return (toReview
-      ? `لم أجد كمية مؤكدة أضيفها وحدي. في «راجع» قراءات غير مؤكدة (أطوال خطوط وعلامات) يمكنك أن تختار منها ما تعرف أنه صحيح.${ocrFailures ? ` تعذرت قراءة النص آلياً في ${ocrFailures} لوحة.` : ""}`
-      : `لم أجد كميات يمكن قراءتها آلياً في هذا الملف (لا أبعاد أو جداول مكتوبة يمكن تحويلها لبنود). ${ocrLabels ? `قُرئ ${ocrLabels} رقم، لكن لم ينتج بنداً صالحاً. ` : ""}يمكنك إضافة بند يدوياً، أو فتح اللوحة من «اللوحات» والقياس عليها.${ocrFailures ? ` تعذرت قراءة النص آلياً في ${ocrFailures} لوحة.` : ""}`) + readNote;
+      ? tr("لم أجد كمية مؤكدة أضيفها وحدي. في «راجع» قراءات غير مؤكدة (أطوال خطوط وعلامات) يمكنك أن تختار منها ما تعرف أنه صحيح.{0}", [ocrFailures ? tr(" تعذرت قراءة النص آلياً في {0} لوحة.", [ocrFailures]) : ""])
+      : tr("لم أجد كميات يمكن قراءتها آلياً في هذا الملف (لا أبعاد أو جداول مكتوبة يمكن تحويلها لبنود). {0}يمكنك إضافة بند يدوياً، أو فتح اللوحة من «اللوحات» والقياس عليها.{1}", [ocrLabels ? tr("قُرئ {0} رقم، لكن لم ينتج بنداً صالحاً. ", [ocrLabels]) : "", ocrFailures ? tr(" تعذرت قراءة النص آلياً في {0} لوحة.", [ocrFailures]) : ""])) + readNote;
     pushUndoSnapshot();
     const now = new Date().toISOString();
     const stamped = fresh.map((it, i) => {
       const status: ReviewStatus = it.reviewStatus || "extracted"; // lines built on an assumption arrive as «needs_review»
-      return { ...it, id: `${it.id}-${i}`, reviewStatus: status, auditLog: [{ timestamp: now, action: "حصر تلقائي لكل اللوحات", newQty: it.quantity, status }] };
+      return { ...it, id: `${it.id}-${i}`, reviewStatus: status, auditLog: [{ timestamp: now, action: tr("حصر تلقائي لكل اللوحات"), newQty: it.quantity, status }] };
     });
     const isAutoLine = (it: TakeoffItem) => it.extractionSource === "cad_geometry" || it.extractionSource === "pdf_vector" ||
-      (it.extractionSource === "visual_search" && Boolean(it.sourceEvidence?.startsWith("السطر المقروء:")));
-    logBulk(stamped, takeoffItems.filter((it) => replaced.has(it.sheetId) && isAutoLine(it)), "items.extracted", "استُبدل بحصر تلقائي جديد");
+      (it.extractionSource === "visual_search" && Boolean(it.sourceEvidence?.match(/^(السطر المقروء:|Line read:)/)));
+    logBulk(stamped, takeoffItems.filter((it) => replaced.has(it.sheetId) && isAutoLine(it)), "items.extracted", tr("استُبدل بحصر تلقائي جديد"));
     updateActiveProject((p) => ({
       ...p,
       takeoffItems: [
         ...stamped,
         ...p.takeoffItems.filter((it) => !(replaced.has(it.sheetId) && (
           it.extractionSource === "cad_geometry" || it.extractionSource === "pdf_vector" ||
-          (it.extractionSource === "visual_search" && it.sourceEvidence?.startsWith("السطر المقروء:"))
+          (it.extractionSource === "visual_search" && it.sourceEvidence?.match(/^(السطر المقروء:|Line read:)/))
         ))),
       ],
     }));
     // The raw number of unconfirmed readings (often 100+ line totals and labels) only alarms; say what to do instead.
     const flagged = fresh.filter((i) => i.reviewStatus === "needs_review").length;
-    const n = fresh.length === 1 ? "بند واحد" : fresh.length === 2 ? "بندان" : `${fresh.length} بنود`;
-    return `أُضيف ${n} من الجداول والمخططات.${flagged ? ` ${flagged} منها «يحتاج مراجعة»: قراءة ناقصة أو مبنية على افتراض، والسبب مكتوب تحت البند.` : ""}${ocrLabels ? ` تم التقاط ${ocrLabels} رقم مطبوع.` : ""}${ocrFailures ? ` تعذرت قراءة النص في ${ocrFailures} لوحة.` : ""} ${det.source.length ? `قرأت من المخطط: ${det.source.join(' و ')}.` : ''} ما لم يُضف (أطوال خطوط وعلامات غير مؤكدة) تجده في «راجع» إن احتجته.`;
+    const n = fresh.length === 1 ? tr("بند واحد") : fresh.length === 2 ? tr("بندان") : tr("{0} بنود", [fresh.length]);
+    return tr("أُضيف {0} من الجداول والمخططات.{1}{2}{3} {4} ما لم يُضف (أطوال خطوط وعلامات غير مؤكدة) تجده في «راجع» إن احتجته.", [n, flagged ? tr(" {0} منها «يحتاج مراجعة»: قراءة ناقصة أو مبنية على افتراض، والسبب مكتوب تحت البند.", [flagged]) : "", ocrLabels ? tr(" تم التقاط {0} رقم مطبوع.", [ocrLabels]) : "", ocrFailures ? tr(" تعذرت قراءة النص في {0} لوحة.", [ocrFailures]) : "", det.source.length ? tr("قرأت من المخطط: {0}.", [det.source.join(tr(" و "))]) : '']);
   };
 
   // Reverse Link: Inspect a takeoff item on its blueprint
@@ -735,11 +736,11 @@ export default function App() {
     setDrawingOpen(false);
     setTab(openInViewerRef.current ? "viewer" : "items");
     openInViewerRef.current = false;
-    setNotice(newSheets.length > 1 ? `جارٍ قراءة ${newSheets.length} لوحات وحصر الكميات…` : "جارٍ قراءة المخطط وحصر الكميات…");
+    setNotice(newSheets.length > 1 ? tr("جارٍ قراءة {0} لوحات وحصر الكميات…", [newSheets.length]) : tr("جارٍ قراءة المخطط وحصر الكميات…"));
     setReadMsg("");
     let msg: string;
     try { msg = await autoTakeoffAll(undefined, newSheets); }
-    catch { msg = "تعذرت قراءة المخطط آلياً. اضغط «راجع» لاختيار الكميات بنفسك."; }
+    catch { msg = tr("تعذرت قراءة المخطط آلياً. اضغط «راجع» لاختيار الكميات بنفسك."); }
     setNotice(null);
     setReadMsg(msg); // stays above the table until the next read
   };
@@ -756,8 +757,8 @@ export default function App() {
       const lines = takeoffItems.filter((i) => drop.has(i.sheetId));
       const priced = lines.filter((i) => i.unitPrice > 0).length;
       const ok = window.confirm(
-        `الملف «${same[0].fileName}» مرفوع من قبل في هذا المشروع (${same.length} لوحة، ${lines.length} بند${priced ? `، منها ${priced} مسعّر` : ""}).\n\n` +
-        `موافق: استبدال النسخة القديمة وبنودها بهذه وإعادة القراءة.\nإلغاء: عدم إضافة الملف مرة ثانية.`
+        tr("الملف «{0}» مرفوع من قبل في هذا المشروع ({1} لوحة، {2} بند{3}).\n\n", [same[0].fileName, same.length, lines.length, priced ? tr("، منها {0} مسعّر", [priced]) : ""]) +
+        tr("موافق: استبدال النسخة القديمة وبنودها بهذه وإعادة القراءة.\nإلغاء: عدم إضافة الملف مرة ثانية.")
       );
       if (!ok) return null;
     }
@@ -792,14 +793,14 @@ export default function App() {
     const now = new Date().toISOString();
     const stamped = items.map((it) => {
       const status: ReviewStatus = it.reviewStatus || "extracted";
-      return { ...it, sheetCode: newSheet.code, reviewStatus: status, auditLog: [{ timestamp: now, action: "قراءة نموذج إنشائي", newQty: it.quantity, status }] };
+      return { ...it, sheetCode: newSheet.code, reviewStatus: status, auditLog: [{ timestamp: now, action: tr("قراءة نموذج إنشائي"), newQty: it.quantity, status }] };
     });
     updateActiveProject((p) => ({
       ...p,
       sheets: [...p.sheets.filter((s) => !settled.drop.has(s.id)), newSheet],
       takeoffItems: [...stamped, ...p.takeoffItems.filter((i) => !settled.drop.has(i.sheetId))],
     }));
-    logBulk(stamped, takeoffItems.filter((i) => settled.drop.has(i.sheetId)), "items.extracted", "استُبدل بقراءة نموذج إنشائي");
+    logBulk(stamped, takeoffItems.filter((i) => settled.drop.has(i.sheetId)), "items.extracted", tr("استُبدل بقراءة نموذج إنشائي"));
     setActiveSheetId(newSheet.id);
     setItemsAllSheets(true);
     setDrawingOpen(false);
@@ -826,7 +827,7 @@ export default function App() {
     const target = sheets.find((s) => s.id === sheetId);
     const linkedCount = takeoffItems.filter((i) => i.sheetId === sheetId).length;
     const ok = window.confirm(
-      `هل أنت متأكد من حذف اللوحة "${target?.code || ""}"؟ سيتم حذف (${linkedCount}) بند مرتبط بها (يمكنك التراجع لاحقاً من زر تراجع).`
+      tr("هل أنت متأكد من حذف اللوحة \"{0}\"؟ سيتم حذف ({1}) بند مرتبط بها (يمكنك التراجع لاحقاً من زر تراجع).", [target?.code || "", linkedCount])
     );
     if (!ok) return;
 
@@ -902,11 +903,11 @@ export default function App() {
       extractionSource: "manual_pin",
       reviewStatus: "needs_review",
       sourceEvidence: currentSheet.calibration
-        ? `قياس مباشر بمقياس معاير (${currentSheet.calibration.referenceMeters} م)`
-        : "قياس مباشر على المخطط",
+        ? tr("قياس مباشر بمقياس معاير ({0} م)", [currentSheet.calibration.referenceMeters])
+        : tr("قياس مباشر على المخطط"),
       notes: currentSheet.calibration
-        ? `مقاس بمقياس معاير (${currentSheet.calibration.referenceMeters} م مرجعي)`
-        : "مقاس مباشرة على المخطط (يفضل معايرة المقياس للتحقق)",
+        ? tr("مقاس بمقياس معاير ({0} م مرجعي)", [currentSheet.calibration.referenceMeters])
+        : tr("مقاس مباشرة على المخطط (يفضل معايرة المقياس للتحقق)"),
     });
   };
 
@@ -948,7 +949,7 @@ export default function App() {
     const copy: ProjectRecord = {
       ...src,
       id: `prj-copy-${Date.now()}`,
-      metadata: { ...src.metadata, projectName: `${src.metadata.projectName} (نسخة)` },
+      metadata: { ...src.metadata, projectName: tr("{0} (نسخة)", [src.metadata.projectName]) },
       updatedAt: new Date().toISOString(),
       schemaVersion: PROJECT_SCHEMA_VERSION,
     };
@@ -966,14 +967,14 @@ export default function App() {
     const all = p.takeoffItems.filter(isExportable);
     const items = (chosen ?? p.takeoffItems).filter(isExportable);
     if (!items.length) {
-      window.alert("لا توجد بنود حصر لتصديرها. أضف الكميات أو اقرأ اللوحات أولاً، ثم أعد تصدير Excel.");
+      window.alert(tr("لا توجد بنود حصر لتصديرها. أضف الكميات أو اقرأ اللوحات أولاً، ثم أعد تصدير Excel."));
       return;
     }
     let bytes: Uint8Array;
     try {
       bytes = buildBoqWorkbookBytes(p.metadata, p.sheets, items, company);
     } catch (e) {
-      notify("تعذّر إنشاء ملف Excel: " + String((e as { message?: string })?.message || e), true);
+      notify(tr("تعذّر إنشاء ملف Excel: ") + String((e as { message?: string })?.message || e), true);
       return;
     }
     const now = new Date();
@@ -993,7 +994,7 @@ export default function App() {
       });
       await saveProjectFile(p.id, id, dataUrl);
     } catch {
-      notify("نُزّل الجدول، لكن تعذّر حفظ نسخة منه على هذا الجهاز.", true);
+      notify(tr("نُزّل الجدول، لكن تعذّر حفظ نسخة منه على هذا الجهاز."), true);
       return;
     }
     const table: SavedTable = {
@@ -1005,7 +1006,7 @@ export default function App() {
   };
   const downloadTable = async (projectId: string, t: SavedTable) => {
     const url = await loadProjectFile(projectId, t.id).catch(() => null);
-    if (!url) { notify(`لم يُعثر على «${t.name}» على هذا الجهاز.`, true); return; }
+    if (!url) { notify(tr("لم يُعثر على «{0}» على هذا الجهاز.", [t.name]), true); return; }
     void saveBlob(await (await fetch(url)).blob(), t.name);
   };
   const deleteTable = (projectId: string, t: SavedTable) => {
@@ -1050,10 +1051,10 @@ export default function App() {
 
   if (!storageReady) {
     return (
-      <div className="min-h-screen flex items-center justify-center text-slate-600" style={{ background: "var(--paper)" }} dir="rtl" role="status">
+      <div className="min-h-screen flex items-center justify-center text-slate-600" style={{ background: "var(--paper)" }} dir={dir()} role="status">
         <div className="flex flex-col items-center gap-4 qto-fade-in">
           <div className="qto-spinner" aria-hidden="true" />
-          <span className="text-sm">جارٍ فتح مشاريعك…</span>
+          <span className="text-sm">{tr("جارٍ فتح مشاريعك…")}</span>
         </div>
       </div>
     );
@@ -1072,7 +1073,7 @@ export default function App() {
   const approvedSubtotal = buildQuotation(takeoffItems.filter((i) => i.reviewStatus === "approved" || !!i.isVerified), metadata.taxRate).subtotal;
 
   return (
-    <div className="app-shell min-h-screen text-slate-900 flex flex-col font-sans" dir="rtl">
+    <div className="app-shell min-h-screen text-slate-900 flex flex-col font-sans" dir={dir()}>
       <SideNav
         tab={navTab}
         onTab={(t) => {
@@ -1085,7 +1086,7 @@ export default function App() {
         onSettings={() => setIsSettingsOpen(true)}
       />
 
-      <main key={tab} className="flex-1 w-full md:pr-64 pt-4 pb-28 md:pb-10 qto-view-in print:p-0">
+      <main key={tab} className="flex-1 w-full md:ps-64 pt-4 pb-28 md:pb-10 qto-view-in print:p-0">
         <div className={`mx-auto w-full px-4 md:px-8 md:pt-4 ${tab === "home" || tab === "sheets" || tab === "contract" || tab === "phases" ? "max-w-3xl" : tab === "projects" ? "max-w-4xl" : "max-w-3xl md:max-w-6xl"}`}>
           {tab === "projects" && (
             <ProjectsScreen
@@ -1143,10 +1144,10 @@ export default function App() {
           {tab === "viewer" && !viewerSheet && (
             <div className="mt-10 flex flex-col items-center gap-4 rounded-3xl border border-dashed border-slate-300 px-6 py-12 text-center">
               <DraftingCompass className="h-12 w-12 text-teal-600" />
-              <h1 className="text-xl font-extrabold text-slate-900">عارض المخططات</h1>
-              <p className="max-w-sm text-[14px] font-semibold leading-7 text-slate-500">افتح ملف أوتوكاد DWG أو DXF أو لوحة PDF: تراه بخلفية داكنة كبرامج الأوتوكاد، بطبقاته وإحداثياته، وتقيس وتعدّ عليه مباشرة.</p>
+              <h1 className="text-xl font-extrabold text-slate-900">{tr("عارض المخططات")}</h1>
+              <p className="max-w-sm text-[14px] font-semibold leading-7 text-slate-500">{tr("افتح ملف أوتوكاد DWG أو DXF أو لوحة PDF: تراه بخلفية داكنة كبرامج الأوتوكاد، بطبقاته وإحداثياته، وتقيس وتعدّ عليه مباشرة.")}</p>
               <button onClick={() => { openInViewerRef.current = true; setIsUploadOpen(true); }} className="qto-cta flex h-12 items-center gap-2 rounded-xl px-6 text-[15px]">
-                <FolderOpen className="h-5 w-5" /> فتح ملف
+                <FolderOpen className="h-5 w-5" /> {tr("فتح ملف")}
               </button>
             </div>
           )}
@@ -1174,7 +1175,7 @@ export default function App() {
             <SheetsScreen
               sheets={sheets.filter((x) => x.fileName !== "لم يتم رفع ملف بعد")}
               items={takeoffItems}
-              currencySymbol={metadata.currencySymbol}
+              currencySymbol={td(metadata.currencySymbol)}
               onOpen={(id) => {
                 setActiveSheetId(id);
                 setTab("viewer");
@@ -1208,7 +1209,7 @@ export default function App() {
               {currentSheet && (
                 <TakeoffTable
                   sheet={itemsAllSheets && sheets.length > 1
-                    ? { ...currentSheet, code: "الكل", title: metadata.projectName || "كل اللوحات", fileName: `${sheets.length} لوحة` }
+                    ? { ...currentSheet, code: tr("الكل"), title: metadata.projectName || tr("كل اللوحات"), fileName: tr("{0} لوحة", [sheets.length]) }
                     : currentSheet}
                   combined={itemsAllSheets && sheets.length > 1}
                   items={itemsAllSheets ? takeoffItems : currentSheetItems}
@@ -1216,7 +1217,7 @@ export default function App() {
                   onUpdateItem={handleUpdateItem}
                   onDeleteItem={handleDeleteItem}
                   onDeleteMany={handleDeleteMany}
-                  currencySymbol={metadata.currencySymbol}
+                  currencySymbol={td(metadata.currencySymbol)}
                   onOpenVisualSearch={openVisualSearch}
                   onOpenExtractionModal={openExtraction}
                   onInspectItemOnSheet={handleInspectItemOnSheet}
@@ -1231,8 +1232,8 @@ export default function App() {
           {tab === "price" && (
             <div className="flex flex-col gap-4">
               <header className="pt-1">
-                <h1 className="text-[26px] leading-tight font-extrabold text-slate-900">التسعير</h1>
-                <p className="mt-0.5 text-[13px] text-slate-500 font-semibold">أسعار الوحدات والإجماليات وعرض السعر</p>
+                <h1 className="text-[26px] leading-tight font-extrabold text-slate-900">{tr("التسعير")}</h1>
+                <p className="mt-0.5 text-[13px] text-slate-500 font-semibold">{tr("أسعار الوحدات والإجماليات وعرض السعر")}</p>
               </header>
               <BOQView
                 metadata={metadata}
@@ -1279,7 +1280,7 @@ export default function App() {
               allItems={takeoffItems}
               focusedId={focusedItem?.id}
               onSelect={handleInspectItemOnSheet}
-              onSetStatus={(it, st) => handleUpdateItemStatus(it, st, st === "rejected" ? undefined : "من لوحة المخطط")}
+              onSetStatus={(it, st) => handleUpdateItemStatus(it, st, st === "rejected" ? undefined : tr("من لوحة المخطط"))}
               onDetails={setHistoryItem}
             />
           }

@@ -3,8 +3,11 @@ import { Candidate } from "./candidate";
 import { kgPerMetre } from "../utils/steelWeights";
 import { purlinKgPerMetre } from "../utils/purlinLines";
 import { RULES, r2 as rr2, basePlateKg, anchorBoltKg, pedestalM3, bracingMetres } from "./steelRules";
+import { t as tr } from "../i18n";
 
 const STEEL_CAT = "أعمال الهياكل المعدنية والهناجر";
+/** A stored category (data): shown in English at display time, never translated here. */
+const CONCRETE_CAT = "أعمال الخرسانة"; // i18n-keep
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
 const textsOf = (s: BlueprintSheet) => (s.visualTokens || []).filter((t) => t.source === "pdf_text").map((t) => t.text.trim());
@@ -46,7 +49,7 @@ export function steelTonnage(
   const line = (sheetId: string, c: Candidate) => lines.push({ sheetId, cand: c });
   const pedestals = counted.flatMap((q) => q.cands).filter((c) => /^mrk-PD/.test(c.id)).map((c) => c.quantity);
   const anchors = counted.filter((x) => x.cands.some((c) => /^mrk-col-/.test(c.id) && c.selected));
-  const NAMES = ["", "المبنى الثاني", "المبنى الثالث", "المبنى الرابع"];
+  const NAMES = ["", tr("المبنى الثاني"), tr("المبنى الثالث"), tr("المبنى الرابع")];
 
   // Purlin spacing measured on the first building that has a drawn family; later buildings reuse it as an estimate.
   let measuredSpacing: number | null = null;
@@ -58,13 +61,13 @@ export function steelTonnage(
     let levels: { eave: number; ridge: number } | null = null;
     for (const w of window) { levels = readLevels([w]); if (levels) break; }
     levels = levels || readLevels(sheets);
-    if (!levels) { notes.push(`لا مناسيب ارتفاع مكتوبة (+8000 …) قرب لوحة ${code(x.sheetId)}: بقيت أعمدتها بالعدد.`); return; }
+    if (!levels) { notes.push(tr("لا مناسيب ارتفاع مكتوبة (+8000 …) قرب لوحة {0}: بقيت أعمدتها بالعدد.", [code(x.sheetId)])); return; }
     const { eave, ridge } = levels;
     // A sheet with a mezzanine plan: the lowest level is the mezzanine slab, so columns run to the top level and the
     // envelope shape is unknown.
     const mezz = !!sheet0 && textsOf(sheet0).some((q) => /MEZZANINE/i.test(q));
     const colH = mezz ? ridge : eave;
-    const bname = bi === 0 ? "" : NAMES[bi] || `المبنى ${bi + 1}`;
+    const bname = bi === 0 ? "" : NAMES[bi] || tr("المبنى {0}", [bi + 1]);
     const tag = bi === 0 ? "" : `-b${bi + 1}`;
     const sheet = sheets.find((q) => q.id === x.sheetId);
     const size = sheet ? overall(sheet) : null;
@@ -79,12 +82,12 @@ export function steelTonnage(
       const tons = r2((c.quantity * colH * kg) / 1000);
       replaced.push({ sheetId: x.sheetId, id: c.id });
       line(x.sheetId, {
-        id: `stl-col-${sec}${tag}`, description: `حديد أعمدة ${sec} (${c.quantity} عمود${bname ? "، " + bname : ""})`,
+        id: `stl-col-${sec}${tag}`, description: tr("حديد أعمدة {0} ({1} عمود{2})", [sec, c.quantity, bname ? tr("، ") + bname : ""]),
         category: STEEL_CAT, dim: "count", unit: "طن", quantity: tons, count: 1, sources: ["mark"], confidence: "medium", selected: true, review: true,
-        evidence: `عدد الأعمدة ${c.quantity} من مخطط براغي التثبيت ${code(x.sheetId)}، ${mezz ? "أعلى منسوب" : "ارتفاع الحافة"} +${colH * 1000} من الواجهة، ووزن ${sec} القياسي ${kg} كجم/م`,
-        checks: [bi === 0 ? "طول العمود = منسوب الحافة؛ تُنقص الصفائح والوصلات"
-          : `أعمدة اللوحة ${total}${pedestals.length ? ` وأعناق القواعد المقروءة في الملف ${pedestals.join(" و")}` : ""}: إن اختلفت فقد تكون قواعد هذا المبنى في لوحة غير مرفوعة. ${mezz ? "فيه ميزانين: الطول أعلى منسوب مكتوب والأعمدة قد تُقسَم عند الميزانين" : "طول العمود = منسوب الحافة"}`],
-        formula: `${c.quantity} × ${colH} × ${kg} ÷ 1000`, layer: "أعمدة",
+        evidence: tr("عدد الأعمدة {0} من مخطط براغي التثبيت {1}، {2} +{3} من الواجهة، ووزن {4} القياسي {5} كجم/م", [c.quantity, code(x.sheetId), mezz ? tr("أعلى منسوب") : tr("ارتفاع الحافة"), colH * 1000, sec, kg]),
+        checks: [bi === 0 ? tr("طول العمود = منسوب الحافة؛ تُنقص الصفائح والوصلات")
+          : tr("أعمدة اللوحة {0}{1}: إن اختلفت فقد تكون قواعد هذا المبنى في لوحة غير مرفوعة. {2}", [total, pedestals.length ? tr(" وأعناق القواعد المقروءة في الملف {0}", [pedestals.join(tr(" و"))]) : "", mezz ? tr("فيه ميزانين: الطول أعلى منسوب مكتوب والأعمدة قد تُقسَم عند الميزانين") : tr("طول العمود = منسوب الحافة")])],
+        formula: `${c.quantity} × ${colH} × ${kg} ÷ 1000`, layer: tr("أعمدة"),
       });
     }
 
@@ -102,11 +105,11 @@ export function steelTonnage(
       if (best && kg) {
         replaced.push({ sheetId: x.sheetId, id: "mrk-frames" });
         line(x.sheetId, {
-          id: `stl-rafters${tag}`, description: `حديد رفترات الجملونات ${best[0]} (${frames.quantity} إطار)`,
+          id: `stl-rafters${tag}`, description: tr("حديد رفترات الجملونات {0} ({1} إطار)", [best[0], frames.quantity]),
           category: STEEL_CAT, dim: "count", unit: "طن", quantity: r2((frames.quantity * 2 * slope * kg) / 1000), count: 1, sources: ["mark"], confidence: "medium", selected: true, review: true,
-          evidence: `${frames.quantity} إطاراً، العرض ${size.W} م والقمة +${ridge * 1000} والحافة +${eave * 1000} من الواجهة، والمقطع الأكثر كتابة على لوحات السقف ${best[0]} (${best[1]} مرة)`,
-          checks: ["قد يختلف مقطع الرفتر عند الركبة (Haunch) أو القمة؛ راجع مقاطع الإطار في لوحة التفاصيل"],
-          formula: `${frames.quantity} × 2 × ${r2(slope)} × ${kg} ÷ 1000`, layer: "جملونات",
+          evidence: tr("{0} إطاراً، العرض {1} م والقمة +{2} والحافة +{3} من الواجهة، والمقطع الأكثر كتابة على لوحات السقف {4} ({5} مرة)", [frames.quantity, size.W, ridge * 1000, eave * 1000, best[0], best[1]]),
+          checks: [tr("قد يختلف مقطع الرفتر عند الركبة (Haunch) أو القمة؛ راجع مقاطع الإطار في لوحة التفاصيل")],
+          formula: `${frames.quantity} × 2 × ${r2(slope)} × ${kg} ÷ 1000`, layer: tr("جملونات"),
         });
       }
     }
@@ -125,59 +128,59 @@ export function steelTonnage(
         else if (measuredSpacing) n = Math.round(size.W / measuredSpacing) + 1;
         nPurlins = n;
         if (n > 0) line(x.sheetId, {
-          id: `stl-purlins${bi === 0 ? "" : "-b" + (bi + 1)}`, description: `حديد مدادات ${tag} (${n} خط${bname ? "، " + bname : ""})`,
+          id: `stl-purlins${bi === 0 ? "" : "-b" + (bi + 1)}`, description: tr("حديد مدادات {0} ({1} خط{2})", [tag, n, bname ? tr("، ") + bname : ""]),
           category: STEEL_CAT, dim: "count", unit: "طن", quantity: r2((n * size.L * kgz) / 1000), count: 1, sources: ["mark"], confidence: measured ? "medium" : "low", selected: measured, review: true,
           evidence: measured
-            ? `خطوط المدادات المرسومة على مخطط السقف ${code(planSheet!.id)}: ${n} خطاً متوازياً بتباعد منتظم، تمتد بطول المبنى ${size.L} م، ووزن ${tag} حسب أبعاد القطاع ${kgz} كجم/م`
-            : `لا خطوط مدادات مرسومة على لوحات هذا المبنى: العدد تقدير ${n} خطاً بنفس تباعد المبنى الأول (≈${r2(measuredSpacing || 0)} م) على عرض ${size.W} م`,
-          checks: [measured ? "لا يشمل التراكب عند الإطارات ولا مدادات الحواف إن كانت خارج العائلة المنتظمة" : "تقدير غير مقروء من المخطط، فراجع عدد الخطوط ثم حدّد البند"],
-          formula: `${n} × ${size.L} × ${kgz} ÷ 1000`, layer: "مدادات",
+            ? tr("خطوط المدادات المرسومة على مخطط السقف {0}: {1} خطاً متوازياً بتباعد منتظم، تمتد بطول المبنى {2} م، ووزن {3} حسب أبعاد القطاع {4} كجم/م", [code(planSheet!.id), n, size.L, tag, kgz])
+            : tr("لا خطوط مدادات مرسومة على لوحات هذا المبنى: العدد تقدير {0} خطاً بنفس تباعد المبنى الأول (≈{1} م) على عرض {2} م", [n, r2(measuredSpacing || 0), size.W]),
+          checks: [measured ? tr("لا يشمل التراكب عند الإطارات ولا مدادات الحواف إن كانت خارج العائلة المنتظمة") : tr("تقدير غير مقروء من المخطط، فراجع عدد الخطوط ثم حدّد البند")],
+          formula: `${n} × ${size.L} × ${kgz} ÷ 1000`, layer: tr("مدادات"),
         });
       }
     }
     if (size && !mezz) {
       const roofArea = r2(2 * size.L * slope);
       line(x.sheetId, {
-        id: `stl-roofclad${tag}`, description: bname ? `تكسية سقف ${bname} (الشنكو)` : "تكسية السقف (الشنكو)",
+        id: `stl-roofclad${tag}`, description: bname ? tr("تكسية سقف {0} (الشنكو)", [bname]) : tr("تكسية السقف (الشنكو)"),
         category: STEEL_CAT, dim: "area", unit: "م²", quantity: roofArea, sources: ["mark"], confidence: "medium", selected: true, review: true,
-        evidence: `الطول ${size.L} م والعرض ${size.W} م من أبعاد المخطط، والحافة +${eave * 1000} والقمة +${ridge * 1000} من الواجهة؛ سقف بمنحدرين متماثلين بلا خصم فتحات أو بروز`,
-        checks: ["الجدران بلوك فلا تكسية جدران؛ أضف الجدران المكسوة من حاسبة التكسية إن وجدت"],
-        formula: `2 × ${size.L} × ${r2(slope)}`, layer: "تكسية",
+        evidence: tr("الطول {0} م والعرض {1} م من أبعاد المخطط، والحافة +{2} والقمة +{3} من الواجهة؛ سقف بمنحدرين متماثلين بلا خصم فتحات أو بروز", [size.L, size.W, eave * 1000, ridge * 1000]),
+        checks: [tr("الجدران بلوك فلا تكسية جدران؛ أضف الجدران المكسوة من حاسبة التكسية إن وجدت")],
+        formula: `2 × ${size.L} × ${r2(slope)}`, layer: tr("تكسية"),
       });
       // Gross wall area of the envelope (two long sides to the eave, two gables up to the ridge); openings unknown.
       const rise = ridge - eave;
       const walls = r2(2 * size.L * eave + 2 * (size.W * eave + 0.5 * size.W * rise));
       line(x.sheetId, {
-        id: `stl-blockwalls${tag}`, description: bname ? `جدران بلوك ${bname} (إجمالي قبل خصم الفتحات)` : "جدران بلوك (إجمالي قبل خصم الفتحات)",
+        id: `stl-blockwalls${tag}`, description: bname ? tr("جدران بلوك {0} (إجمالي قبل خصم الفتحات)", [bname]) : tr("جدران بلوك (إجمالي قبل خصم الفتحات)"),
         category: "أعمال المباني والبلوك", dim: "area", unit: "م²", quantity: walls, sources: ["mark"], confidence: "low", selected: false, review: true,
-        evidence: `محيط المبنى × ارتفاع الحافة +${eave * 1000} مع جملونات الجبهتين حتى القمة +${ridge * 1000}، من الطول ${size.L} م والعرض ${size.W} م`,
-        checks: ["الفتحات (أبواب ونوافذ وبوابات) غير محسومة فلا تُخصم، والجدران قد تكون جزئية الارتفاع؛ حدّد البند بعد المراجعة"],
-        formula: `2 × ${size.L} × ${eave} + 2 × (${size.W} × ${eave} + ½ × ${size.W} × ${r2(rise)})`, layer: "جدران",
+        evidence: tr("محيط المبنى × ارتفاع الحافة +{0} مع جملونات الجبهتين حتى القمة +{1}، من الطول {2} م والعرض {3} م", [eave * 1000, ridge * 1000, size.L, size.W]),
+        checks: [tr("الفتحات (أبواب ونوافذ وبوابات) غير محسومة فلا تُخصم، والجدران قد تكون جزئية الارتفاع؛ حدّد البند بعد المراجعة")],
+        formula: `2 × ${size.L} × ${eave} + 2 × (${size.W} × ${eave} + ½ × ${size.W} × ${r2(rise)})`, layer: tr("جدران"),
       });
       line(x.sheetId, {
-        id: `stl-blockwalls-net${tag}`, description: bname ? `جدران بلوك عادي ${bname} (صافي بعد خصم الفتحات ${RULES.openingsPct}٪)` : `جدران بلوك عادي (صافي بعد خصم الفتحات ${RULES.openingsPct}٪)`,
+        id: `stl-blockwalls-net${tag}`, description: bname ? tr("جدران بلوك عادي {0} (صافي بعد خصم الفتحات {1}٪)", [bname, RULES.openingsPct]) : tr("جدران بلوك عادي (صافي بعد خصم الفتحات {0}٪)", [RULES.openingsPct]),
         category: "أعمال المباني والبلوك", dim: "area", unit: "م²", quantity: r2(walls * (1 - RULES.openingsPct / 100)), sources: ["mark"], confidence: "low", selected: false, review: true,
-        evidence: `الإجمالي ${walls} م² ناقص نسبة فتحات تقديرية ${RULES.openingsPct}٪ (أبواب وبوابات ونوافذ)`, checks: ["النسبة تقديرية؛ عدّلها حسب الفتحات الفعلية"],
-        formula: `${walls} × (1 − ${RULES.openingsPct}٪)`, layer: "جدران",
+        evidence: tr("الإجمالي {0} م² ناقص نسبة فتحات تقديرية {1}٪ (أبواب وبوابات ونوافذ)", [walls, RULES.openingsPct]), checks: [tr("النسبة تقديرية؛ عدّلها حسب الفتحات الفعلية")],
+        formula: tr("{0} × (1 − {1}٪)", [walls, RULES.openingsPct]), layer: tr("جدران"),
       });
       line(x.sheetId, {
-        id: `stl-blockwalls-ins${tag}`, description: bname ? `جدران طابوق معزول ${bname} (صافي بعد خصم الفتحات ${RULES.openingsPct}٪)` : `جدران طابوق معزول (صافي بعد خصم الفتحات ${RULES.openingsPct}٪)`,
+        id: `stl-blockwalls-ins${tag}`, description: bname ? tr("جدران طابوق معزول {0} (صافي بعد خصم الفتحات {1}٪)", [bname, RULES.openingsPct]) : tr("جدران طابوق معزول (صافي بعد خصم الفتحات {0}٪)", [RULES.openingsPct]),
         category: "أعمال المباني والبلوك", dim: "area", unit: "م²", quantity: r2(walls * (1 - RULES.openingsPct / 100)), sources: ["mark"], confidence: "low", selected: false, review: true,
-        evidence: `نفس مساحة الجدران الصافية؛ فعّل هذا البند بدل «بلوك عادي» أو قسّم المساحة بينهما حسب الجدران المعزولة`,
-        checks: ["لا يُحتسب مع البلوك العادي لنفس الجدار؛ عدّل الكمية لتطابق الجدران المعزولة فقط"], formula: `${walls} × (1 − ${RULES.openingsPct}٪)`, layer: "جدران",
+        evidence: tr("نفس مساحة الجدران الصافية؛ فعّل هذا البند بدل «بلوك عادي» أو قسّم المساحة بينهما حسب الجدران المعزولة"),
+        checks: [tr("لا يُحتسب مع البلوك العادي لنفس الجدار؛ عدّل الكمية لتطابق الجدران المعزولة فقط")], formula: tr("{0} × (1 − {1}٪)", [walls, RULES.openingsPct]), layer: tr("جدران"),
       });
       line(x.sheetId, {
-        id: `stl-wallclad${tag}`, description: bname ? `تكسية جدران ${bname} (الشنكو) إن كانت الجدران مكسوّة` : "تكسية الجدران (الشنكو) إن كانت الجدران مكسوّة",
+        id: `stl-wallclad${tag}`, description: bname ? tr("تكسية جدران {0} (الشنكو) إن كانت الجدران مكسوّة", [bname]) : tr("تكسية الجدران (الشنكو) إن كانت الجدران مكسوّة"),
         category: STEEL_CAT, dim: "area", unit: "م²", quantity: r2(walls * (1 - RULES.openingsPct / 100)), sources: ["mark"], confidence: "low", selected: false, review: true,
-        evidence: `نفس مساحة الجدران الصافية (${walls} م² ناقص ${RULES.openingsPct}٪ فتحات)؛ فعّل هذا البند وألغِ جدران البلوك إذا كانت الجدران ألواح شنكو`,
-        checks: ["لا يُحتسب مع جدران البلوك لنفس الجدار"], formula: `${walls} × (1 − ${RULES.openingsPct}٪)`, layer: "تكسية",
+        evidence: tr("نفس مساحة الجدران الصافية ({0} م² ناقص {1}٪ فتحات)؛ فعّل هذا البند وألغِ جدران البلوك إذا كانت الجدران ألواح شنكو", [walls, RULES.openingsPct]),
+        checks: [tr("لا يُحتسب مع جدران البلوك لنفس الجدار")], formula: tr("{0} × (1 − {1}٪)", [walls, RULES.openingsPct]), layer: tr("تكسية"),
       });
     }
 
     // ---- Rule-based items (not printed on the drawing): computed by the estimator's method, never pre-selected ----
     const R = RULES;
     const est = (id: string, description: string, category: string, unit: string, quantity: number, formula: string, evidence: string, layer: string, dim: "count" | "area" | "volume" | "length" = "count") =>
-      line(x.sheetId, { id: id + tag, description: bname ? `${description} (${bname})` : description, category, dim, unit, quantity: rr2(quantity), count: 1, sources: ["mark"], confidence: "low", selected: false, review: true, evidence, checks: ["تقدير بطريقة حساب المقاول وليس قراءة من المخطط؛ عدّل المعاملات أو تجاهله إن عندك قائمة مواد"], formula, layer } as Candidate);
+      line(x.sheetId, { id: id + tag, description: bname ? `${description} (${bname})` : description, category, dim, unit, quantity: rr2(quantity), count: 1, sources: ["mark"], confidence: "low", selected: false, review: true, evidence, checks: [tr("تقدير بطريقة حساب المقاول وليس قراءة من المخطط؛ عدّل المعاملات أو تجاهله إن عندك قائمة مواد")], formula, layer } as Candidate);
     // Columns by section (the heaviest section is taken as the portal-frame column).
     const secs = cols.map((c) => ({ sec: c.id.replace(/^mrk-col-/, ""), n: c.quantity })).filter((c) => kgPerMetre(c.sec));
     const main = secs.sort((a, b) => (kgPerMetre(b.sec) || 0) - (kgPerMetre(a.sec) || 0))[0];
@@ -185,8 +188,8 @@ export function steelTonnage(
     if (main && size && !mezz && !frames && main.n >= 4) {
       const kg = kgPerMetre(main.sec)!;
       const fr = Math.floor(main.n / 2);
-      est(`stl-rafters-est`, `حديد رفترات ${main.sec} (${fr} إطار، تقدير)`, STEEL_CAT, "طن", (fr * 2 * slope * kg) / 1000,
-        `${fr} × 2 × ${rr2(slope)} × ${kg} ÷ 1000`, `عدد الأعمدة ${main.sec} = ${main.n} فكل عمودين إطار، وطول الرفتر من عرض المبنى ${size.W} م والمناسيب +${eave * 1000}/+${ridge * 1000}؛ مقطع الرفتر = مقطع العمود`, "جملونات", "count");
+      est(`stl-rafters-est`, tr("حديد رفترات {0} ({1} إطار، تقدير)", [main.sec, fr]), STEEL_CAT, "طن", (fr * 2 * slope * kg) / 1000,
+        `${fr} × 2 × ${rr2(slope)} × ${kg} ÷ 1000`, tr("عدد الأعمدة {0} = {1} فكل عمودين إطار، وطول الرفتر من عرض المبنى {2} م والمناسيب +{3}/+{4}؛ مقطع الرفتر = مقطع العمود", [main.sec, main.n, size.W, eave * 1000, ridge * 1000]), tr("جملونات"), "count");
     }
     const bays = frames ? frames.quantity - 1 : main && main.n >= 4 ? Math.floor(main.n / 2) - 1 : 0;
     if (size && !mezz && bays >= 2) {
@@ -195,10 +198,10 @@ export function steelTonnage(
       const shsKg = shsTag ? kgPerMetre(shsTag.replace(/\s/g, "")) : null;
       const bkg = shsKg || R.braceKgPerM;
       const bname2 = shsKg ? shsTag!.toUpperCase() : "Ø20";
-      est("stl-bracing", `حديد تكتيف سقف وجدران ${bname2} (${bm.nb} باي مكتّف)`, STEEL_CAT, "طن", ((bm.roofDiag + bm.wallDiag) * bkg) / 1000,
-        `(${rr2(bm.roofDiag)} + ${rr2(bm.wallDiag)}) × ${bkg} ÷ 1000`, `X في كل باي طرفي وكل ${R.braceEveryBays} بايات: ${bm.nb} باي، طول الباي ${rr2(bm.bay)} م`, "تكتيف");
-      est("stl-sagrods", `حديد قضبان تعليق المدادات Ø12 (${bm.rows} صف/باي)`, STEEL_CAT, "طن", (bm.sag * R.sagRodKgPerM) / 1000,
-        `${bays} باي × ${bm.rows} × 2 × ${rr2(slope)} × 1.05 × ${R.sagRodKgPerM} ÷ 1000`, `صف إلى صفين في كل باي على المنحدرين`, "قضبان");
+      est("stl-bracing", tr("حديد تكتيف سقف وجدران {0} ({1} باي مكتّف)", [bname2, bm.nb]), STEEL_CAT, "طن", ((bm.roofDiag + bm.wallDiag) * bkg) / 1000,
+        `(${rr2(bm.roofDiag)} + ${rr2(bm.wallDiag)}) × ${bkg} ÷ 1000`, tr("X في كل باي طرفي وكل {0} بايات: {1} باي، طول الباي {2} م", [R.braceEveryBays, bm.nb, rr2(bm.bay)]), tr("تكتيف"));
+      est("stl-sagrods", tr("حديد قضبان تعليق المدادات Ø12 ({0} صف/باي)", [bm.rows]), STEEL_CAT, "طن", (bm.sag * R.sagRodKgPerM) / 1000,
+        tr("{0} باي × {1} × 2 × {2} × 1.05 × {3} ÷ 1000", [bays, bm.rows, rr2(slope), R.sagRodKgPerM]), tr("صف إلى صفين في كل باي على المنحدرين"), tr("قضبان"));
     }
     // Base plates + anchor bolts + pedestal concrete and rebar, per column section.
     let bp = 0, ab = 0, pdM3 = 0, nc = 0;
@@ -209,12 +212,12 @@ export function steelTonnage(
       bp += w * c.quantity; ab += anchorBoltKg() * c.quantity; pdM3 += v * c.quantity; nc += c.quantity;
     }
     if (nc) {
-      est("stl-baseplates", `بليتات قواعد الأعمدة (${nc} بليتة، ${R.basePlateThkMm} مم)`, STEEL_CAT, "طن", bp / 1000, `Σ (عمق+${2 * R.basePlateMarginMm}) × (عرض+${2 * R.basePlateMarginMm}) × ${R.basePlateThkMm} مم × 7850`, `بليتة لكل عمود، الأبعاد من مقطع العمود زائد هامش ${R.basePlateMarginMm} مم لكل جهة`, "بليتات");
-      est("stl-anchorbolts", `براغي تثبيت M${R.anchorBoltDiaMm} (${nc * R.anchorBoltsPerCol} برغي)`, STEEL_CAT, "طن", ab / 1000, `${nc} × ${R.anchorBoltsPerCol} × ${R.anchorBoltLenM} م × ${rr2(0.00617 * R.anchorBoltDiaMm ** 2)} كجم/م`, `${R.anchorBoltsPerCol} براغي لكل عمود`, "براغي");
-      est("stl-pedestals", `خرسانة أعناق القواعد (${nc} عنق، تقدير)`, "أعمال الخرسانة", "م³", pdM3, `Σ (عمق+${2 * R.pedestalMarginM}) × (عرض+${2 * R.pedestalMarginM}) × ${R.pedestalHeightM} م`, `عنق لكل عمود بأبعاد مقطع العمود زائد ${R.pedestalMarginM} م لكل جهة وبارتفاع ${R.pedestalHeightM} م`, "أعناق", "volume");
-      est("stl-pedestalrebar", `حديد تسليح أعناق القواعد`, "أعمال الخرسانة", "طن", (pdM3 * R.rebarKgPerM3) / 1000, `${rr2(pdM3)} م³ × ${R.rebarKgPerM3} كجم/م³ ÷ 1000`, `نسبة تسليح تقديرية ${R.rebarKgPerM3} كجم/م³`, "تسليح");
+      est("stl-baseplates", tr("بليتات قواعد الأعمدة ({0} بليتة، {1} مم)", [nc, R.basePlateThkMm]), STEEL_CAT, "طن", bp / 1000, tr("Σ (عمق+{0}) × (عرض+{1}) × {2} مم × 7850", [2 * R.basePlateMarginMm, 2 * R.basePlateMarginMm, R.basePlateThkMm]), tr("بليتة لكل عمود، الأبعاد من مقطع العمود زائد هامش {0} مم لكل جهة", [R.basePlateMarginMm]), tr("بليتات"));
+      est("stl-anchorbolts", tr("براغي تثبيت M{0} ({1} برغي)", [R.anchorBoltDiaMm, nc * R.anchorBoltsPerCol]), STEEL_CAT, "طن", ab / 1000, tr("{0} × {1} × {2} م × {3} كجم/م", [nc, R.anchorBoltsPerCol, R.anchorBoltLenM, rr2(0.00617 * R.anchorBoltDiaMm ** 2)]), tr("{0} براغي لكل عمود", [R.anchorBoltsPerCol]), tr("براغي"));
+      est("stl-pedestals", tr("خرسانة أعناق القواعد ({0} عنق، تقدير)", [nc]), CONCRETE_CAT, "م³", pdM3, tr("Σ (عمق+{0}) × (عرض+{1}) × {2} م", [2 * R.pedestalMarginM, 2 * R.pedestalMarginM, R.pedestalHeightM]), tr("عنق لكل عمود بأبعاد مقطع العمود زائد {0} م لكل جهة وبارتفاع {1} م", [R.pedestalMarginM, R.pedestalHeightM]), tr("أعناق"), "volume");
+      est("stl-pedestalrebar", tr("حديد تسليح أعناق القواعد"), CONCRETE_CAT, "طن", (pdM3 * R.rebarKgPerM3) / 1000, tr("{0} م³ × {1} كجم/م³ ÷ 1000", [rr2(pdM3), R.rebarKgPerM3]), tr("نسبة تسليح تقديرية {0} كجم/م³", [R.rebarKgPerM3]), tr("تسليح"));
     }
   });
-  if (lines.length) notes.push("التكتيف وقضبان التعليق والبليتات والبراغي وأعناق القواعد بقواعد حساب المقاول (تقدير غير محدد مسبقاً).");
+  if (lines.length) notes.push(tr("التكتيف وقضبان التعليق والبليتات والبراغي وأعناق القواعد بقواعد حساب المقاول (تقدير غير محدد مسبقاً)."));
   return { lines, replaced, notes };
 }

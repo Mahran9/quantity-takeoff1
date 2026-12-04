@@ -1,5 +1,6 @@
 import React from "react";
 import { AlertTriangle, DatabaseBackup, HardDrive, X } from "lucide-react";
+import { t } from "../i18n";
 
 export type StorageNotice =
   | { kind: "failed"; quotaExceeded: boolean }
@@ -21,13 +22,13 @@ export const SaveStatusBar: React.FC<Props> = ({ notice, onBackup, onDismiss }) 
   const text =
     notice.kind === "failed"
       ? notice.quotaExceeded
-        ? "مساحة التخزين على الجهاز ممتلئة — لم تُحفظ آخر التعديلات. صدّر نسخة احتياطية الآن ثم احذف مشاريع أو مخططات قديمة."
-        : "تعذّر حفظ آخر التعديلات على الجهاز. صدّر نسخة احتياطية فوراً حتى لا تفقد عملك."
+        ? t("مساحة التخزين على الجهاز ممتلئة — لم تُحفظ آخر التعديلات. صدّر نسخة احتياطية الآن ثم احذف مشاريع أو مخططات قديمة.")
+        : t("تعذّر حفظ آخر التعديلات على الجهاز. صدّر نسخة احتياطية فوراً حتى لا تفقد عملك.")
       : notice.kind === "fallback"
-      ? "التخزين الأساسي غير متاح، والحفظ يتم في مساحة احتياطية محدودة. صدّر نسخة احتياطية بشكل دوري."
+      ? t("التخزين الأساسي غير متاح، والحفظ يتم في مساحة احتياطية محدودة. صدّر نسخة احتياطية بشكل دوري.")
       : notice.kind === "quota"
-      ? `مساحة التخزين المستخدمة ${notice.percent}% من المتاح. خذ نسخة احتياطية وانقل المشاريع المنتهية خارج التطبيق.`
-      : "لم تأخذ نسخة احتياطية منذ أكثر من أسبوع. بياناتك على جهازك فقط.";
+      ? t("مساحة التخزين المستخدمة {0}% من المتاح. خذ نسخة احتياطية وانقل المشاريع المنتهية خارج التطبيق.", [notice.percent])
+      : t("لم تأخذ نسخة احتياطية منذ أكثر من أسبوع. بياناتك على جهازك فقط.");
 
   const Icon = critical ? AlertTriangle : notice.kind === "backup" ? DatabaseBackup : HardDrive;
 
@@ -35,7 +36,7 @@ export const SaveStatusBar: React.FC<Props> = ({ notice, onBackup, onDismiss }) 
     <div
       role={critical ? "alert" : "status"}
       style={{ background: "var(--surface)" }}
-      className={`fixed bottom-[6.75rem] sm:bottom-4 right-3 left-3 sm:right-4 sm:left-auto sm:max-w-md z-40 qto-slide-up rounded-xl border px-3.5 py-3 flex items-start gap-3 text-xs keep-paper leading-relaxed print:hidden ${
+      className={`fixed bottom-[6.75rem] sm:bottom-4 start-3 end-3 sm:start-4 sm:end-auto sm:max-w-md z-40 qto-slide-up rounded-xl border px-3.5 py-3 flex items-start gap-3 text-xs keep-paper leading-relaxed print:hidden ${
         critical
           ? "border-rose-400 text-rose-900"
           : "border-slate-300 text-slate-800"
@@ -48,11 +49,11 @@ export const SaveStatusBar: React.FC<Props> = ({ notice, onBackup, onDismiss }) 
           onClick={onBackup}
           className="px-3 py-1.5 rounded-lg qto-cta whitespace-nowrap"
         >
-          نسخة احتياطية
+          {t("نسخة احتياطية")}
         </button>
       </div>
       {!critical && (
-        <button onClick={onDismiss} aria-label="إغلاق" className="p-1 rounded-md hover:bg-slate-200">
+        <button onClick={onDismiss} aria-label={t("إغلاق")} className="p-1 rounded-md hover:bg-slate-200">
           <X className="w-4 h-4" />
         </button>
       )}

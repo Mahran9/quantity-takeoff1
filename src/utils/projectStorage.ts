@@ -1,5 +1,6 @@
 import { CompanyProfile, EMPTY_COMPANY_PROFILE, PROJECT_SCHEMA_VERSION, ProjectQuotation, ProjectRecord, BlueprintSheet } from "../types";
 import { normalizeContract, normalizePhases, normalizeTables, projectFileIds } from "./projectExecution";
+import { t } from "../i18n";
 
 /**
  * Local-first storage (IndexedDB).
@@ -155,25 +156,25 @@ function sameAssets(a: AssetBundle | undefined, b: AssetBundle): boolean {
 /* ------------------------------------------------------------------ */
 
 export function normalizeProjectRecord(raw: any, forceNewId?: string): ProjectRecord {
-  if (!raw || typeof raw !== "object") throw new Error("ملف المشروع غير صالح.");
-  if (!raw.metadata || typeof raw.metadata !== "object") throw new Error("ملف المشروع لا يحتوي بيانات المشروع.");
+  if (!raw || typeof raw !== "object") throw new Error(t("ملف المشروع غير صالح."));
+  if (!raw.metadata || typeof raw.metadata !== "object") throw new Error(t("ملف المشروع لا يحتوي بيانات المشروع."));
   if (!Array.isArray(raw.sheets) || !Array.isArray(raw.takeoffItems)) {
-    throw new Error("ملف المشروع لا يحتوي مخططات أو بنود صالحة.");
+    throw new Error(t("ملف المشروع لا يحتوي مخططات أو بنود صالحة."));
   }
   const version = Number(raw.schemaVersion || 1);
   if (version > PROJECT_SCHEMA_VERSION) {
-    throw new Error("هذا الملف أُنشئ بإصدار أحدث من التطبيق. حدّث التطبيق أولاً.");
+    throw new Error(t("هذا الملف أُنشئ بإصدار أحدث من التطبيق. حدّث التطبيق أولاً."));
   }
 
   const md = raw.metadata;
   const metadata = {
-    projectName: String(md.projectName ?? "مشروع بدون اسم"),
+    projectName: String(md.projectName ?? t("مشروع بدون اسم")),
     projectCode: String(md.projectCode ?? ""),
     clientName: String(md.clientName ?? ""),
     contractorName: String(md.contractorName ?? ""),
     consultantName: String(md.consultantName ?? ""),
     currency: (["SAR", "AED", "USD", "EGP", "QAR", "KWD"].includes(md.currency) ? md.currency : "SAR") as any,
-    currencySymbol: String(md.currencySymbol ?? "ر.س"),
+    currencySymbol: String(md.currencySymbol ?? t("ر.س")),
     date: String(md.date ?? new Date().toISOString().slice(0, 10)),
     taxRate: Number.isFinite(Number(md.taxRate)) ? Math.max(0, Number(md.taxRate)) : 15,
     notes: md.notes ? String(md.notes) : undefined,

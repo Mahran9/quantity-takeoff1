@@ -6,6 +6,7 @@ import { buildQuotation, QUOTATION_LABELS, QuotationData, QuotationMeta, section
 import { defaultQuotationMeta, exportQuotationExcel } from "../utils/boqExporter";
 import { quotationChanges, seedQuotation } from "../utils/projectQuotation";
 import "../quotation.css";
+import { t as tr, inLang, td } from "../i18n";
 
 interface Props {
   isOpen: boolean;
@@ -65,7 +66,7 @@ const PreviewScaler: React.FC<{ children: React.ReactNode }> = ({ children }) =>
 const QuotationSheet: React.FC<SheetProps> = ({ data, metadata, company, meta, terms }) => {
   const L = QUOTATION_LABELS[meta.lang];
   const rtl = meta.lang === "ar";
-  const sym = metadata.currencySymbol;
+  const sym = inLang(meta.lang, metadata.currencySymbol);
   const companyName = (rtl ? company.name || company.nameEn : company.nameEn || company.name) || "";
   const hasLetterhead = Boolean(company.letterheadDataUrl);
 
@@ -124,7 +125,7 @@ const QuotationSheet: React.FC<SheetProps> = ({ data, metadata, company, meta, t
                   <tr>
                     <th style={{ width: "6%" }}>{L.index}</th>
                     <th>{L.description}</th>
-                    <th style={{ width: "9%" }}>{L.unit}</th>
+                    <th style={{ width: "9%" }}>{td(L.unit)}</th>
                     <th style={{ width: "11%" }}>{L.quantity}</th>
                     <th style={{ width: "15%" }}>{L.unitPrice} ({sym})</th>
                     <th style={{ width: "16%" }}>{L.total} ({sym})</th>
@@ -133,19 +134,19 @@ const QuotationSheet: React.FC<SheetProps> = ({ data, metadata, company, meta, t
                 <tbody>
                   {data.sections.map((section) => (
                     <React.Fragment key={section.title}>
-                      <tr className="sec"><td colSpan={6}>{section.title}</td></tr>
+                      <tr className="sec"><td colSpan={6}>{inLang(meta.lang, section.title)}</td></tr>
                       {section.rows.map((row) => (
                         <tr key={row.index}>
                           <td className="qt-num">{row.code ?? row.index}</td>
                           <td>{row.description}</td>
-                          <td style={{ textAlign: "center" }}>{row.unit}</td>
+                          <td style={{ textAlign: "center" }}>{inLang(meta.lang, row.unit)}</td>
                           <td className="qt-num">{fmt(row.quantity)}</td>
                           <td className="qt-num">{fmt(row.unitPrice)}</td>
                           <td className="qt-num">{fmt(row.total)}</td>
                         </tr>
                       ))}
                       <tr className="sub">
-                        <td colSpan={5}>{L.sectionSubtotal} - {sectionName(section.title)}</td>
+                        <td colSpan={5}>{L.sectionSubtotal} - {sectionName(inLang(meta.lang, section.title))}</td>
                         <td className="qt-num">{fmt(section.subtotal)}</td>
                       </tr>
                     </React.Fragment>
@@ -250,14 +251,14 @@ export const QuotationModal: React.FC<Props> = ({ isOpen, onClose, metadata, com
   return (
     <>
       <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-0 sm:p-6 qto-fade-in print:hidden">
-        <div className="qto-pop-in bg-white sm:rounded-3xl shadow-2xl w-full max-w-6xl h-[100dvh] sm:h-auto sm:max-h-[94vh] flex flex-col overflow-hidden text-right">
+        <div className="qto-pop-in bg-white sm:rounded-3xl shadow-2xl w-full max-w-6xl h-[100dvh] sm:h-auto sm:max-h-[94vh] flex flex-col overflow-hidden text-start">
           <div className="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
-            <h2 className="text-base font-bold">عرض السعر — معاينة وطباعة</h2>
-            <button onClick={onClose} aria-label="إغلاق" className="p-2 rounded-xl hover:bg-white/10"><X className="w-5 h-5" /></button>
+            <h2 className="text-base font-bold">{tr("عرض السعر — معاينة وطباعة")}</h2>
+            <button onClick={onClose} aria-label={tr("إغلاق")} className="p-2 rounded-xl hover:bg-white/10"><X className="w-5 h-5" /></button>
           </div>
 
           <div className="lg:hidden grid grid-cols-2 gap-1 p-1.5 bg-slate-100 border-b border-slate-200">
-            {([["preview", "المعاينة"], ["edit", "التعديل"]] as const).map(([id, label]) => (
+            {([["preview", tr("المعاينة")], ["edit", tr("التعديل")]] as const).map(([id, label]) => (
               <button key={id} onClick={() => setMobileTab(id)}
                 className={`py-2 rounded-xl text-sm font-bold transition ${mobileTab === id ? "bg-white shadow-sm text-slate-900" : "text-slate-500"}`}>
                 {label}
@@ -266,62 +267,61 @@ export const QuotationModal: React.FC<Props> = ({ isOpen, onClose, metadata, com
           </div>
 
           <div className="flex-1 min-h-0 overflow-hidden grid grid-cols-1 lg:grid-cols-[320px_1fr]">
-            <div className={`${mobileTab === "edit" ? "block" : "hidden"} lg:block overflow-y-auto p-4 space-y-3 border-b lg:border-b-0 lg:border-l border-slate-200 bg-slate-50 text-xs`}>
+            <div className={`${mobileTab === "edit" ? "block" : "hidden"} lg:block overflow-y-auto p-4 space-y-3 border-b lg:border-b-0 lg:border-e border-slate-200 bg-slate-50 text-xs`}>
               {pendingItems.length > 0 && (
                 <div className={`rounded-xl border p-3 space-y-2 leading-relaxed ${includePending ? "bg-rose-50 border-rose-300 text-rose-900" : "bg-emerald-50 border-emerald-200 text-emerald-900"}`}>
                   <p className="font-bold">
                     {includePending
-                      ? `العرض يشمل ${pendingItems.length} بند لم يُعتمد بعد — الكميات غير نهائية.`
-                      : `العرض يشمل البنود المعتمدة فقط. ${pendingItems.length} بند قيد المراجعة غير مضمَّن.`}
+                      ? tr("العرض يشمل {0} بند لم يُعتمد بعد — الكميات غير نهائية.", [pendingItems.length])
+                      : tr("العرض يشمل البنود المعتمدة فقط. {0} بند قيد المراجعة غير مضمَّن.", [pendingItems.length])}
                   </p>
                   <label className="flex items-center gap-2 font-semibold cursor-pointer">
                     <input type="checkbox" checked={includePending}
                       onChange={(e) => {
-                        if (e.target.checked && !window.confirm(`سيُضاف ${pendingItems.length} بند لم تراجع كمياته بعد إلى عرض السعر الذي سيصل للعميل.
-الأفضل مراجعتها واعتمادها أولاً. هل تريد تضمينها على أي حال؟`)) return;
+                        if (e.target.checked && !window.confirm(tr("سيُضاف {0} بند لم تراجع كمياته بعد إلى عرض السعر الذي سيصل للعميل.\nالأفضل مراجعتها واعتمادها أولاً. هل تريد تضمينها على أي حال؟", [pendingItems.length]))) return;
                         setIncludePending(e.target.checked);
                       }} />
-                    تضمين البنود غير المعتمدة
+                    {tr("تضمين البنود غير المعتمدة")}
                   </label>
                 </div>
               )}
               {(data.zeroPriceCount > 0 || data.pendingCount > 0 || noCompany) && (
                 <div className="rounded-xl bg-amber-50 border border-amber-200 text-amber-900 p-3 space-y-1 leading-relaxed">
-                  <div className="flex items-center gap-1.5 font-bold"><AlertTriangle className="w-4 h-4" /> قبل الإرسال للعميل</div>
-                  {data.zeroPriceCount > 0 && <p>• {data.zeroPriceCount} بند بسعر وحدة صفر.</p>}
-                  {data.pendingCount > 0 && <p>• {data.pendingCount} بند لم يُعتمد بعد.</p>}
+                  <div className="flex items-center gap-1.5 font-bold"><AlertTriangle className="w-4 h-4" /> {tr("قبل الإرسال للعميل")}</div>
+                  {data.zeroPriceCount > 0 && <p>{tr("• {0} بند بسعر وحدة صفر.", [data.zeroPriceCount])}</p>}
+                  {data.pendingCount > 0 && <p>{tr("• {0} بند لم يُعتمد بعد.", [data.pendingCount])}</p>}
                   {noCompany && (
                     <p>
-                      • لم تُدخل بيانات شركتك.{" "}
-                      <button className="underline font-bold" onClick={onOpenSettings}>افتح الإعدادات</button>
+                      {tr("• لم تُدخل بيانات شركتك.{0}", [" "])}
+                      <button className="underline font-bold" onClick={onOpenSettings}>{tr("افتح الإعدادات")}</button>
                     </p>
                   )}
                 </div>
               )}
 
-              <label className="block font-semibold text-slate-600">رقم العرض
+              <label className="block font-semibold text-slate-600">{tr("رقم العرض")}
                 <input className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 bg-white" dir="ltr"
                   value={meta.number} onChange={(e) => setMeta({ ...meta, number: e.target.value })} />
               </label>
-              <label className="block font-semibold text-slate-600">الموضوع
+              <label className="block font-semibold text-slate-600">{tr("الموضوع")}
                 <input className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
                   value={meta.subject} onChange={(e) => setMeta({ ...meta, subject: e.target.value })} />
               </label>
               <div className="grid grid-cols-2 gap-3">
-                <label className="block font-semibold text-slate-600">الصلاحية (يوم)
+                <label className="block font-semibold text-slate-600">{tr("الصلاحية (يوم)")}
                   <input type="number" min={1} className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
                     value={meta.validityDays}
                     onChange={(e) => setMeta({ ...meta, validityDays: Math.max(1, Number(e.target.value) || 1) })} />
                 </label>
-                <label className="block font-semibold text-slate-600">اللغة
+                <label className="block font-semibold text-slate-600">{tr("اللغة")}
                   <select className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
                     value={meta.lang} onChange={(e) => changeLang(e.target.value as "ar" | "en")}>
-                    <option value="ar">العربية</option>
+                    <option value="ar">{tr("العربية")}</option>
                     <option value="en">English</option>
                   </select>
                 </label>
               </div>
-              <label className="block font-semibold text-slate-600">الشروط والأحكام (سطر لكل بند)
+              <label className="block font-semibold text-slate-600">{tr("الشروط والأحكام (سطر لكل بند)")}
                 <textarea rows={6} className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
                   value={termsText} onChange={(e) => setTermsText(e.target.value)} />
               </label>
@@ -329,15 +329,14 @@ export const QuotationModal: React.FC<Props> = ({ isOpen, onClose, metadata, com
               <div className="hidden lg:flex flex-col gap-2 pt-1">
                 <button onClick={doPrint}
                   className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold">
-                  <Printer className="w-4 h-4" /> طباعة / حفظ PDF
+                  <Printer className="w-4 h-4" /> {tr("طباعة / حفظ PDF")}
                 </button>
                 <button onClick={() => exportQuotationExcel(metadata, company, scoped, meta)}
                   className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold">
-                  <FileSpreadsheet className="w-4 h-4" /> تصدير Excel
+                  <FileSpreadsheet className="w-4 h-4" /> {tr("تصدير Excel")}
                 </button>
                 <p className="text-[11px] text-slate-500 leading-relaxed">
-                  لحفظ PDF اختر «حفظ كـ PDF» في نافذة الطباعة وفعّل «الرسومات الخلفية». في تطبيق الأندرويد قد لا تعمل
-                  الطباعة؛ استخدم المتصفح أو تصدير Excel.
+                  {tr("لحفظ PDF اختر «حفظ كـ PDF» في نافذة الطباعة وفعّل «الرسومات الخلفية». في تطبيق الأندرويد قد لا تعمل الطباعة؛ استخدم المتصفح أو تصدير Excel.")}
                 </p>
               </div>
             </div>
@@ -351,7 +350,7 @@ export const QuotationModal: React.FC<Props> = ({ isOpen, onClose, metadata, com
 
           <div className="lg:hidden grid grid-cols-2 gap-2 p-3 border-t border-slate-200 bg-white" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
             <button onClick={doPrint} className="flex items-center justify-center gap-2 py-3 rounded-xl bg-amber-500 text-slate-950 font-bold text-sm">
-              <Printer className="w-4 h-4" /> طباعة / PDF
+              <Printer className="w-4 h-4" /> {tr("طباعة / PDF")}
             </button>
             <button onClick={() => exportQuotationExcel(metadata, company, scoped, meta)} className="flex items-center justify-center gap-2 py-3 rounded-xl bg-emerald-700 text-white font-bold text-sm">
               <FileSpreadsheet className="w-4 h-4" /> Excel

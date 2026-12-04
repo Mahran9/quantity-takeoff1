@@ -1,4 +1,5 @@
 import { Candidate } from "./candidate";
+import { t, isEn } from "../i18n";
 
 /**
  * Earthworks for a building on footings: excavation, backfill around the foundations and the area of the soil
@@ -16,11 +17,11 @@ const r1 = (v: number) => Math.round(v * 10) / 10;
 
 /** Concrete that sits inside the excavation, recognised by its line description. */
 const BURIED: { re: RegExp; name: string }[] = [
-  { re: /نظافة/, name: "النظافة" },
-  { re: /للقواعد/, name: "القواعد" },
-  { re: /رقاب/, name: "رقاب الأعمدة" },
-  { re: /للميدات|الكمرات الأرضية/, name: "الميدات" },
-  { re: /للشدادات|الربط بين القواعد/, name: "الشدادات" },
+  { re: isEn() ? /نظافة|blinding/i : /نظافة/, name: t("النظافة") },
+  { re: isEn() ? /للقواعد|for footings/i : /للقواعد/, name: t("القواعد") },
+  { re: isEn() ? /رقاب|neck/i : /رقاب/, name: t("رقاب الأعمدة") },
+  { re: isEn() ? /للميدات|الكمرات الأرضية|grade beams|ground beams/i : /للميدات|الكمرات الأرضية/, name: t("الميدات") },
+  { re: isEn() ? /للشدادات|الربط بين القواعد|tie beams/i : /للشدادات|الربط بين القواعد/, name: t("الشدادات") },
 ];
 
 export interface EarthworkInput { excavationDepth?: number }
@@ -37,14 +38,14 @@ export function earthworks(
   const A = floor.quantity, P = floor.length && floor.length > 0 ? floor.length : 4 * Math.sqrt(A);
   const m = WORK_MARGIN;
   const Aex = A + P * m + 4 * m * m;
-  const basis = `مساحة الأرضية داخل الميدات ${r1(A)} م² + هامش عمل ${m.toFixed(1)} م حول محيطها ${r1(P)} م`;
+  const basis = t("مساحة الأرضية داخل الميدات {0} م² + هامش عمل {1} م حول محيطها {2} م", [r1(A), m.toFixed(1), r1(P)]);
   out.push({ sheetId, cand: {
     id: "earth-area",
-    description: "مساحة الحفر وطبقات الإحلال تحت المبنى",
+    description: t("مساحة الحفر وطبقات الإحلال تحت المبنى"),
     category: CAT, dim: "area", unit: "م²", quantity: r3(Aex), sources: ["cad"], confidence: "medium",
-    evidence: `${basis} = ${r1(Aex)} م². لطبقات الإحلال والدك تحت الأساسات (رمل، بيس كورس): اضربها في سمك كل طبقة`,
-    checks: ["هامش العمل حول المبنى مفترض؛ عدّله حسب طريقة الحفر وتقرير التربة"],
-    selected: true, formula: "المساحة + المحيط × الهامش + 4 × الهامش²", review: true,
+    evidence: t("{0} = {1} م². لطبقات الإحلال والدك تحت الأساسات (رمل، بيس كورس): اضربها في سمك كل طبقة", [basis, r1(Aex)]),
+    checks: [t("هامش العمل حول المبنى مفترض؛ عدّله حسب طريقة الحفر وتقرير التربة")],
+    selected: true, formula: t("المساحة + المحيط × الهامش + 4 × الهامش²"), review: true,
   } });
 
   const D = a.excavationDepth;
@@ -52,11 +53,11 @@ export function earthworks(
   const vol = Aex * D;
   out.push({ sheetId, cand: {
     id: "earth-excavation",
-    description: `حفر في جميع أنواع التربة حتى منسوب التأسيس (عمق ${D.toFixed(2)} م)`,
+    description: t("حفر في جميع أنواع التربة حتى منسوب التأسيس (عمق {0} م)", [D.toFixed(2)]),
     category: CAT, dim: "volume", unit: "م³", quantity: r3(vol), sources: ["cad"], confidence: "medium",
-    evidence: `${basis} = ${r1(Aex)} م² × عمق الحفر ${D.toFixed(2)} م`,
-    checks: ["عمق الحفر من إدخالك (من سطح الأرض الطبيعية إلى أسفل النظافة)؛ تأكد منه من المناسيب وتقرير التربة"],
-    selected: true, formula: "مساحة الحفر × العمق", review: true,
+    evidence: t("{0} = {1} م² × عمق الحفر {2} م", [basis, r1(Aex), D.toFixed(2)]),
+    checks: [t("عمق الحفر من إدخالك (من سطح الأرض الطبيعية إلى أسفل النظافة)؛ تأكد منه من المناسيب وتقرير التربة")],
+    selected: true, formula: t("مساحة الحفر × العمق"), review: true,
   } });
 
   // Concrete buried in the excavation, taken from the lines already read (each line counted once).
@@ -66,7 +67,7 @@ export function earthworks(
   for (const b of BURIED) {
     let q = 0;
     for (const f of final) for (const c of f.cands)
-      if (!used.has(c) && c.unit === "م³" && c.selected && b.re.test(c.description) && !/حديد/.test(c.description) && c.category !== CAT) {
+      if (!used.has(c) && c.unit === "م³" && c.selected && b.re.test(c.description) && !(isEn() ? /حديد|steel|reinforcement/i : /حديد/).test(c.description) && c.category !== CAT) {
         used.add(c); q += c.quantity;
       }
     if (q > 0) { buried += q; parts.push(`${b.name} ${r1(q)}`); }
@@ -74,15 +75,15 @@ export function earthworks(
   const fill = vol - buried;
   if (fill > 0) out.push({ sheetId, cand: {
     id: "earth-backfill",
-    description: "ردم حول الأساسات بالدك على طبقات حتى منسوب أسفل الأرضيات",
+    description: t("ردم حول الأساسات بالدك على طبقات حتى منسوب أسفل الأرضيات"),
     category: CAT, dim: "volume", unit: "م³", quantity: r3(fill), sources: ["cad"], confidence: "medium",
-    evidence: `الحفر ${r1(vol)} م³ − الخرسانة المدفونة ${r1(buried)} م³ (${parts.join("، ") || "لا شيء مقروء"})`,
+    evidence: t("الحفر {0} م³ − الخرسانة المدفونة {1} م³ ({2})", [r1(vol), r1(buried), parts.join(t("، ")) || "لا شيء مقروء"]),
     checks: [
-      "الردم فوق منسوب الأرض الطبيعية حتى منسوب الأرضيات غير محسوب (يحتاج منسوب الأرضيات)",
-      "طبقات الإحلال تحت النظافة (رمل، بيس كورس) خارج هذا العمق: حفرها إضافي = مساحة الحفر × سمكها",
-      ...(parts.length < 3 ? ["لم تُقرأ كل خرسانات الأساسات؛ الردم قد يكون أكبر من الحقيقي"] : []),
+      t("الردم فوق منسوب الأرض الطبيعية حتى منسوب الأرضيات غير محسوب (يحتاج منسوب الأرضيات)"),
+      t("طبقات الإحلال تحت النظافة (رمل، بيس كورس) خارج هذا العمق: حفرها إضافي = مساحة الحفر × سمكها"),
+      ...(parts.length < 3 ? [t("لم تُقرأ كل خرسانات الأساسات؛ الردم قد يكون أكبر من الحقيقي")] : []),
     ],
-    selected: true, formula: "الحفر − (النظافة + القواعد + الرقاب + الميدات + الشدادات)", review: true,
+    selected: true, formula: t("الحفر − (النظافة + القواعد + الرقاب + الميدات + الشدادات)"), review: true,
   } });
   return out;
 }

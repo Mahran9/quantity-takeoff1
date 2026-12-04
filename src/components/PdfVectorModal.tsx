@@ -3,6 +3,7 @@ import { X, Ruler, AlertTriangle, CheckCircle2, ShieldAlert, Plus, ScanLine } fr
 import { BlueprintSheet, TakeoffItem, TradeCategory } from "../types";
 import { VisualAnalysisPanel } from "./VisualAnalysisPanel";
 import { buildPdfItems, denominatorFromKnownLength, GroupAssignment, GroupMode, measureGroup, suggestRole, COMMON_SCALES } from "../utils/pdfPlan";
+import { t, td } from "../i18n";
 
 interface Props {
   isOpen: boolean;
@@ -29,7 +30,7 @@ const CATEGORIES: TradeCategory[] = [
   "أعمال متنوعة أخرى",
 ];
 
-const MODE_LABEL: Record<GroupMode, string> = { skip: "تجاهل", length: "طول (م.ط)", area: "مساحة (م²)", count: "عدد" };
+const MODE_LABEL: Record<GroupMode, string> = { skip: t("تجاهل"), length: t("طول (م.ط)"), area: t("مساحة (م²)"), count: "عدد" };
 const cell = "px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-amber-500";
 const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
 
@@ -84,15 +85,15 @@ export const PdfVectorModal: React.FC<Props> = ({ isOpen, onClose, sheet, onAddI
   if (!v) {
     return (
       <div className="fixed inset-0 z-50 bg-slate-950/70 flex items-center justify-center p-4 print:hidden">
-        <div className="bg-white rounded-3xl max-w-3xl w-full max-h-[90dvh] overflow-y-auto p-6 text-right space-y-4">
+        <div className="bg-white rounded-3xl max-w-3xl w-full max-h-[90dvh] overflow-y-auto p-6 text-start space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-amber-700 font-bold">
-              <ScanLine className="w-5 h-5" /> لا توجد خطوط متجهة في هذه اللوحة
+              <ScanLine className="w-5 h-5" /> {t("لا توجد خطوط متجهة في هذه اللوحة")}
             </div>
-            <button onClick={onClose} aria-label="إغلاق" className="p-2 rounded-xl hover:bg-slate-100"><X className="w-5 h-5" /></button>
+            <button onClick={onClose} aria-label={t("إغلاق")} className="p-2 rounded-xl hover:bg-slate-100"><X className="w-5 h-5" /></button>
           </div>
           <p className="text-sm text-slate-600 leading-relaxed">
-            اللوحة صورة ممسوحة ضوئياً (أو أُضيفت قبل هذا الإصدار؛ أعد رفعها لاستخراج الخطوط الحقيقية). استخدم القارئ البصري أدناه لاكتشاف الخطوط الطويلة ومعايرة المقياس بقياس بُعد معروف. نتائجه تقريبية وتحتاج مراجعتك.
+            {t("اللوحة صورة ممسوحة ضوئياً (أو أُضيفت قبل هذا الإصدار؛ أعد رفعها لاستخراج الخطوط الحقيقية). استخدم القارئ البصري أدناه لاكتشاف الخطوط الطويلة ومعايرة المقياس بقياس بُعد معروف. نتائجه تقريبية وتحتاج مراجعتك.")}
           </p>
           <VisualAnalysisPanel sheet={sheet} />
         </div>
@@ -132,15 +133,15 @@ export const PdfVectorModal: React.FC<Props> = ({ isOpen, onClose, sheet, onAddI
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-3 qto-fade-in print:hidden">
-      <div className="qto-pop-in bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-5xl w-full max-h-[92dvh] flex flex-col overflow-hidden text-right">
+      <div className="qto-pop-in bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-5xl w-full max-h-[92dvh] flex flex-col overflow-hidden text-start">
         <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
           <div>
-            <h2 className="text-base font-bold">حصر الكميات من رسم PDF المتجه</h2>
+            <h2 className="text-base font-bold">{t("حصر الكميات من رسم PDF المتجه")}</h2>
             <p className="text-xs text-slate-400">
-              {sheet.code} — {sheet.title} · يُقرأ الرسم الأصلي (خطوط ومساحات) وليس الصورة، والكميات مساعدة تتطلب مراجعتك
+              {t("{0} — {1} · يُقرأ الرسم الأصلي (خطوط ومساحات) وليس الصورة، والكميات مساعدة تتطلب مراجعتك", [sheet.code, sheet.title])}
             </p>
           </div>
-          <button onClick={onClose} aria-label="إغلاق" className="p-2 rounded-xl hover:bg-white/10"><X className="w-5 h-5" /></button>
+          <button onClick={onClose} aria-label={t("إغلاق")} className="p-2 rounded-xl hover:bg-white/10"><X className="w-5 h-5" /></button>
         </div>
 
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
@@ -149,7 +150,7 @@ export const PdfVectorModal: React.FC<Props> = ({ isOpen, onClose, sheet, onAddI
               {v.scaleConfidence === "high" ? <CheckCircle2 className="w-5 h-5 text-emerald-600" /> : <AlertTriangle className={`w-5 h-5 ${tone.icon}`} />}
               <p className="text-xs font-semibold flex-1 min-w-[220px]">{v.scaleMessage}</p>
               <label className="text-xs font-bold flex items-center gap-2">
-                المقياس 1:
+                {t("المقياس 1:")}
                 <input
                   type="number" min={1} max={5000} value={den} dir="ltr"
                   onChange={(e) => setDen(Math.max(1, Number(e.target.value) || 1))}
@@ -161,20 +162,20 @@ export const PdfVectorModal: React.FC<Props> = ({ isOpen, onClose, sheet, onAddI
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
               <Ruler className="w-4 h-4 text-slate-500" />
-              <span className="text-slate-600">معايرة يدوية: أطول عنصر في</span>
+              <span className="text-slate-600">{t("معايرة يدوية: أطول عنصر في")}</span>
               <select className={cell} value={calGroup} onChange={(e) => setCalGroup(e.target.value)}>
                 {v.groups.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
               </select>
-              <span className="text-slate-600">طوله الحقيقي</span>
+              <span className="text-slate-600">{t("طوله الحقيقي")}</span>
               <input className={`${cell} w-20`} dir="ltr" placeholder="م" value={calMetres} onChange={(e) => setCalMetres(e.target.value)} />
-              <button onClick={applyCalibration} className="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-bold">تطبيق</button>
+              <button onClick={applyCalibration} className="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-bold">{t("تطبيق")}</button>
             </div>
           </section>
 
           {v.groups.some((g) => g.preview?.length) && (
             <section className="rounded-2xl border border-slate-200 bg-slate-50 p-2">
               <div className="text-[11px] text-slate-500 px-2 pb-1">
-                معاينة ما قُرئ من الرسم — مرّر الفأرة/المس صفاً في الجدول لإبرازه (الأزرق = مضاف للحصر)
+                {t("معاينة ما قُرئ من الرسم — مرّر الفأرة/المس صفاً في الجدول لإبرازه (الأزرق = مضاف للحصر)")}
               </div>
               <svg viewBox={`0 0 1 ${(v.pageHeightPt / v.pageWidthPt).toFixed(4)}`} className="w-full max-h-72 bg-white rounded-xl border border-slate-200" preserveAspectRatio="xMidYMid meet">
                 {v.groups.map((g) => {
@@ -194,27 +195,27 @@ export const PdfVectorModal: React.FC<Props> = ({ isOpen, onClose, sheet, onAddI
           )}
 
           {v.warnings.length > 0 && (
-            <ul className="rounded-2xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 space-y-1 list-disc pr-6">
+            <ul className="rounded-2xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 space-y-1 list-disc ps-6">
               {v.warnings.map((w, i) => <li key={i}>{w}</li>)}
             </ul>
           )}
 
           {v.groups.length === 0 ? (
-            <div className="text-sm text-slate-600 p-6 text-center">لا توجد خطوط متجهة في هذه الصفحة.</div>
+            <div className="text-sm text-slate-600 p-6 text-center">{t("لا توجد خطوط متجهة في هذه الصفحة.")}</div>
           ) : (
             <div className="overflow-x-auto rounded-2xl border border-slate-200">
               <table className="w-full text-xs">
                 <thead className="bg-slate-50 text-slate-600">
                   <tr>
-                    <th className="p-2 text-right">المجموعة (لون/سُمك/طبقة)</th>
-                    <th className="p-2">عناصر</th>
-                    <th className="p-2">الطول م</th>
-                    <th className="p-2">المساحة م²</th>
-                    <th className="p-2">مغلقة</th>
-                    <th className="p-2">النوع</th>
-                    <th className="p-2">التصنيف</th>
-                    <th className="p-2">الوصف</th>
-                    <th className="p-2">ارتفاع م</th>
+                    <th className="p-2 text-start">{t("المجموعة (لون/سُمك/طبقة)")}</th>
+                    <th className="p-2">{t("عناصر")}</th>
+                    <th className="p-2">{t("الطول م")}</th>
+                    <th className="p-2">{t("المساحة م²")}</th>
+                    <th className="p-2">{t("مغلقة")}</th>
+                    <th className="p-2">{t("النوع")}</th>
+                    <th className="p-2">{t("التصنيف")}</th>
+                    <th className="p-2">{t("الوصف")}</th>
+                    <th className="p-2">{t("ارتفاع م")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -242,16 +243,16 @@ export const PdfVectorModal: React.FC<Props> = ({ isOpen, onClose, sheet, onAddI
                           </select>
                           {a.mode === "count" && g.sizeClusters.length > 0 && (
                             <select className={`${cell} mt-1 block`} value={a.clusterIndex ?? -1} onChange={(e) => set(g.id, { clusterIndex: Number(e.target.value) < 0 ? undefined : Number(e.target.value) })}>
-                              <option value={-1}>كل الأشكال المغلقة ({g.closedCount})</option>
+                              <option value={-1}>{t("كل الأشكال المغلقة ({0})", [g.closedCount])}</option>
                               {g.sizeClusters.map((c, i) => (
-                                <option key={i} value={i}>{c.count} × {fmt(c.wPt * 25.4 / 72 * den / 1000)}×{fmt(c.hPt * 25.4 / 72 * den / 1000)} م</option>
+                                <option key={i} value={i}>{t("{0} × {1}×{2} م", [c.count, fmt(c.wPt * 25.4 / 72 * den / 1000), fmt(c.hPt * 25.4 / 72 * den / 1000)])}</option>
                               ))}
                             </select>
                           )}
                         </td>
                         <td className="p-2">
                           <select className={`${cell} max-w-[11rem]`} value={a.category} onChange={(e) => set(g.id, { category: e.target.value })} disabled={a.mode === "skip"}>
-                            {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
+                            {CATEGORIES.map((c) => <option key={c} value={c}>{td(c)}</option>)}
                           </select>
                         </td>
                         <td className="p-2"><input className={`${cell} w-44`} value={a.description} onChange={(e) => set(g.id, { description: e.target.value })} disabled={a.mode === "skip"} /></td>
@@ -269,23 +270,23 @@ export const PdfVectorModal: React.FC<Props> = ({ isOpen, onClose, sheet, onAddI
 
         <div className="px-5 py-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center gap-3 justify-between">
           <div className="text-xs text-slate-600 space-y-1">
-            <div className="font-bold">{items.length} بند جاهز للإضافة · المقياس 1:{den}</div>
+            <div className="font-bold">{t("{0} بند جاهز للإضافة · المقياس 1:{1}", [items.length, den])}</div>
             {lowConf && (
               <label className="flex items-center gap-2 text-rose-700 font-semibold cursor-pointer">
                 <ShieldAlert className="w-4 h-4" />
                 <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />
-                راجعت المقياس وأتحمل مسؤولية الأرقام
+                {t("راجعت المقياس وأتحمل مسؤولية الأرقام")}
               </label>
             )}
           </div>
           <div className="flex gap-2">
-            <button onClick={onClose} className="px-4 py-2 rounded-xl text-sm text-slate-600 hover:bg-slate-200">إلغاء</button>
+            <button onClick={onClose} className="px-4 py-2 rounded-xl text-sm text-slate-600 hover:bg-slate-200">{t("إلغاء")}</button>
             <button
               disabled={!canImport}
               onClick={() => { onAddItems(items); onClose(); }}
               className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 text-sm font-bold flex items-center gap-2"
             >
-              <Plus className="w-4 h-4" /> إضافة للجدول
+              <Plus className="w-4 h-4" /> {t("إضافة للجدول")}
             </button>
           </div>
         </div>

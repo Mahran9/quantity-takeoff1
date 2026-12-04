@@ -3,6 +3,7 @@ import { FileSpreadsheet, Loader2, ScanLine, Undo2 } from "lucide-react";
 import { BlueprintSheet, TakeoffItem } from "../types";
 import { ScreenHeader } from "../components/Nav";
 import { CladdingCard } from "../components/CladdingCard";
+import { t as tr } from "../i18n";
 
 interface Props {
   sheets: BlueprintSheet[];
@@ -49,35 +50,35 @@ const StructuralRow: React.FC<{
       className="flex flex-wrap items-end gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5"
     >
       <label className="flex flex-col gap-1 text-[12px] font-bold text-slate-600">
-        ارتفاع الدور (م)
+        {tr("ارتفاع الدور (م)")}
         <input value={h} onChange={(e) => setH(e.target.value)} inputMode="decimal" placeholder="3.40"
           className="h-9 w-24 rounded-lg border border-slate-300 bg-white px-2 text-sm font-mono text-slate-900" />
       </label>
       <label className="flex flex-col gap-1 text-[12px] font-bold text-slate-600">
-        سمك البلاطة (سم)
+        {tr("سمك البلاطة (سم)")}
         <input value={t} onChange={(e) => setT(e.target.value)} inputMode="decimal" placeholder="—"
           className="h-9 w-24 rounded-lg border border-slate-300 bg-white px-2 text-sm font-mono text-slate-900" />
       </label>
       <label className="flex flex-col gap-1 text-[12px] font-bold text-slate-600">
-        عمق القواعد (سم)
+        {tr("عمق القواعد (سم)")}
         <input value={d} onChange={(e) => setD(e.target.value)} inputMode="decimal" placeholder="—"
           className="h-9 w-24 rounded-lg border border-slate-300 bg-white px-2 text-sm font-mono text-slate-900" />
       </label>
       <label className="flex flex-col gap-1 text-[12px] font-bold text-slate-600">
-        عمق الحفر (سم)
+        {tr("عمق الحفر (سم)")}
         <input value={ex} onChange={(e) => setEx(e.target.value)} inputMode="decimal" placeholder="—"
           className="h-9 w-24 rounded-lg border border-slate-300 bg-white px-2 text-sm font-mono text-slate-900" />
       </label>
       <label className="flex flex-col gap-1 text-[12px] font-bold text-slate-600">
-        علامة قاعدة عمود الحديد
+        {tr("علامة قاعدة عمود الحديد")}
         <input value={bm} onChange={(e) => setBm(e.target.value)} placeholder="C2" dir="ltr"
           className="h-9 w-24 rounded-lg border border-slate-300 bg-white px-2 text-sm font-mono text-slate-900" />
       </label>
       <button type="submit" disabled={busy} className="h-9 rounded-lg border border-slate-300 px-3 text-sm font-bold text-slate-800 disabled:opacity-50">
-        أعد الحساب
+        {tr("أعد الحساب")}
       </button>
       <p className="basis-full text-[12px] leading-5 text-slate-500">
-        يقرأ التطبيق الارتفاع والسمك من ملاحظات المخطط ومناسيبه تلقائياً؛ اكتب رقماً هنا ليعتمده بدلاً منه. الارتفاع × مقاطع الأعمدة، والسمك × مساحة البلاطة، والعمق × مساحة القواعد حين لا يُقرأ عمقها من جدول القواعد. علامة قاعدة عمود الحديد (مثل C2): عددها على اللوحات × جدول البليتات والمسامير. عمق الحفر (من سطح الأرض الطبيعية إلى أسفل النظافة) × مساحة المبنى مع هامش عمل 1 م = الحفر، والردم = الحفر − خرسانة الأساسات.
+        {tr("يقرأ التطبيق الارتفاع والسمك من ملاحظات المخطط ومناسيبه تلقائياً؛ اكتب رقماً هنا ليعتمده بدلاً منه. الارتفاع × مقاطع الأعمدة، والسمك × مساحة البلاطة، والعمق × مساحة القواعد حين لا يُقرأ عمقها من جدول القواعد. علامة قاعدة عمود الحديد (مثل C2): عددها على اللوحات × جدول البليتات والمسامير. عمق الحفر (من سطح الأرض الطبيعية إلى أسفل النظافة) × مساحة المبنى مع هامش عمل 1 م = الحفر، والردم = الحفر − خرسانة الأساسات.")}
       </p>
     </form>
   );
@@ -92,18 +93,18 @@ export const ItemsScreen: React.FC<Props> = ({ sheets, items, activeSheetId, onS
   const [reading, setReading] = React.useState(false);
   const runAuto = async () => {
     setReading(true);
-    setMsg("جارٍ قراءة المخطط…");
+    setMsg(tr("جارٍ قراءة المخطط…"));
     try { setMsg(await onAuto()); }
-    catch { setMsg("تعذرت قراءة المخطط. افتح تحليل اللوحة لمراجعتها."); }
+    catch { setMsg(tr("تعذرت قراءة المخطط. افتح تحليل اللوحة لمراجعتها.")); }
     finally { setReading(false); }
   };
   if (sheets.length === 0) {
     return (
       <div className="flex flex-col gap-5">
-        <ScreenHeader title="الكميات" />
+        <ScreenHeader title={tr("الكميات")} />
         <section className="card px-6 py-10 text-center">
-          <p className="text-sm text-slate-500 leading-7">لا توجد لوحات بعد. أضف مخططاً أولاً ثم تظهر كمياته هنا.</p>
-          <button onClick={onGoSheets} className="qto-cta mt-5 rounded-xl px-7 py-3 text-sm">إلى اللوحات</button>
+          <p className="text-sm text-slate-500 leading-7">{tr("لا توجد لوحات بعد. أضف مخططاً أولاً ثم تظهر كمياته هنا.")}</p>
+          <button onClick={onGoSheets} className="qto-cta mt-5 rounded-xl px-7 py-3 text-sm">{tr("إلى اللوحات")}</button>
         </section>
       </div>
     );
@@ -111,25 +112,25 @@ export const ItemsScreen: React.FC<Props> = ({ sheets, items, activeSheetId, onS
   return (
     <div className="flex flex-col gap-4">
       <ScreenHeader
-        title="الكميات"
-        sub={`${items.filter((i) => i.reviewStatus !== "rejected").length} بند في المشروع`}
+        title={tr("الكميات")}
+        sub={tr("{0} بند في المشروع", [items.filter((i) => i.reviewStatus !== "rejected").length])}
         action={
           <div className="flex gap-2">
             <button onClick={runAuto} disabled={reading} className="qto-cta flex h-10 items-center gap-1.5 rounded-xl px-4 text-sm disabled:opacity-65">
               {reading ? <Loader2 className="w-[18px] h-[18px] animate-spin" /> : <ScanLine className="w-[18px] h-[18px]" />}
-              {reading ? "جارٍ القراءة…" : "اقرأ واحصر"}
+              {reading ? tr("جارٍ القراءة…") : tr("اقرأ واحصر")}
             </button>
             <button onClick={onAnalyze} className="flex h-10 items-center rounded-xl border border-slate-300 px-3 text-sm font-bold text-slate-800">
-              راجع
+              {tr("راجع")}
             </button>
             <button
               onClick={onUndo}
               disabled={!onUndo}
-              title="تراجع عن آخر تعديل (Ctrl+Z)"
+              title={tr("تراجع عن آخر تعديل (Ctrl+Z)")}
               className="flex h-10 items-center gap-1 rounded-xl border border-slate-300 px-3 text-sm font-bold text-slate-800 disabled:opacity-40"
             >
               <Undo2 className="w-4 h-4" />
-              تراجع
+              {tr("تراجع")}
             </button>
           </div>
         }
@@ -141,9 +142,9 @@ export const ItemsScreen: React.FC<Props> = ({ sheets, items, activeSheetId, onS
           busy={reading}
           onApply={async (v) => {
             setReading(true);
-            setMsg("جارٍ إعادة الحساب…");
+            setMsg(tr("جارٍ إعادة الحساب…"));
             try { setMsg(await onStructural(v)); }
-            catch { setMsg("تعذرت إعادة الحساب."); }
+            catch { setMsg(tr("تعذرت إعادة الحساب.")); }
             finally { setReading(false); }
           }}
         />
@@ -156,12 +157,12 @@ export const ItemsScreen: React.FC<Props> = ({ sheets, items, activeSheetId, onS
           className="qto-cta sticky bottom-24 z-30 flex h-12 w-full items-center justify-center gap-2 rounded-xl text-[15px] shadow-lg"
         >
           <FileSpreadsheet className="w-5 h-5" />
-          {picked > 0 ? `تصدير إلى Excel… (${picked} محدد من ${live})` : `تصدير إلى Excel… اختر البنود (${live})`}
+          {picked > 0 ? tr("تصدير إلى Excel… ({0} محدد من {1})", [picked, live]) : tr("تصدير إلى Excel… اختر البنود ({0})", [live])}
         </button>
       )}
       {onAddItems && (
         <details className="rounded-xl border border-slate-200 bg-white px-3 py-2.5">
-          <summary className="cursor-pointer text-[13px] font-bold text-slate-700">إضافة تكسية يدوياً (جدران أو سقف إضافي)</summary>
+          <summary className="cursor-pointer text-[13px] font-bold text-slate-700">{tr("إضافة تكسية يدوياً (جدران أو سقف إضافي)")}</summary>
           <div className="mt-2"><CladdingCard onAdd={onAddItems} /></div>
         </details>
       )}
@@ -178,21 +179,21 @@ export const ItemsScreen: React.FC<Props> = ({ sheets, items, activeSheetId, onS
                 !activeSheetId ? "bg-slate-900 text-white border-slate-900" : "bg-white text-slate-600 border-slate-200"
               }`}
             >
-              كل اللوحات
+              {tr("كل اللوحات")}
               <span className={`font-mono text-[11px] ${!activeSheetId ? "text-teal-300" : "text-slate-400"}`}>{items.length}</span>
             </button>
             <select
               value={activeSheetId}
               onChange={(e) => onSelectSheet(e.target.value)}
-              aria-label="عرض لوحة واحدة"
+              aria-label={tr("عرض لوحة واحدة")}
               className={`min-w-0 flex-1 sm:flex-none sm:w-64 rounded-full border px-3.5 py-2 text-[13px] font-bold ${
                 activeSheetId ? "bg-slate-900 text-white border-slate-900" : "bg-white text-slate-600 border-slate-200"
               }`}
             >
-              <option value="">عرض لوحة واحدة… ({sheets.length})</option>
+              <option value="">{tr("عرض لوحة واحدة… ({0})", [sheets.length])}</option>
               {ordered.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.code} · {s.title} — {count(s.id)} بند
+                  {tr("{0} · {1} — {2} بند", [s.code, s.title, count(s.id)])}
                 </option>
               ))}
             </select>

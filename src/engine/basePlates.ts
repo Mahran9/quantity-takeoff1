@@ -1,6 +1,7 @@
 import { BlueprintSheet } from "../types";
 import { Candidate } from "./candidate";
 import { rebarKgPerM } from "../utils/steelCatalog";
+import { t as tr } from "../i18n";
 
 const STEEL_CAT = "أعمال الهياكل المعدنية والهناجر";
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -70,18 +71,18 @@ export function readBasePlates(sheetList: BlueprintSheet[], baseMark?: string): 
     category: STEEL_CAT, dim: "count" as const, unit: "طن", count: n, sources: ["pdf" as const], confidence: "medium" as const,
     selected: true, review: true, layer: "base-plates",
   };
-  const why = `${n} قاعدة = عدد علامة «${baseMark.trim()}» في اللوحة ${code} (أنت حددت أنها قاعدة عمود حديد)`;
+  const why = tr("{0} قاعدة = عدد علامة «{1}» في اللوحة {2} (أنت حددت أنها قاعدة عمود حديد)", [n, baseMark.trim(), code]);
   const alt = (kg: (x: PlateRow) => number, name: (x: PlateRow) => string) =>
-    others.length ? [`صفوف أخرى في جدول ${r.code}: ${others.map((o) => `${name(o)} → ${r2((n * kg(o)) / 1000)} طن لو كانت كل القواعد منها`).join("، ")}؛ وزّع العدد عليها إن عرفت عدد كل نوع`] : [];
+    others.length ? [tr("صفوف أخرى في جدول {0}: {1}؛ وزّع العدد عليها إن عرفت عدد كل نوع", [r.code, others.map((o) => tr("{0} → {1} طن لو كانت كل القواعد منها", [name(o), r2((n * kg(o)) / 1000)])).join(tr("، "))])] : [];
   const pk = plateKg(r), ak = anchorKg(r);
   return [
-    { sheetId: r.sheetId, cand: { ...base, id: "bp-plates", description: `بليتات قواعد الأعمدة ${plateName(r)}`, quantity: r2((n * pk) / 1000),
-      evidence: `${why} × ${r2(pk)} كجم للبليت ${plateName(r)} مم من جدول ${r.code}`,
-      checks: [...alt(plateKg, plateName), "العدد من علامة الرقاب لا من علامات البليت على المسقط؛ إن كان على المسقط علامات بليت فعدّها وقارن", "لا يشمل الدعامات (stiffeners) ولا صفائح التسوية"],
+    { sheetId: r.sheetId, cand: { ...base, id: "bp-plates", description: tr("بليتات قواعد الأعمدة {0}", [plateName(r)]), quantity: r2((n * pk) / 1000),
+      evidence: tr("{0} × {1} كجم للبليت {2} مم من جدول {3}", [why, r2(pk), plateName(r), r.code]),
+      checks: [...alt(plateKg, plateName), tr("العدد من علامة الرقاب لا من علامات البليت على المسقط؛ إن كان على المسقط علامات بليت فعدّها وقارن"), tr("لا يشمل الدعامات (stiffeners) ولا صفائح التسوية")],
       formula: `${n} × ${r2(pk)} ÷ 1000` } },
-    { sheetId: r.sheetId, cand: { ...base, id: "bp-anchors", description: `انكر بولت قواعد الأعمدة ${anchorName(r)}`, quantity: r2((n * ak) / 1000),
-      evidence: `${why} × ${anchorName(r)} مم من جدول ${r.code} = ${r2(ak)} كجم للقاعدة`,
-      checks: [...alt(anchorKg, anchorName), "قارن قطر المسامير وعددها بتفصيلة قاعدة العمود؛ إن اختلفت عن الجدول فالتفصيلة غالباً الأحدث", "وزن القضيب فقط؛ الصواميل والوردات غير محسوبة"],
-      formula: `${n} × ${r.n} × ${r.l / 1000} م × ${r2(rebarKgPerM(r.d))} كجم/م ÷ 1000` } },
+    { sheetId: r.sheetId, cand: { ...base, id: "bp-anchors", description: tr("انكر بولت قواعد الأعمدة {0}", [anchorName(r)]), quantity: r2((n * ak) / 1000),
+      evidence: tr("{0} × {1} مم من جدول {2} = {3} كجم للقاعدة", [why, anchorName(r), r.code, r2(ak)]),
+      checks: [...alt(anchorKg, anchorName), tr("قارن قطر المسامير وعددها بتفصيلة قاعدة العمود؛ إن اختلفت عن الجدول فالتفصيلة غالباً الأحدث"), tr("وزن القضيب فقط؛ الصواميل والوردات غير محسوبة")],
+      formula: tr("{0} × {1} × {2} م × {3} كجم/م ÷ 1000", [n, r.n, r.l / 1000, r2(rebarKgPerM(r.d))]) } },
   ];
 }

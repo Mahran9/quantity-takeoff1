@@ -1,6 +1,7 @@
 import { Dwg_File_Type, LibreDwg } from "@mlightcad/libredwg-web";
 import { dwgDatabaseToDxfObject, DwgConversionStats } from "./dwgConvert";
 import { analyzeParsedDxfObject, ParsedDxfResult } from "./dxfParser";
+import { t } from "../i18n";
 
 let libPromise: Promise<any> | null = null;
 
@@ -11,13 +12,13 @@ export async function readDwgFile(
   if (!libPromise) libPromise = LibreDwg.create();
   const lib = await libPromise.catch((e: any) => {
     libPromise = null;
-    throw new Error("تعذر تحميل قارئ DWG: " + (e?.message || e));
+    throw new Error(t("تعذر تحميل قارئ DWG: ") + (e?.message || e));
   });
 
   const copy = buffer.slice(0);
   const dwg = lib.dwg_read_data(copy, Dwg_File_Type.DWG);
   if (!dwg) {
-    throw new Error("تعذر قراءة ملف DWG. قد يكون الإصدار غير مدعوم أو الملف تالفاً. احفظه DXF أو صدّره PDF.");
+    throw new Error(t("تعذر قراءة ملف DWG. قد يكون الإصدار غير مدعوم أو الملف تالفاً. احفظه DXF أو صدّره PDF."));
   }
   let db: any;
   try {
@@ -31,7 +32,7 @@ export async function readDwgFile(
   }
   const { parsed, stats } = dwgDatabaseToDxfObject(db);
   if (!parsed.entities.length && !Object.keys(parsed.blocks).length) {
-    throw new Error("قُرئ ملف DWG لكن لم يُعثر على عناصر رسم. احفظه DXF أو صدّره PDF.");
+    throw new Error(t("قُرئ ملف DWG لكن لم يُعثر على عناصر رسم. احفظه DXF أو صدّره PDF."));
   }
   return { result: analyzeParsedDxfObject(parsed), stats };
 }

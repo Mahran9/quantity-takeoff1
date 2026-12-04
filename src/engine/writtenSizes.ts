@@ -1,5 +1,6 @@
 import { BlueprintSheet } from "../types";
 import { Candidate } from "./candidate";
+import { t as tr } from "../i18n";
 
 const ROOM = /(room|bed\s*room|bedroom|living|hall|kitchen|bath(?:room)?|toilet|office|store|majlis|غرفة|غرفه|صالة|صاله|صالون|مجلس|مطبخ|حمام|دورة\s*مياه|مكتب|مستودع|مخزن|ممر|نوم|معيشة|استقبال)/i;
 const SIZE = /(\d{1,3}(?:[.,]\d{1,3})?)\s*[x×X*]\s*(\d{1,3}(?:[.,]\d{1,3})?)\s*(mm|cm|m|مم|سم|م)?(?![\w؀-ۿ])/;
@@ -38,7 +39,7 @@ export function readWrittenSizes(sheet: BlueprintSheet): Candidate[] {
     const area = +(a * b).toFixed(3);
     out.push({
       id: `wsz-${out.length}`,
-      description: `مساحة ${label} (${a} × ${b} م)`,
+      description: tr("مساحة {0} ({1} × {2} م)", [label, a, b]),
       category: "أعمال متنوعة أخرى",
       dim: "area",
       unit: "م²",
@@ -47,8 +48,8 @@ export function readWrittenSizes(sheet: BlueprintSheet): Candidate[] {
       width: b,
       sources: ["pdf"],
       confidence: "medium",
-      evidence: `النص المكتوب على اللوحة: «${t}»`,
-      checks: ["مقاس مكتوب بجانب اسم الغرفة: تأكد هل هو المقاس الداخلي الصافي أم يشمل الجدران"],
+      evidence: tr("النص المكتوب على اللوحة: «{0}»", [t]),
+      checks: [tr("مقاس مكتوب بجانب اسم الغرفة: تأكد هل هو المقاس الداخلي الصافي أم يشمل الجدران")],
       selected: true,
       review: true,
     });

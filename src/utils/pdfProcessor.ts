@@ -29,6 +29,7 @@ export interface PdfPageRenderResult {
  * and extract positioned text tokens for the local visual search engine.
  */
 import { computeSafeRenderScale, flipArabicNumbers, unmirrorArabicNumbers } from "./pdfText";
+import { t as tr } from "../i18n";
 export { computeSafeRenderScale };
 
 export async function renderPdfPage(
@@ -112,7 +113,7 @@ async function renderLoadedPage(
   canvas.height = viewport.height;
 
   if (!context) {
-    throw new Error("فشل في تهيئة سياق الرسم للـ PDF");
+    throw new Error(tr("فشل في تهيئة سياق الرسم للـ PDF"));
   }
 
   context.fillStyle = "#ffffff";

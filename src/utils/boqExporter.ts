@@ -6,6 +6,7 @@ import { getSiteExecutionRank, sortItemsBySiteExecutionOrder } from "./execution
 import { buildMarksTable } from "../engine/marks";
 import { buildQuotation, isExportable, QUOTATION_LABELS, QuotationMeta, sectionName } from "./quotation";
 import { sheetScaleLabel } from "./sheetScale";
+import { t as tr, td, isEn, inLang } from "../i18n";
 
 // Re-exported for existing imports/tests.
 export { getSiteExecutionRank, sortItemsBySiteExecutionOrder };
@@ -46,10 +47,10 @@ function csvText(value: unknown): string {
 }
 
 const DIM_NAMES: Record<string, string> = {
-  volume: "حجوم (م³)",
-  area: "مساحات (م²)",
-  linear: "أطوال (م.ط)",
-  count: "أعداد وقطع",
+  volume: tr("حجوم (م³)"),
+  area: tr("مساحات (م²)"),
+  linear: tr("أطوال (م.ط)"),
+  count: tr("أعداد وقطع"),
 };
 const dimName = (d?: string) => (d && DIM_NAMES[d]) || "-";
 
@@ -58,21 +59,21 @@ function sourceLabel(item: TakeoffItem): string {
     case "cad_geometry":
       return `AutoCAD (${item.sourceDetails?.layer || "CAD"})`;
     case "pdf_vector":
-      return `PDF متجه (${item.sourceDetails?.layer || "PDF"})`;
+      return tr("PDF متجه ({0})", [item.sourceDetails?.layer || "PDF"]);
     case "visual_search":
-      return item.sourceEvidence?.startsWith("السطر المقروء:") ? "OCR — نص مطبوع على اللوحة" : "بحث بصري محلي";
+      return item.sourceEvidence?.match(/^(السطر المقروء:|Line read:)/) ? tr("OCR — نص مطبوع على اللوحة") : tr("بحث بصري محلي");
     case "manual_pin":
-      return "قياس مباشر على المخطط";
+      return tr("قياس مباشر على المخطط");
     case "excel_import":
-      return "مستورد من Excel";
+      return tr("مستورد من Excel");
     case "ai_vision":
-      return "قراءة بالذكاء الاصطناعي";
+      return tr("قراءة بالذكاء الاصطناعي");
     case "structural_model":
-      return `نموذج إنشائي (${item.sourceDetails?.layer || "ETABS/SAFE"})`;
+      return tr("نموذج إنشائي ({0})", [item.sourceDetails?.layer || "ETABS/SAFE"]);
     case "manual_input":
-      return "إدخال يدوي";
+      return tr("إدخال يدوي");
     default:
-      return "حصر يدوي";
+      return tr("حصر يدوي");
   }
 }
 
@@ -109,7 +110,7 @@ export function defaultQuotationMeta(metadata: ProjectMetadata, company: Company
     number: isReference ? raw : [company.quotationPrefix || "QT", year, code].filter(Boolean).join("-"),
     subject: metadata.projectName,
     validityDays: 30,
-    lang: company.quotationLanguage || "ar",
+    lang: isEn() ? "en" : company.quotationLanguage || "ar",
   };
 }
 
@@ -126,7 +127,7 @@ export function buildQuotationSheetSpec(
 ): SheetSpec {
   const data = buildQuotation(items, metadata.taxRate);
   const L = QUOTATION_LABELS[meta.lang];
-  const sym = metadata.currencySymbol;
+  const sym = inLang(meta.lang, metadata.currencySymbol);
   const rows: CellInput[][] = [];
   const merges: SheetSpec["merges"] = [];
   const heights: Record<number, number> = {};
@@ -185,7 +186,7 @@ export function buildQuotationSheetSpec(
   data.sections.forEach((section) => {
     let r = rows.length;
     const ss: CellStyle = { bold: true, color: C.white, fill: C.navy, border: true, align: meta.lang === "ar" ? "right" : "left" };
-    rows.push(fillRow([{ v: section.title, s: ss }], ss, 1));
+    rows.push(fillRow([{ v: inLang(meta.lang, section.title), s: ss }], ss, 1));
     mergeRow(r, 0, 5);
     const first = rows.length + 1; // 1-based excel row of first item
     section.rows.forEach((row) => {
@@ -197,7 +198,7 @@ export function buildQuotationSheetSpec(
       rows.push([
         { v: row.code ?? row.index, s: { ...base, align: "center" } },
         { v: row.description, s: { ...base, wrap: true, align: meta.lang === "ar" ? "right" : "left" } },
-        { v: row.unit, s: { ...base, align: "center" } },
+        { v: inLang(meta.lang, row.unit), s: { ...base, align: "center" } },
         { v: row.quantity, s: { ...base, numFmt: MONEY, align: "center" } },
         { v: row.unitPrice, s: { ...base, numFmt: MONEY, align: "center" } },
         { v: row.total, f: `ROUND(ROUND(D${er}*E${er}*100,4),0)/100`, s: { ...base, numFmt: MONEY, align: "center" } },
@@ -206,7 +207,7 @@ export function buildQuotationSheetSpec(
     const last = rows.length;
     r = rows.length;
     const st: CellStyle = { bold: true, fill: C.light, border: true, align: "center" };
-    const cells = fillRow([{ v: `${L.sectionSubtotal} - ${sectionName(section.title)}`, s: { ...st, align: meta.lang === "ar" ? "right" : "left" } }], st, 1);
+    const cells = fillRow([{ v: `${L.sectionSubtotal} - ${sectionName(inLang(meta.lang, section.title))}`, s: { ...st, align: meta.lang === "ar" ? "right" : "left" } }], st, 1);
     cells[5] = { v: section.subtotal, f: section.rows.length ? `SUM(F${first}:F${last})` : undefined, s: { ...st, numFmt: MONEY } };
     rows.push(cells);
     mergeRow(r, 0, 4);
@@ -222,7 +223,7 @@ export function buildQuotationSheetSpec(
     data.sections.forEach((section, k) => {
       r = rows.length;
       const ls: CellStyle = { border: true, align: side };
-      const cells = fillRow([{ v: sectionName(section.title), s: ls }], ls, 1);
+      const cells = fillRow([{ v: sectionName(inLang(meta.lang, section.title)), s: ls }], ls, 1);
       cells[5] = { v: section.subtotal, f: subtotalRefs[k], s: { border: true, numFmt: MONEY, align: "center" } };
       rows.push(cells);
       mergeRow(r, 0, 4);
@@ -312,7 +313,7 @@ export function exportQuotationExcel(
   meta?: QuotationMeta
 ) {
   const qm = meta || defaultQuotationMeta(metadata, company);
-  const base = qm.lang === "ar" ? "عرض سعر" : "Quotation";
+  const base = qm.lang === "ar" ? tr("عرض سعر") : "Quotation";
   downloadXlsx(
     buildQuotationWorkbookBytes(metadata, company, takeoffItems, qm),
     `${safeFileName(`${base} - ${metadata.clientName || metadata.projectName}`)}.xlsx`
@@ -370,9 +371,9 @@ function dynamicTableSheet(
   rows.push(active.map((c) => ({ v: c.header, s: hs })));
   heights[headerRow] = 26;
 
-  const qtyI = idxOf("الكمية");
-  const priceI = idxOf(`سعر الوحدة (${totals.sym})`);
-  const totI = idxOf(`الإجمالي (${totals.sym})`);
+  const qtyI = idxOf(tr("الكمية"));
+  const priceI = idxOf(tr("سعر الوحدة ({0})", [totals.sym]));
+  const totI = idxOf(tr("الإجمالي ({0})", [totals.sym]));
   const first = rows.length + 1;
   let sum = 0;
   items.forEach((item, i) => {
@@ -426,9 +427,9 @@ function dynamicTableSheet(
     const T = colLetter(totI);
     const subR = addRow(totals.label, sum, `ROUND(SUM(${T}${first}:${T}${last}),2)`, totalStyle, labelStyle);
     if (totals.taxRate) {
-      const taxR = addRow(`ضريبة القيمة المضافة (${totals.taxRate}%)`, tax, `ROUND(ROUND(${T}${subR}*${totals.taxRate},4),0)/100`, totalStyle, labelStyle);
+      const taxR = addRow(tr("ضريبة القيمة المضافة ({0}%)", [totals.taxRate]), tax, `ROUND(ROUND(${T}${subR}*${totals.taxRate},4),0)/100`, totalStyle, labelStyle);
       const gs: CellStyle = { ...totalStyle, color: C.gold, fill: C.black, fontSize: 12 };
-      addRow("الإجمالي شامل الضريبة", grand, `ROUND(${T}${subR}+${T}${taxR},2)`, gs, { ...gs, numFmt: undefined, align: "right" }, 24);
+      addRow(tr("الإجمالي شامل الضريبة"), grand, `ROUND(${T}${subR}+${T}${taxR},2)`, gs, { ...gs, numFmt: undefined, align: "right" }, 24);
     }
   }
 
@@ -437,7 +438,7 @@ function dynamicTableSheet(
     rows,
     merges,
     colWidths: active.map((c) => c.width),
-    rtl: true,
+    rtl: !isEn(),
     freezeRows: headerRow + 1,
     filter: items.length > 1 ? { headerRow, lastRow: last - 1 } : undefined,
     landscape: n > 7,
@@ -456,18 +457,18 @@ export function buildBoqWorkbookBytes(
   const used = new Set<string>();
   const qm = defaultQuotationMeta(metadata, company);
   const specs: SheetSpec[] = [];
-  const sym = metadata.currencySymbol;
+  const sym = td(metadata.currencySymbol);
 
   specs.push(
     buildQuotationSheetSpec(metadata, company, takeoffItems, qm, uniqueSheetName(QUOTATION_LABELS[qm.lang].sheetName, used))
   );
 
   const infoLine = [
-    metadata.projectName && `المشروع: ${metadata.projectName}`,
-    metadata.projectCode && `الكود: ${metadata.projectCode}`,
-    metadata.clientName && `العميل: ${metadata.clientName}`,
-    metadata.consultantName && `الاستشاري: ${metadata.consultantName}`,
-    metadata.date && `التاريخ: ${metadata.date}`,
+    metadata.projectName && tr("المشروع: {0}", [metadata.projectName]),
+    metadata.projectCode && tr("الكود: {0}", [metadata.projectCode]),
+    metadata.clientName && tr("العميل: {0}", [metadata.clientName]),
+    metadata.consultantName && tr("الاستشاري: {0}", [metadata.consultantName]),
+    metadata.date && tr("التاريخ: {0}", [metadata.date]),
   ]
     .filter(Boolean)
     .join("   |   ");
@@ -480,25 +481,25 @@ export function buildBoqWorkbookBytes(
   const ordered = sortItemsBySiteExecutionOrder(takeoffItems);
   const master: Col[] = [
     { header: "م", width: 6, kind: "num", get: (_i, k) => k + 1 },
-    { header: "اللوحة", width: 12, kind: "text", optional: true, get: (i) => sheetOf(i)?.code || i.sheetCode || "" },
-    { header: "تصنيف الأعمال", width: 24, kind: "text", get: (i) => i.category || "" },
-    { header: "وصف البند والمواصفات", width: 46, kind: "text", get: (i) => i.description || "" },
-    { header: "الموقع / المحاور", width: 18, kind: "text", optional: true, get: (i) => i.location || "" },
-    { header: "معادلة الحساب", width: 24, kind: "text", optional: true, get: (i) => i.formula || "" },
-    { header: "الخصومات", width: 10, kind: "num", optional: true, get: (i) => i.deduction || 0 },
-    { header: "الكمية", width: 12, kind: "money", get: (i) => q2(i.quantity) },
-    { header: "الوحدة", width: 9, kind: "text", get: (i) => i.unit || "" },
-    { header: `سعر الوحدة (${sym})`, width: 14, kind: "money", get: (i) => q2(i.unitPrice) },
-    { header: `الإجمالي (${sym})`, width: 16, kind: "money", get: (i) => q2(q2(i.quantity) * q2(i.unitPrice)) },
-    { header: "المصدر", width: 18, kind: "text", optional: true, get: (i) => sourceLabel(i) },
-    { header: "المراجعة", width: 12, kind: "text", optional: true, get: (i) => (pending ? `${i.reviewStatus === "approved" || i.isVerified ? "معتمد" : "قيد المراجعة"}${(i.version || 1) > 1 ? ` (v${i.version})` : ""}` : "") },
-    { header: "ملاحظات", width: 28, kind: "text", optional: true, get: (i) => i.notes || "" },
+    { header: tr("اللوحة"), width: 12, kind: "text", optional: true, get: (i) => sheetOf(i)?.code || i.sheetCode || "" },
+    { header: tr("تصنيف الأعمال"), width: 24, kind: "text", get: (i) => td(i.category) },
+    { header: tr("وصف البند والمواصفات"), width: 46, kind: "text", get: (i) => i.description || "" },
+    { header: tr("الموقع / المحاور"), width: 18, kind: "text", optional: true, get: (i) => i.location || "" },
+    { header: tr("معادلة الحساب"), width: 24, kind: "text", optional: true, get: (i) => i.formula || "" },
+    { header: tr("الخصومات"), width: 10, kind: "num", optional: true, get: (i) => i.deduction || 0 },
+    { header: tr("الكمية"), width: 12, kind: "money", get: (i) => q2(i.quantity) },
+    { header: tr("الوحدة"), width: 9, kind: "text", get: (i) => td(i.unit) },
+    { header: tr("سعر الوحدة ({0})", [sym]), width: 14, kind: "money", get: (i) => q2(i.unitPrice) },
+    { header: tr("الإجمالي ({0})", [sym]), width: 16, kind: "money", get: (i) => q2(q2(i.quantity) * q2(i.unitPrice)) },
+    { header: tr("المصدر"), width: 18, kind: "text", optional: true, get: (i) => sourceLabel(i) },
+    { header: tr("المراجعة"), width: 12, kind: "text", optional: true, get: (i) => (pending ? `${i.reviewStatus === "approved" || i.isVerified ? tr("معتمد") : tr("قيد المراجعة")}${(i.version || 1) > 1 ? ` (v${i.version})` : ""}` : "") },
+    { header: tr("ملاحظات"), width: 28, kind: "text", optional: true, get: (i) => i.notes || "" },
   ];
   specs.push(
-    dynamicTableSheet(uniqueSheetName("جدول الكميات", used), "جدول الكميات التفصيلي", infoLine, master, ordered, {
+    dynamicTableSheet(uniqueSheetName(tr("جدول الكميات"), used), tr("جدول الكميات التفصيلي"), infoLine, master, ordered, {
       taxRate: metadata.taxRate,
       sym,
-      label: "الإجمالي قبل الضريبة",
+      label: tr("الإجمالي قبل الضريبة"),
     })
   );
 
@@ -508,7 +509,7 @@ export function buildBoqWorkbookBytes(
     const hs: CellStyle = { bold: true, color: C.white, fill: C.blue, align: "center", border: true, wrap: true };
     const cs: CellStyle = { border: true, align: "center" };
     const ts: CellStyle = { border: true, align: "right", wrap: true };
-    const head: CellInput[] = ["اللوحة", "العنوان", "التخصص", "عدد البنود", "بنود قيد المراجعة", `الإجمالي (${sym})`].map((v) => ({ v, s: hs }));
+    const head: CellInput[] = [tr("اللوحة"), tr("العنوان"), tr("التخصص"), tr("عدد البنود"), tr("بنود قيد المراجعة"), tr("الإجمالي ({0})", [sym])].map((v) => ({ v, s: hs }));
     const body: CellInput[][] = sheets
       .map((sh) => {
         const its = takeoffItems.filter((i) => i.sheetId === sh.id);
@@ -519,7 +520,7 @@ export function buildBoqWorkbookBytes(
       })
       .filter(Boolean) as CellInput[][];
     if (body.length > 1) {
-      specs.push({ name: uniqueSheetName("ملخص اللوحات", used), rows: [head, ...body], colWidths: [12, 40, 18, 12, 16, 18], rtl: true, freezeRows: 1 });
+      specs.push({ name: uniqueSheetName(tr("ملخص اللوحات"), used), rows: [head, ...body], colWidths: [12, 40, 18, 12, 16, 18], rtl: !isEn(), freezeRows: 1 });
     }
   }
 
@@ -530,7 +531,7 @@ export function buildBoqWorkbookBytes(
       const hs: CellStyle = { bold: true, color: C.white, fill: C.blue, align: "center", border: true, wrap: true };
       const cs: CellStyle = { border: true, align: "center" };
       const ws: CellStyle = { border: true, align: "right", wrap: true, fill: C.warn };
-      const head: CellInput[] = ["النوع", "العلامة", ...codes, "الأرجح", "تنبيه"].map((v) => ({ v, s: hs }));
+      const head: CellInput[] = [tr("النوع"), tr("العلامة"), ...codes, tr("الأرجح"), tr("تنبيه")].map((v) => ({ v, s: hs }));
       const body: CellInput[][] = mrows.map((r) => [
         { v: r.kind, s: cs }, { v: r.label, s: cs },
         ...codes.map((c) => ({ v: r.perSheet[c] ?? "", s: cs })),
@@ -538,10 +539,10 @@ export function buildBoqWorkbookBytes(
         { v: r.warning, s: r.warning ? ws : { border: true, align: "right" as const } },
       ]);
       specs.push({
-        name: uniqueSheetName("جدول العلامات", used),
+        name: uniqueSheetName(tr("جدول العلامات"), used),
         rows: [head, ...body],
         colWidths: [10, 26, ...codes.map(() => 11), 10, 48],
-        rtl: true,
+        rtl: !isEn(),
         freezeRows: 1,
         filter: { headerRow: 0, lastRow: body.length },
       });
@@ -554,29 +555,29 @@ export function buildBoqWorkbookBytes(
     if (sheetItems.length === 0) return;
     const per: Col[] = [
       { header: "م", width: 6, kind: "num", get: (_i, k) => k + 1 },
-      { header: "تصنيف الأعمال", width: 22, kind: "text", get: (i) => i.category || "" },
-      { header: "وصف البند والمواصفة", width: 44, kind: "text", get: (i) => i.description || "" },
-      { header: "الموقع والمحاور", width: 18, kind: "text", optional: true, get: (i) => i.location || "" },
-      { header: "العدد", width: 8, kind: "num", optional: true, get: (i) => (i.count && i.count !== 1 ? i.count : "") },
-      { header: "الطول (م)", width: 10, kind: "money", optional: true, get: (i) => i.length ?? "" },
-      { header: "العرض (م)", width: 10, kind: "money", optional: true, get: (i) => i.width ?? "" },
-      { header: "الارتفاع (م)", width: 11, kind: "money", optional: true, get: (i) => i.height ?? "" },
-      { header: "معادلة الحساب", width: 24, kind: "text", optional: true, get: (i) => i.formula || "" },
-      { header: "الخصم", width: 9, kind: "num", optional: true, get: (i) => i.deduction || 0 },
-      { header: "الكمية", width: 12, kind: "money", get: (i) => q2(i.quantity) },
-      { header: "الوحدة", width: 9, kind: "text", get: (i) => i.unit || "" },
-      { header: `سعر الوحدة (${sym})`, width: 14, kind: "money", get: (i) => q2(i.unitPrice) },
-      { header: `الإجمالي (${sym})`, width: 16, kind: "money", get: (i) => q2(q2(i.quantity) * q2(i.unitPrice)) },
-      { header: "ملاحظات", width: 26, kind: "text", optional: true, get: (i) => [i.extractionSource === "cad_geometry" ? `[CAD: ${i.sourceDetails?.layer || "Geometry"}]` : "", i.notes || ""].filter(Boolean).join(" ") },
+      { header: tr("تصنيف الأعمال"), width: 22, kind: "text", get: (i) => td(i.category) },
+      { header: tr("وصف البند والمواصفة"), width: 44, kind: "text", get: (i) => i.description || "" },
+      { header: tr("الموقع والمحاور"), width: 18, kind: "text", optional: true, get: (i) => i.location || "" },
+      { header: tr("العدد"), width: 8, kind: "num", optional: true, get: (i) => (i.count && i.count !== 1 ? i.count : "") },
+      { header: tr("الطول (م)"), width: 10, kind: "money", optional: true, get: (i) => i.length ?? "" },
+      { header: tr("العرض (م)"), width: 10, kind: "money", optional: true, get: (i) => i.width ?? "" },
+      { header: tr("الارتفاع (م)"), width: 11, kind: "money", optional: true, get: (i) => i.height ?? "" },
+      { header: tr("معادلة الحساب"), width: 24, kind: "text", optional: true, get: (i) => i.formula || "" },
+      { header: tr("الخصم"), width: 9, kind: "num", optional: true, get: (i) => i.deduction || 0 },
+      { header: tr("الكمية"), width: 12, kind: "money", get: (i) => q2(i.quantity) },
+      { header: tr("الوحدة"), width: 9, kind: "text", get: (i) => td(i.unit) },
+      { header: tr("سعر الوحدة ({0})", [sym]), width: 14, kind: "money", get: (i) => q2(i.unitPrice) },
+      { header: tr("الإجمالي ({0})", [sym]), width: 16, kind: "money", get: (i) => q2(q2(i.quantity) * q2(i.unitPrice)) },
+      { header: tr("ملاحظات"), width: 26, kind: "text", optional: true, get: (i) => [i.extractionSource === "cad_geometry" ? `[CAD: ${i.sourceDetails?.layer || "Geometry"}]` : "", i.notes || ""].filter(Boolean).join(" ") },
     ];
     specs.push(
       dynamicTableSheet(
         uniqueSheetName(`${sheet.code} ${sheet.discipline}`, used),
         `${sheet.code} - ${sheet.title}`,
-        [`التخصص: ${sheet.discipline}`, `المقياس: ${sheetScaleLabel(sheet)}`, sheet.fileName && `الملف: ${sheet.fileName}`].filter(Boolean).join("   |   "),
+        [tr("التخصص: {0}", [sheet.discipline]), tr("المقياس: {0}", [sheetScaleLabel(sheet)]), sheet.fileName && tr("الملف: {0}", [sheet.fileName])].filter(Boolean).join("   |   "),
         per,
         sheetItems,
-        { sym, label: "إجمالي اللوحة" }
+        { sym, label: tr("إجمالي اللوحة") }
       )
     );
   });
@@ -591,7 +592,7 @@ export function exportBoqToExcel(
   company: CompanyProfile = EMPTY_COMPANY_PROFILE
 ) {
   if (!allItems.some(isExportable)) {
-    window.alert("لا توجد بنود حصر لتصديرها. أضف الكميات أو اقرأ اللوحات أولاً، ثم أعد تصدير Excel.");
+    window.alert(tr("لا توجد بنود حصر لتصديرها. أضف الكميات أو اقرأ اللوحات أولاً، ثم أعد تصدير Excel."));
     return;
   }
   try {
@@ -600,7 +601,7 @@ export function exportBoqToExcel(
       `${safeFileName(`BOQ_${metadata.projectCode || metadata.projectName}`)}_${new Date().toISOString().slice(0, 10)}.xlsx`
     );
   } catch (e) {
-    notify("تعذّر إنشاء ملف Excel: " + String((e as { message?: string })?.message || e), true);
+    notify(tr("تعذّر إنشاء ملف Excel: ") + String((e as { message?: string })?.message || e), true);
   }
 }
 
@@ -610,8 +611,8 @@ export function exportBoqToExcel(
 
 export function exportBoqToCsv(metadata: ProjectMetadata, sheets: BlueprintSheet[], allItems: TakeoffItem[]) {
   const header = [
-    "كود البند", "رمز المخطط", "اسم المخطط", "التخصص", "نوع القياس", "التصنيف", "الوصف الهندسي", "الموقع",
-    "معادلة الحساب", "الخصم", "الكمية الصافية", "الوحدة", "سعر الوحدة", "الإجمالي", "مصدر الحصر", "ملاحظات",
+    tr("كود البند"), tr("رمز المخطط"), tr("اسم المخطط"), tr("التخصص"), tr("نوع القياس"), tr("التصنيف"), tr("الوصف الهندسي"), tr("الموقع"),
+    tr("معادلة الحساب"), tr("الخصم"), tr("الكمية الصافية"), tr("الوحدة"), tr("سعر الوحدة"), tr("الإجمالي"), tr("مصدر الحصر"), tr("ملاحظات"),
   ].map(csvText);
   const lines: string[] = [header.join(",")];
 
@@ -626,13 +627,13 @@ export function exportBoqToCsv(metadata: ProjectMetadata, sheets: BlueprintSheet
         csvText(sheet?.title),
         csvText(sheet?.discipline),
         csvText(dimName(item.dimensionType)),
-        csvText(item.category),
+        csvText(td(item.category)),
         csvText(item.description),
         csvText(item.location),
         csvText(item.formula),
         String(item.deduction || 0),
         String(qty),
-        csvText(item.unit),
+        csvText(td(item.unit)),
         String(price),
         String(Number((qty * price).toFixed(2))),
         csvText(sourceLabel(item)),
@@ -770,8 +771,8 @@ export function parseBoqRowsToItems(rows: any[][], activeSheet: BlueprintSheet):
       totalPrice: Number((qty * price).toFixed(2)),
       extractionSource: "excel_import",
       reviewStatus: "needs_review",
-      sourceEvidence: "مستورد من ملف Excel خارجي",
-      auditLog: [{ timestamp: now, action: "استيراد بند من Excel", newQty: qty, status: "needs_review" }],
+      sourceEvidence: tr("مستورد من ملف Excel خارجي"),
+      auditLog: [{ timestamp: now, action: tr("استيراد بند من Excel"), newQty: qty, status: "needs_review" }],
     });
   }
 
@@ -781,8 +782,8 @@ export function parseBoqRowsToItems(rows: any[][], activeSheet: BlueprintSheet):
 const MAX_IMPORT_BYTES = 15 * 1024 * 1024;
 
 export async function importBoqFromExcel(file: File, activeSheet: BlueprintSheet): Promise<TakeoffItem[]> {
-  if (file.size > MAX_IMPORT_BYTES) throw new Error("الملف كبير جداً (الحد الأقصى 15 ميجابايت).");
-  if (!/\.(xlsx|xlsm|xls|csv)$/i.test(file.name)) throw new Error("اختر ملف Excel (.xlsx أو .xls) أو CSV. لنماذج ETABS/SAFE والمخططات استخدم «إضافة» في شاشة اللوحات.");
+  if (file.size > MAX_IMPORT_BYTES) throw new Error(tr("الملف كبير جداً (الحد الأقصى 15 ميجابايت)."));
+  if (!/\.(xlsx|xlsm|xls|csv)$/i.test(file.name)) throw new Error(tr("اختر ملف Excel (.xlsx أو .xls) أو CSV. لنماذج ETABS/SAFE والمخططات استخدم «إضافة» في شاشة اللوحات."));
   const buffer = await file.arrayBuffer();
   const wb = XLSX.read(buffer, { type: "array" });
   const firstSheetName = wb.SheetNames[0];

@@ -1,4 +1,5 @@
 import { BlueprintSheet, PdfVectorSummary } from "../types";
+import { t } from "../i18n";
 
 /**
  * A PDF sheet read before 8.61 kept a scale from the old reader (Steel work p2 read 1:476 for a true 1:229.7, so
@@ -18,10 +19,10 @@ export function pdfScaleDenominator(v?: PdfVectorSummary): number | undefined {
  * as if it were the drawing's scale (a 1:229.7 sheet read «مقياس 1:100»).
  */
 export function sheetScaleLabel(s: Pick<BlueprintSheet, "calibration" | "fileType" | "pdfVector" | "dxfRawSummary" | "imageUrl">): string {
-  if (s.calibration?.metersPerPixel) return "معاير";
-  if (s.fileType === "dxf" && s.dxfRawSummary && !s.imageUrl) return "من الملف";
+  if (s.calibration?.metersPerPixel) return t("معاير");
+  if (s.fileType === "dxf" && s.dxfRawSummary && !s.imageUrl) return t("من الملف");
   const den = pdfScaleDenominator(s.pdfVector);
   if (den) return `1:${Number(den.toFixed(1))}`;
-  if (staleScale(s.pdfVector) && s.pdfVector?.detectedDenominator) return "قديم، أعد رفع الملف";
-  return "غير معاير";
+  if (staleScale(s.pdfVector) && s.pdfVector?.detectedDenominator) return t("قديم، أعد رفع الملف");
+  return t("غير معاير");
 }

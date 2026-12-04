@@ -777,6 +777,10 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 
 /* Theme switch: one soft cross-fade instead of a hard flip */
 html.theme-fade, html.theme-fade * { transition: background-color 0.4s ease, color 0.4s ease, border-color 0.4s ease, box-shadow 0.4s ease !important; }
+.lang-toggle { display: inline-grid; place-items: center; height: 42px; min-width: 42px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); font-weight: 800; font-size: 13.5px; }
+.lang-toggle:hover { border-color: var(--accent); }
+/* "Forward"/"back" arrows drawn for right-to-left point the other way in English. */
+[dir="ltr"] .flip-ltr { transform: scaleX(-1); }
 .theme-toggle { position: relative; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); overflow: hidden; }
 .theme-toggle svg { position: absolute; width: 20px; height: 20px; transition: transform 0.5s var(--qto-ease-spring), opacity 0.3s ease; }
 .theme-toggle .t-sun { transform: rotate(0) scale(1); opacity: 1; color: #d97706; }

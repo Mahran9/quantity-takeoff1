@@ -7,6 +7,7 @@
  * user; there is no server clock and no shared log between users. Official sign-off needs accounts and a server.
  */
 import { ReviewStatus, TakeoffItem } from "../types";
+import { t, td, isEn } from "../i18n";
 
 export type AuditAction =
   | "item.created"
@@ -48,7 +49,7 @@ export interface AuditEvent {
   correlationId?: string;
 }
 
-export const LOCAL_ACTOR = { kind: "local" as const, label: "مستخدم هذا الجهاز (غير موثّق)" };
+export const LOCAL_ACTOR = { kind: "local" as const, label: t("مستخدم هذا الجهاز (غير موثّق)") };
 
 const pick = (it: Partial<TakeoffItem> | undefined, keys: readonly Tracked[]) => {
   const o: Partial<Record<Tracked, unknown>> = {};
@@ -112,7 +113,7 @@ export function planItemEdit(
 
   if (measurementChanged && isApproved(before) && !statusChangedByPerson) {
     item = { ...item, reviewStatus: "needs_review", isVerified: false };
-    events.push(base("item.returned_to_review", ["reviewStatus"], "تغيّر القياس أو الوصف بعد الاعتماد: الإصدار الجديد يحتاج اعتماداً من جديد"));
+    events.push(base("item.returned_to_review", ["reviewStatus"], t("تغيّر القياس أو الوصف بعد الاعتماد: الإصدار الجديد يحتاج اعتماداً من جديد")));
   } else if (statusChangedByPerson) {
     const st = item.reviewStatus as ReviewStatus;
     if (st === "approved") item = { ...item, isVerified: true, reviewedAt: at };
@@ -231,39 +232,39 @@ export async function deleteProjectEvents(projectId: string): Promise<void> {
 /* ------------------------------------------------------------------ */
 
 export const ACTION_LABEL: Record<AuditAction, string> = {
-  "item.created": "إنشاء البند",
-  "items.extracted": "قراءة آلية من المخطط",
-  "quantity.updated": "تعديل الكمية",
-  "measurement.updated": "تعديل القياس",
-  "price.updated": "تعديل السعر",
-  "description.updated": "تعديل الوصف",
-  "item.updated": "تعديل البند",
-  "item.approved": "اعتماد",
-  "item.rejected": "رفض",
-  "item.status_changed": "تغيير الحالة",
-  "item.returned_to_review": "أُعيد للمراجعة",
-  "item.deleted": "حذف",
-  "item.restored": "استعادة",
+  "item.created": t("إنشاء البند"),
+  "items.extracted": t("قراءة آلية من المخطط"),
+  "quantity.updated": t("تعديل الكمية"),
+  "measurement.updated": t("تعديل القياس"),
+  "price.updated": t("تعديل السعر"),
+  "description.updated": t("تعديل الوصف"),
+  "item.updated": t("تعديل البند"),
+  "item.approved": t("اعتماد"),
+  "item.rejected": t("رفض"),
+  "item.status_changed": t("تغيير الحالة"),
+  "item.returned_to_review": t("أُعيد للمراجعة"),
+  "item.deleted": t("حذف"),
+  "item.restored": t("استعادة"),
 };
 
 export const FIELD_LABEL: Record<string, string> = {
-  quantity: "الكمية", unit: "الوحدة", count: "العدد", length: "الطول", width: "العرض", height: "الارتفاع", deduction: "الخصم",
-  formula: "المعادلة", dimensionType: "نوع القياس", description: "الوصف", category: "التصنيف", itemCode: "الرمز", location: "الموقع",
-  unitPrice: "سعر الوحدة", reviewStatus: "الحالة", sheetId: "اللوحة",
+  quantity: t("الكمية"), unit: td("الوحدة"), count: t("العدد"), length: t("الطول"), width: t("العرض"), height: t("الارتفاع"), deduction: t("الخصم"),
+  formula: t("المعادلة"), dimensionType: t("نوع القياس"), description: t("الوصف"), category: "التصنيف", itemCode: t("الرمز"), location: t("الموقع"),
+  unitPrice: t("سعر الوحدة"), reviewStatus: t("الحالة"), sheetId: t("اللوحة"),
 };
 
-const STATUS_LABEL: Record<string, string> = { approved: "معتمد", rejected: "مرفوض", needs_review: "يحتاج مراجعة", extracted: "مستخرج", draft: "مسودة", reviewed: "تمت مراجعته" };
+const STATUS_LABEL: Record<string, string> = { approved: t("معتمد"), rejected: t("مرفوض"), needs_review: t("يحتاج مراجعة"), extracted: t("مستخرج"), draft: t("مسودة"), reviewed: t("تمت مراجعته") };
 
 /** "الكمية: 18.2 ← 17.6" lines for one event. */
 export function describeChanges(e: AuditEvent): string[] {
   const keys = new Set([...Object.keys(e.before || {}), ...Object.keys(e.after || {})]);
-  const show = (k: string, v: unknown) => (v === undefined || v === "" ? "—" : k === "reviewStatus" ? STATUS_LABEL[String(v)] || String(v) : String(v));
+  const show = (k: string, v: unknown) => (v === undefined || v === "" ? "—" : k === "reviewStatus" ? STATUS_LABEL[String(v)] || String(v) : k === "unit" || k === "category" ? td(String(v)) : String(v));
   if (e.action === "item.created" || e.action === "items.extracted" || e.action === "item.restored") {
     const a = e.after || {};
-    return [`${a.quantity ?? "—"} ${a.unit ?? ""}${a.formula ? ` — ${a.formula}` : ""}`.trim()];
+    return [`${a.quantity ?? "—"} ${td(String(a.unit ?? ""))}${a.formula ? ` — ${a.formula}` : ""}`.trim()];
   }
-  if (e.action === "item.deleted") return [`${(e.before || {}).quantity ?? "—"} ${(e.before || {}).unit ?? ""}`.trim()];
-  return [...keys].map((k) => `${FIELD_LABEL[k] || k}: ${show(k, (e.before || {})[k as Tracked])} ← ${show(k, (e.after || {})[k as Tracked])}`);
+  if (e.action === "item.deleted") return [`${(e.before || {}).quantity ?? "—"} ${td(String((e.before || {}).unit ?? ""))}`.trim()];
+  return [...keys].map((k) => `${FIELD_LABEL[k] || k}: ${show(k, (e.before || {})[k as Tracked])} ${isEn() ? "→" : "←"} ${show(k, (e.after || {})[k as Tracked])}`);
 }
 
 /**
@@ -278,7 +279,7 @@ export function planUndo(projectId: string, current: TakeoffItem[], restored: Ta
   const items = restored.map((r) => {
     const c = cur.get(r.id);
     if (!c) {
-      events.push({ ...createdEvent(projectId, r, "item.restored", corr, at), reason: "تراجع عن آخر تعديل" });
+      events.push({ ...createdEvent(projectId, r, "item.restored", corr, at), reason: t("تراجع عن آخر تعديل") });
       return r;
     }
     const changed = TRACKED.filter((k) => !same((c as any)[k], (r as any)[k]));
@@ -287,12 +288,12 @@ export function planUndo(projectId: string, current: TakeoffItem[], restored: Ta
     const item = { ...r, version: v };
     events.push({
       id: newEventId(), projectId, targetType: "takeoff_item", targetId: r.id, action: "item.restored", at, actor: LOCAL_ACTOR,
-      versionBefore: c.version || 1, versionAfter: v, before: pick(c, changed), after: pick(item, changed), reason: "تراجع عن آخر تعديل",
+      versionBefore: c.version || 1, versionAfter: v, before: pick(c, changed), after: pick(item, changed), reason: t("تراجع عن آخر تعديل"),
       source: sourceOf(item), correlationId: corr,
     });
     return item;
   });
-  for (const c of current) if (!keep.has(c.id)) events.push(deletedEvent(projectId, c, "تراجع عن آخر تعديل", corr, at));
+  for (const c of current) if (!keep.has(c.id)) events.push(deletedEvent(projectId, c, t("تراجع عن آخر تعديل"), corr, at));
   return { items, events };
 }
 

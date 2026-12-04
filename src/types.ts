@@ -51,7 +51,7 @@ export interface VisualSearchToken {
   y: number; // Normalized 0-1
   w: number; // Normalized 0-1
   h: number; // Normalized 0-1
-  source: "pdf_text" | "dxf_text" | "dxf_block" | "svg_text";
+  source: "pdf_text" | "dxf_text" | "dxf_block" | "svg_text" | "ocr_text";
   layer?: string;
 }
 

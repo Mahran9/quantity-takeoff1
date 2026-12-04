@@ -10,6 +10,7 @@ import { applyTrustGates } from "./trustGates";
 import { readWrittenSizes } from "./writtenSizes";
 import { crossCheckLabelledSteel, readLabelledSteel, readPurlinFamily } from "./labelledSteel";
 import { LabelledQty } from "../utils/ocrLabels";
+import { needsOcrTokens, OcrPage, ocrWordsToTokens } from "../utils/ocrTokens";
 import { readBasePlates } from "./basePlates";
 import { earthworks } from "./earthworks";
 import { t } from "../i18n";
@@ -22,7 +23,15 @@ export interface TakeoffRun {
   ocrFailures: number;
   /** Sheets that gave at least one ticked reading: their earlier automatic lines are replaced by this run. */
   touched: string[];
+  /** Words read by OCR on pages drawn as outlines, kept on the sheet so the next run does not read them again. */
+  ocrTokens: { sheetId: string; tokens: NonNullable<BlueprintSheet["visualTokens"]> }[];
 }
+
+/**
+ * Reads one page by OCR (browser: the page image; bench: the PDF page rendered in node). Returns null when the sheet has
+ * no image to read. An older caller may return the printed-number labels alone.
+ */
+export type OcrReader = (sheet: BlueprintSheet, wantWords: boolean) => Promise<OcrPage | LabelledQty[] | null>;
 
 /**
  * The whole "read and take off" chain, free of React so the app, the tests and the real-project benchmark run the
@@ -33,10 +42,42 @@ export async function runTakeoff(
   sheetList: BlueprintSheet[],
   scope: BlueprintSheet[],
   eff: CadAssumptions,
-  ocr?: (imageUrl: string) => Promise<LabelledQty[]>
+  ocr?: OcrReader
 ): Promise<TakeoffRun> {
   let toReview = 0, ocrLabels = 0, ocrFailures = 0;
   const touched: string[] = [];
+  // OCR first, once per page: printed-number labels where the page has (almost) no text layer at all (scans), and words
+  // with their positions where schedules and dimensions are outlines, so the schedule and mark readers below see them.
+  const ocrTokens: TakeoffRun["ocrTokens"] = [];
+  const labelsBySheet = new Map<string, LabelledQty[]>();
+  if (ocr) {
+    const augmented = new Map<string, BlueprintSheet>();
+    for (const sh of scope) {
+      if (sh.dxfData) continue;
+      const wantLabels = (sh.visualTokens?.length ?? 0) < 20;
+      const wantWords = needsOcrTokens(sh);
+      if (!wantLabels && !wantWords) continue;
+      try {
+        const r = await ocr(sh, wantWords);
+        if (!r) continue;
+        const page: OcrPage = Array.isArray(r) ? { labels: r } : r;
+        if (wantLabels) { labelsBySheet.set(sh.id, page.labels); ocrLabels += page.labels.length; }
+        if (wantWords && page.words?.length && page.width && page.height) {
+          const tokens = ocrWordsToTokens({ words: page.words, width: page.width, height: page.height }, sh.visualTokens || []);
+          if (tokens.length) {
+            augmented.set(sh.id, { ...sh, visualTokens: [...(sh.visualTokens || []), ...tokens] });
+            ocrTokens.push({ sheetId: sh.id, tokens });
+          }
+        }
+      } catch {
+        ocrFailures++;
+      }
+    }
+    if (augmented.size) {
+      sheetList = sheetList.map((s) => augmented.get(s.id) || s);
+      scope = scope.map((s) => augmented.get(s.id) || s);
+    }
+  }
   const perSheet: { sheetId: string; code: string; cands: Candidate[] }[] = [];
   for (const sh of scope) {
     let cands: Candidate[] = [];
@@ -48,16 +89,8 @@ export async function runTakeoff(
         cands = cands.map((c) => (c.unit === "م.ط" && /مباني|بلوك/.test(c.category || "") && areaLayers.has(c.layer) ? { ...c, selected: false } : c));
       } else {
         cands = [...(sh.pdfVector ? readPdf(sh) : []), ...readMarks(sh), ...readOpeningSets(sh), ...readWrittenSizes(sh), ...readLabelledSteel(sh), ...readPurlinFamily(sh, sheetList)];
-        // OCR only where the page has (almost) no text layer — scans or text exported as outlines.
-        if (ocr && sh.imageUrl && (sh.visualTokens?.length ?? 0) < 20) {
-          try {
-            const q = await ocr(sh.imageUrl);
-            ocrLabels += q.length;
-            cands.push(...fromOcr(q));
-          } catch {
-            ocrFailures++;
-          }
-        }
+        const labels = labelsBySheet.get(sh.id);
+        if (labels) cands.push(...fromOcr(labels));
       }
     } catch { cands = []; }
     const all = reconcile(cands).filter((c) => c.quantity > 0);
@@ -105,5 +138,5 @@ export async function runTakeoff(
     if (f) f.cands.push(cand);
   }
   for (const f of final) f.cands = f.cands.map((c) => applyTrustGates(c, eff));
-  return { perSheet: final, toReview, ocrLabels, ocrFailures, touched };
+  return { perSheet: final, toReview, ocrLabels, ocrFailures, touched, ocrTokens };
 }

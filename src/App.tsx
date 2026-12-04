@@ -657,8 +657,12 @@ export default function App() {
     }
     // English drawings are read by OCR in English alone (fewer misread marks); Arabic is added when the drawings show Arabic.
     const ocrLang = ocrLanguageFor(sheetList.flatMap(sheetTexts));
-    const run = await runTakeoff(sheetList, scope, eff, (img) =>
-      readPrintedLabels(img, () => importWithRecovery(() => import("tesseract.js")), undefined, ocrLang).then((l) => l.quantities));
+    // OCR reads the printed numbers of pages with no text layer, as before. Reading outlined schedules word by word is
+    // measured in the bench only (8.79): on real drawings it still misses too many marks and cells to run here.
+    const run = await runTakeoff(sheetList, scope, eff, async (sh) => {
+      if (!sh.imageUrl || (sh.visualTokens?.length ?? 0) >= 20) return null;
+      return (await readPrintedLabels(sh.imageUrl, () => importWithRecovery(() => import("tesseract.js")), undefined, ocrLang)).quantities;
+    });
     const finalPerSheet = run.perSheet;
     toReview += run.toReview;
     ocrLabels += run.ocrLabels;

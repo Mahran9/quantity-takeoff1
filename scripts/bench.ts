@@ -11,6 +11,9 @@
  * Optional `calibrate`: { "<pdf page>": { pt, metres } } stands for the one calibration the person makes in the app on a
  * sheet whose scale cannot be read (a known dimension of `metres` spanning `pt` PDF points).
  * Optional `steelBaseMark`: the mark the person says stands for one steel column base (the app's structural input).
+ * Optional `ocr`: true runs OCR as the app does (pages with almost no numbers in their text layer), cached in
+ * <benchDir>/.ocr-cache. Optional `stripText`: PDF page numbers whose text layer is removed before reading, so a sheet
+ * whose answer is known from its text stands for the same sheet drawn as outlines (checks the OCR route, not OCR luck).
  * Real client drawings stay OUTSIDE this public repo; only the scorer lives here.
  *
  * Grades per truth item: ✓ within 5%, ≈ within 15%, ✗ wrong, — not produced. A wrong item whose lines arrive without
@@ -22,6 +25,8 @@
 import { readFileSync, readdirSync, existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadSheets } from "./lib/loadSheets";
+import { benchOcrReader } from "./lib/benchOcr";
+import { ocrLanguageFor, sheetTexts } from "../src/utils/ocrLabels";
 import { runTakeoff } from "../src/engine/pipeline";
 import { detectStructural } from "../src/engine/structuralNotes";
 import { stagePxPerPt, ptToMetres } from "../src/utils/pdfPlan";
@@ -55,6 +60,10 @@ for (const p of projects) {
   const truth = JSON.parse(readFileSync(join(dir, p, "truth.json"), "utf8"));
   const t0 = Date.now();
   const sheets = await loadSheets(truth.files);
+  // The OCR language is chosen from the drawings as uploaded, before any text layer is stripped.
+  const ocrLang = ocrLanguageFor(sheets.flatMap(sheetTexts));
+  for (const s of sheets) if ((truth.stripText || []).includes(s.pdfPageNumber)) { s.visualTokens = []; s.pdfTextContent = ""; }
+  const ocrReader = truth.ocr ? benchOcrReader(dir, truth.files, ocrLang) : null;
   for (const [page, c] of Object.entries((truth.calibrate || {}) as Record<string, { pt: number; metres: number }>)) {
     const s = sheets.find((x: any) => String(x.pdfPageNumber) === page);
     const v = s?.pdfVector;
@@ -67,7 +76,8 @@ for (const p of projects) {
   for (const s of sheets) kindCount.set(fileKind(s), (kindCount.get(fileKind(s)) || 0) + 1);
   const majorityKind = [...kindCount.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || "؟";
   const det = detectStructural(sheets);
-  const run = await runTakeoff(sheets, sheets, { storeyHeight: truth.storeyHeight ?? det.storeyHeight, slabThickness: truth.slabThickness ?? det.slabThickness, footingDepth: truth.footingDepth, steelBaseMark: truth.steelBaseMark, excavationDepth: truth.excavationDepth, wallPlan: truth.wallPlan });
+  const run = await runTakeoff(sheets, sheets, { storeyHeight: truth.storeyHeight ?? det.storeyHeight, slabThickness: truth.slabThickness ?? det.slabThickness, footingDepth: truth.footingDepth, steelBaseMark: truth.steelBaseMark, excavationDepth: truth.excavationDepth, wallPlan: truth.wallPlan }, ocrReader ? (sh) => ocrReader.read(sh) : undefined);
+  await ocrReader?.done();
   const lines = run.perSheet.flatMap((f) => f.cands.map((c) => ({ ...c, sheetId: f.sheetId })));
   const used = new Set<any>();
   let exact = 0, close = 0, wrong = 0, missing = 0, confWrong = 0, reviewLines = 0;

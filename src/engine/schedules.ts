@@ -20,7 +20,8 @@ const RC_CAT = "أعمال خرسانية مسلحة وعادية";
 export const DEFAULT_COLUMN_HEIGHT = 3.4;
 
 const tokensOf = (sheet: Pick<BlueprintSheet, "visualTokens">): Tok[] =>
-  (sheet.visualTokens || []).filter((t) => t.source === "pdf_text").map((t) => ({ text: t.text.trim(), x: t.x, y: t.y, w: t.w }));
+  // OCR words of a page drawn as outlines read as the text layer does (lines built from them arrive as «needs review»).
+  (sheet.visualTokens || []).filter((t) => t.source === "pdf_text" || t.source === "ocr_text").map((t) => ({ text: t.text.trim(), x: t.x, y: t.y, w: t.w }));
 const centre = (t: Tok) => t.x + (t.w ?? 0) / 2;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
@@ -209,13 +210,14 @@ export function scheduleVolumes(
   // Schedules can sit on any sheet of the set.
   let cols: Record<string, { b: number; h: number }> = {};
   let colSheet = "";
+  let colSheetId = "";
   let foot: ReturnType<typeof parseFootingSchedule> = null;
   let footSheet = "";
   let footSheetId = "";
   for (const sh of sheets) {
     const t = tokensOf(sh);
     const c = parseColumnSchedule(t.map((x) => x.text));
-    if (Object.keys(c).length > Object.keys(cols).length) { cols = c; colSheet = sh.code; }
+    if (Object.keys(c).length > Object.keys(cols).length) { cols = c; colSheet = sh.code; colSheetId = sh.id; }
     const f = parseFootingSchedule(t);
     if (f && Object.keys(f.marks).length > Object.keys(foot?.marks || {}).length) { foot = f; footSheet = sh.code; footSheetId = sh.id; }
   }
@@ -333,6 +335,16 @@ export function scheduleVolumes(
       } });
       replaced.push({ sheetId, id: "mrk-C" });
     }
+  }
+  // A schedule or a plan read by OCR (drawn as outlines): the numbers are only as sure as the OCR, so the line waits for
+  // the person to compare it with the sheet, whatever the reader said.
+  const ocrIds = new Set(sheets.filter((s) => (s.visualTokens || []).some((t) => t.source === "ocr_text")).map((s) => s.id));
+  for (const l of lines) {
+    const viaSchedule = l.cand.id.startsWith("sch-footing") ? footSheetId : l.cand.id === "sch-columns" ? colSheetId : "";
+    if (!ocrIds.has(l.sheetId) && !ocrIds.has(viaSchedule)) continue;
+    l.cand.review = true;
+    if (l.cand.confidence === "high") l.cand.confidence = "medium";
+    l.cand.checks = [...l.cand.checks, tr("قُرئ بالقراءة الضوئية من جدول أو مخطط مرسوم خطوطاً بلا نص؛ طابق الأرقام مع اللوحة قبل الاعتماد")];
   }
   return { lines, replaced, notes };
 }

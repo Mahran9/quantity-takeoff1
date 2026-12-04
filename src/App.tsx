@@ -1396,7 +1396,7 @@ export default function App() {
       {projectSettingsOpen && <ProjectSettingsModal metadata={metadata} setMetadata={setMetadata} onClose={() => setProjectSettingsOpen(false)} />}
 
       {priceBookOpen && (
-        <PriceBookModal book={priceBook} onChange={changePriceBook} projects={projects} activeProject={activeProject} onApplyAll={() => applyPricesToAllProjects()} onClose={() => setPriceBookOpen(false)} />
+        <PriceBookModal book={priceBook} onChange={changePriceBook} projects={projects} activeProject={activeProject} onApplyAll={() => applyPricesToAllProjects()} onAddItems={currentSheet ? (its) => its.forEach(handleAddItem) : undefined} onClose={() => setPriceBookOpen(false)} />
       )}
 
       <CompanySettingsModal

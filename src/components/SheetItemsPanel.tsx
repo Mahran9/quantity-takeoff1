@@ -88,7 +88,7 @@ export const SheetItemsPanel: React.FC<Props> = ({ sheets, activeSheetId, onSele
           const approved = isApproved(i);
           return (
             <article key={i.id} className={`border-b border-slate-100 px-3 py-2.5 ${focusedId === i.id ? "bg-teal-50" : ""}`}>
-              <div className={`text-[13px] font-semibold leading-5 text-slate-900 line-clamp-2 ${rejected ? "line-through decoration-slate-400" : ""}`}>{i.description || t("بند بلا وصف")}</div>
+              <div className={`text-[13px] font-semibold leading-5 text-slate-900 line-clamp-2 ${rejected ? "line-through decoration-slate-400" : ""}`}>{td(i.description) || t("بند بلا وصف")}</div>
               <div className="mt-1 flex items-center gap-2">
                 <span className="font-mono text-[13.5px] font-bold text-slate-900">{qty(i.quantity)}</span>
                 <span className="text-[11.5px] text-slate-500">{td(i.unit)}</span>

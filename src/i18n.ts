@@ -76,17 +76,25 @@ export function t(ar: string, params?: Params): string {
   return fill(ar, params);
 }
 
+/** English of a stored value; a numbered section title («1. أعمال الهيكل الحديدي») keeps its number. */
+function enOf(value: string): string {
+  const hit = EN[value];
+  if (hit !== undefined) return hit;
+  const m = /^(\s*\d{1,3}\s*[.\-)]\s*)(.+)$/.exec(value);
+  return m && EN[m[2].trim()] !== undefined ? m[1] + EN[m[2].trim()] : value;
+}
+
 /** Translate a value that may be stored data (a category, a unit, a saved label): unknown text is returned unchanged. */
 export function td(value: string | undefined | null): string {
   if (value == null) return "";
   if (lang !== "en") return value;
-  return EN[value] ?? value;
+  return enOf(value);
 }
 
 /** A stored value in a document's own language (a quotation can be Arabic or English whatever the app language). */
 export function inLang(docLang: Lang, value: string | undefined | null): string {
   if (value == null) return "";
-  return docLang === "en" ? EN[value] ?? value : value;
+  return docLang === "en" ? enOf(value) : value;
 }
 
 /** Date locale: Arabic month names with Latin digits (as before), or English. */

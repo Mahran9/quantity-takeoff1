@@ -362,7 +362,7 @@ export const BOQView: React.FC<BOQViewProps> = ({
                     <div key={row.id} className="px-4 py-3 border-b border-slate-100">
                       <div className="flex items-start gap-2">
                         <span className="mt-0.5 font-mono text-[11px] text-slate-400 w-5 shrink-0">{row.code ?? row.index}</span>
-                        <span className="font-semibold text-slate-900 text-sm leading-snug">{row.description}</span>
+                        <span className="font-semibold text-slate-900 text-sm leading-snug">{td(row.description)}</span>
                       </div>
                       <div className="mt-2 grid grid-cols-3 gap-2 items-end text-center">
                         <div>
@@ -437,7 +437,7 @@ export const BOQView: React.FC<BOQViewProps> = ({
                       return (
                         <tr key={row.id} className="hover:bg-slate-50 border-b border-slate-100">
                           <td className="py-2.5 px-3 text-center text-slate-400 font-mono text-xs">{row.code ?? row.index}</td>
-                          <td className="py-2.5 px-4 font-medium text-slate-900">{row.description}</td>
+                          <td className="py-2.5 px-4 font-medium text-slate-900">{td(row.description)}</td>
                           <td className="py-2.5 px-3 text-center text-slate-600">{td(row.unit)}</td>
                           <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-900">
                             {row.quantity.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -598,7 +598,7 @@ export const BOQView: React.FC<BOQViewProps> = ({
                                 )}
                               </td>
                               <td className="py-2 px-3 font-medium text-slate-800">
-                                <div>{item.description}</div>
+                                <div>{td(item.description)}</div>
                                 <span className="text-[10px] text-slate-400 block mt-0.5">
                                   {td(item.category)}
                                 </span>
@@ -746,7 +746,7 @@ export const BOQView: React.FC<BOQViewProps> = ({
                               )}
                             </td>
                             <td className="py-2 px-3 font-medium text-slate-800">
-                              <div>{item.description}</div>
+                              <div>{td(item.description)}</div>
                               {item.extractionSource === "cad_geometry" && (
                                 <span className="text-[10px] text-blue-700 font-mono">
                                   CAD Layer: {item.sourceDetails?.layer || "Geometry"}

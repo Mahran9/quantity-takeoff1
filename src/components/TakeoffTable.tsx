@@ -826,7 +826,7 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
                               <Check className="w-4 h-4" />
                             </button>
                             <button onClick={() => setOpenId(open ? null : item.id)} className="min-w-0 flex-1 text-start" aria-expanded={open}>
-                              <div className={`text-[13px] font-semibold leading-5 text-slate-900 ${open ? "" : "line-clamp-2"} ${rejected ? "line-through" : ""}`}>{item.description || t("بند بلا وصف")}</div>
+                              <div className={`text-[13px] font-semibold leading-5 text-slate-900 ${open ? "" : "line-clamp-2"} ${rejected ? "line-through" : ""}`}>{td(item.description) || t("بند بلا وصف")}</div>
                               <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-slate-500">
                                 <span className="font-mono">#{index + 1}</span>
                                 {combined && item.sheetCode && <span className="font-mono font-bold text-slate-600">{item.sheetCode}</span>}

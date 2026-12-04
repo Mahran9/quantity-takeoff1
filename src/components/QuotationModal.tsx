@@ -138,7 +138,7 @@ const QuotationSheet: React.FC<SheetProps> = ({ data, metadata, company, meta, t
                       {section.rows.map((row) => (
                         <tr key={row.index}>
                           <td className="qt-num">{row.code ?? row.index}</td>
-                          <td>{row.description}</td>
+                          <td>{inLang(meta.lang, row.description)}</td>
                           <td style={{ textAlign: "center" }}>{inLang(meta.lang, row.unit)}</td>
                           <td className="qt-num">{fmt(row.quantity)}</td>
                           <td className="qt-num">{fmt(row.unitPrice)}</td>

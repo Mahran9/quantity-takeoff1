@@ -31,8 +31,8 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const r1 = (v: number) => Math.round(v * 10) / 10;
 
 interface Txt { s: string; x: number; y: number }
-interface Seg { ax: number; ay: number; bx: number; by: number; layer: string }
-interface Span { layer: string; width: number; length: number; x0: number; y0: number; x1: number; y1: number }
+export interface Seg { ax: number; ay: number; bx: number; by: number; layer: string }
+export interface Span { layer: string; width: number; length: number; x0: number; y0: number; x1: number; y1: number }
 export interface Bar { n: number; d: number }
 export interface Stirrup { d: number; perM: number }
 /** Beam reinforcement as the schedule writes it: straight and additional bars, bottom and top, and stirrups. */
@@ -140,7 +140,8 @@ export function parseBeamSchedules(texts: Txt[]): { sections: Record<string, Sec
 }
 
 /** Pair parallel edges of one layer into beam spans. */
-function pairSpans(segs: Seg[]): Span[] {
+/** Parallel edges `minD`–`maxD` m apart (beams by default; walls pass their own range). */
+export function pairSpans(segs: Seg[], minD = 0.14, maxD = 0.62): Span[] {
   const S = segs.map((s) => {
     const L = Math.hypot(s.bx - s.ax, s.by - s.ay);
     return { ...s, L, ux: (s.bx - s.ax) / L, uy: (s.by - s.ay) / L };
@@ -159,7 +160,7 @@ function pairSpans(segs: Seg[]): Span[] {
       if (Math.abs(a.ux * b.uy - a.uy * b.ux) > 0.02) continue;
       const off = (b.ax - a.ax) * -a.uy + (b.ay - a.ay) * a.ux;
       const d = Math.abs(off);
-      if (d < 0.14 || d > 0.62) continue;
+      if (d < minD || d > maxD) continue;
       const t0 = (b.ax - a.ax) * a.ux + (b.ay - a.ay) * a.uy;
       const t1 = (b.bx - a.ax) * a.ux + (b.by - a.ay) * a.uy;
       const lo = Math.max(0, Math.min(t0, t1)), hi = Math.min(a.L, Math.max(t0, t1));

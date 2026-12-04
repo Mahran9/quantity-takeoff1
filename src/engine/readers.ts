@@ -3,6 +3,7 @@ import { extractEngineeringQuantitiesFromDxf, isIgnoredLayer } from "../utils/dx
 import { LabelledQty } from "../utils/ocrLabels";
 import { Candidate } from "./candidate";
 import { readCadMembers } from "./cadMembers";
+import { readCadWalls } from "./walls";
 import { measureGroup, ptToMetres, suggestRole } from "../utils/pdfPlan";
 import { pdfScaleDenominator } from "../utils/sheetScale";
 import { t, isEn } from "../i18n";
@@ -76,7 +77,20 @@ export function readCad(sheet: BlueprintSheet, a: CadAssumptions = {}): Candidat
         const why = t("وحدة الرسم مستنتجة وليست مؤكدة ({0})؛ أكدها من «وحدة الملف» عند الرفع قبل الاعتماد", [u.name]);
         if (!c.checks.includes(why)) c.checks = [...c.checks, why];
       }
-  return [...members, ...generic];
+  // Walls measured once per wall (faces paired, by thickness). When the layer reader already found the two faces and
+  // halved its length («÷ 2»), its line stands and these are not added; when it took the raw length of both faces,
+  // its line is unticked and the paired walls replace it.
+  const isWall = (c: Candidate) => /مباني|بلوك|جدران/.test(c.category || "");
+  const halved = (c: Candidate) => /÷ 2/.test(`${c.formula || ""} ${c.evidence || ""}`);
+  let walls = readCadWalls(dxf, { storeyHeight: a.wallHeight || a.storeyHeight });
+  if (walls.length && generic.some((c) => c.selected && isWall(c) && halved(c))) walls = [];
+  if (walls.length)
+    for (const c of generic)
+      if (c.selected && isWall(c)) {
+        c.selected = false;
+        c.checks = [...c.checks, "طول الخطوط الخام على طبقة الجدران يعدّ وجهي كل جدار؛ الجدران مقاسة مرة واحدة بسمكها في بنود المباني"];
+      }
+  return [...members, ...walls, ...generic];
 }
 
 /** Printed numbers (area labels, summary tables) read by OCR. */

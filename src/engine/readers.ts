@@ -13,7 +13,9 @@ export interface CadAssumptions { wallHeight?: number; footingDepth?: number; sl
   /** The mark the person said stands for one steel column base (e.g. C2): counts base plates and anchors. */
   steelBaseMark?: string;
   /** Natural ground to the underside of the blinding (m): excavation and backfill. */
-  excavationDepth?: number }
+  excavationDepth?: number;
+  /** The wall plan that was built, numbered as the walls reader lists the file's plans (largest first). */
+  wallPlan?: number }
 
 export function readCad(sheet: BlueprintSheet, a: CadAssumptions = {}): Candidate[] {
   const dxf = sheet.dxfData;
@@ -82,7 +84,7 @@ export function readCad(sheet: BlueprintSheet, a: CadAssumptions = {}): Candidat
   // its line is unticked and the paired walls replace it.
   const isWall = (c: Candidate) => /مباني|بلوك|جدران/.test(c.category || "");
   const halved = (c: Candidate) => /÷ 2/.test(`${c.formula || ""} ${c.evidence || ""}`);
-  let walls = readCadWalls(dxf, { storeyHeight: a.wallHeight || a.storeyHeight });
+  let walls = readCadWalls(dxf, { storeyHeight: a.wallHeight || a.storeyHeight, wallPlan: a.wallPlan });
   if (walls.length && generic.some((c) => c.selected && isWall(c) && halved(c))) walls = [];
   if (walls.length)
     for (const c of generic)

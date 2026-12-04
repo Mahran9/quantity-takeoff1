@@ -24,17 +24,17 @@ interface Props {
   /** Undo the last change (absent when there is nothing to undo). */
   onUndo?: () => void;
   /** Storey height / slab thickness (m) for CAD files; absent when the project has none. */
-  structural?: { storeyHeight?: number; slabThickness?: number; footingDepth?: number; steelBaseMark?: string; excavationDepth?: number };
+  structural?: { storeyHeight?: number; slabThickness?: number; footingDepth?: number; steelBaseMark?: string; excavationDepth?: number; wallPlan?: number };
   /** Save the values and read the drawings again with them. */
-  onStructural?: (v: { storeyHeight?: number; slabThickness?: number; footingDepth?: number; steelBaseMark?: string; excavationDepth?: number }) => Promise<string>;
+  onStructural?: (v: { storeyHeight?: number; slabThickness?: number; footingDepth?: number; steelBaseMark?: string; excavationDepth?: number; wallPlan?: number }) => Promise<string>;
   children: React.ReactNode; // the table for the active sheet
 }
 
 /** Numbers drawings often leave out (storey height, slab thickness, footing depth), one row under the header. */
 const StructuralRow: React.FC<{
-  value: { storeyHeight?: number; slabThickness?: number; footingDepth?: number; steelBaseMark?: string; excavationDepth?: number };
+  value: { storeyHeight?: number; slabThickness?: number; footingDepth?: number; steelBaseMark?: string; excavationDepth?: number; wallPlan?: number };
   busy: boolean;
-  onApply: (v: { storeyHeight?: number; slabThickness?: number; footingDepth?: number; steelBaseMark?: string; excavationDepth?: number }) => void;
+  onApply: (v: { storeyHeight?: number; slabThickness?: number; footingDepth?: number; steelBaseMark?: string; excavationDepth?: number; wallPlan?: number }) => void;
 }> = ({ value, busy, onApply }) => {
   const [h, setH] = React.useState(value.storeyHeight ? String(value.storeyHeight) : "");
   const [t, setT] = React.useState(value.slabThickness ? String(Math.round(value.slabThickness * 100)) : "");
@@ -42,11 +42,12 @@ const StructuralRow: React.FC<{
   const [d, setD] = React.useState(value.footingDepth ? String(Math.round(value.footingDepth * 100)) : "");
   const [bm, setBm] = React.useState(value.steelBaseMark || "");
   const [ex, setEx] = React.useState(value.excavationDepth ? String(Math.round(value.excavationDepth * 100)) : "");
+  const [wp, setWp] = React.useState(value.wallPlan ? String(value.wallPlan) : "");
   const cm = num(t);
   const dcm = num(d);
   return (
     <form
-      onSubmit={(e) => { e.preventDefault(); onApply({ storeyHeight: num(h), slabThickness: cm ? cm / 100 : undefined, footingDepth: dcm ? dcm / 100 : undefined, steelBaseMark: bm.trim() || undefined, excavationDepth: num(ex) ? num(ex)! / 100 : undefined }); }}
+      onSubmit={(e) => { e.preventDefault(); onApply({ storeyHeight: num(h), slabThickness: cm ? cm / 100 : undefined, footingDepth: dcm ? dcm / 100 : undefined, steelBaseMark: bm.trim() || undefined, excavationDepth: num(ex) ? num(ex)! / 100 : undefined, wallPlan: num(wp) ? Math.round(num(wp)!) : undefined }); }}
       className="flex flex-wrap items-end gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5"
     >
       <label className="flex flex-col gap-1 text-[12px] font-bold text-slate-600">
@@ -67,6 +68,11 @@ const StructuralRow: React.FC<{
       <label className="flex flex-col gap-1 text-[12px] font-bold text-slate-600">
         {tr("عمق الحفر (سم)")}
         <input value={ex} onChange={(e) => setEx(e.target.value)} inputMode="decimal" placeholder="—"
+          className="h-9 w-24 rounded-lg border border-slate-300 bg-white px-2 text-sm font-mono text-slate-900" />
+      </label>
+      <label className="flex flex-col gap-1 text-[12px] font-bold text-slate-600" title={tr("رقم مخطط الجدران المنفذ كما يظهر في بنود المباني (مخطط جدران 1، 2…)؛ حين يكون في الملف أكثر من مخطط")}>
+        {tr("مخطط الجدران المنفذ")}
+        <input value={wp} onChange={(e) => setWp(e.target.value)} inputMode="numeric" placeholder="—"
           className="h-9 w-24 rounded-lg border border-slate-300 bg-white px-2 text-sm font-mono text-slate-900" />
       </label>
       <label className="flex flex-col gap-1 text-[12px] font-bold text-slate-600">
@@ -137,7 +143,7 @@ export const ItemsScreen: React.FC<Props> = ({ sheets, items, activeSheetId, onS
       />
       {structural && onStructural && (
         <StructuralRow
-          key={`${structural.storeyHeight ?? ""}-${structural.slabThickness ?? ""}-${structural.footingDepth ?? ""}-${structural.steelBaseMark ?? ""}-${structural.excavationDepth ?? ""}`}
+          key={`${structural.storeyHeight ?? ""}-${structural.slabThickness ?? ""}-${structural.footingDepth ?? ""}-${structural.steelBaseMark ?? ""}-${structural.excavationDepth ?? ""}-${structural.wallPlan ?? ""}`}
           value={structural}
           busy={reading}
           onApply={async (v) => {

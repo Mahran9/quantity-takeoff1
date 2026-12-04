@@ -40,4 +40,33 @@ out = readCadWalls(dxf(plan(0)));
 assert.ok(out.every((c) => c.unit === "م.ط"));
 // No wall layer → nothing.
 assert.equal(readCadWalls(dxf(plan(0).map((e) => ({ ...e, layer: "0" })))).length, 0);
+// Finishes on a plan that stands alone: the four outer walls are exterior, the partition interior.
+// Interior plaster = (2 × 9.6 + 59.2) × 3; exterior plaster = 59.2 × 3; paint = interior plaster.
+out = readCadWalls(dxf(plan(0)), { storeyHeight: 3 });
+const pin = out.find((c) => c.id === "wall-plaster-in")!, pout = out.find((c) => c.id === "wall-plaster-out")!, paint = out.find((c) => c.id === "wall-paint-in")!;
+assert.ok(Math.abs(pin.quantity - (2 * 9.6 + 59.2) * 3) < 3, `interior plaster ${pin.quantity}`);
+assert.ok(Math.abs(pout.quantity - 59.2 * 3) < 2, `exterior plaster ${pout.quantity}`);
+assert.equal(paint.quantity, pin.quantity);
+assert.ok([pin, pout, paint].every((c) => c.review && c.unit === "م²"));
+
+// Room areas the architect wrote inside the plan («ROOM\PAREA= 95.50 m²») become one area line.
+const withArea = [...plan(0), { type: "MTEXT", layer: "TEXT", text: String.raw`\A1;OFFICE\PAREA= 95.50 m{\H0.7x;\S2^;}`, position: { x: 5, y: 5 }, startPoint: { x: 5, y: 5 } },
+  { type: "MTEXT", layer: "TEXT", text: String.raw`STORE\PAREA= 1,104.25 m`, position: { x: 15, y: 5 }, startPoint: { x: 15, y: 5 } },
+  { type: "TEXT", layer: "TEXT", text: "LOT AREA : 9,999 SQM", startPoint: { x: 500, y: 500 } }]; // far outside the plan
+out = readCadWalls(dxf(withArea), { storeyHeight: 3 });
+const rooms = out.find((c) => c.id === "room-areas")!;
+assert.ok(rooms, "room areas");
+assert.equal(rooms.quantity, 95.5 + 1104.25);
+assert.match(rooms.evidence, /OFFICE 95.5/);
+
+// The person names the built plan among several: only that plan's lines, ticked, with its finishes.
+// Plans are numbered largest first: the 30 m plan (78.8 m of walls) is 1, the 20 m plan with a partition is 2.
+out = readCadWalls(dxf([...plan(0), ...plan(100, 30, false)]), { storeyHeight: 3, wallPlan: 2 });
+assert.ok(out.length && out.every((c) => c.selected), "chosen plan ticked");
+assert.ok(out.some((c) => c.width === 0.1), "the plan with the partition");
+assert.ok(out.some((c) => c.id === "wall-plaster-in"));
+assert.ok(out.every((c) => !/مخطط جدران 1 /.test(c.description)));
+// A plan number that does not exist is ignored (back to: several plans, none ticked).
+out = readCadWalls(dxf([...plan(0), ...plan(100, 30, false)]), { storeyHeight: 3, wallPlan: 7 });
+assert.ok(out.every((c) => !c.selected));
 console.log("cad_walls ok");

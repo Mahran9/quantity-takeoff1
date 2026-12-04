@@ -67,7 +67,7 @@ for (const p of projects) {
   for (const s of sheets) kindCount.set(fileKind(s), (kindCount.get(fileKind(s)) || 0) + 1);
   const majorityKind = [...kindCount.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || "؟";
   const det = detectStructural(sheets);
-  const run = await runTakeoff(sheets, sheets, { storeyHeight: truth.storeyHeight ?? det.storeyHeight, slabThickness: truth.slabThickness ?? det.slabThickness, footingDepth: truth.footingDepth, steelBaseMark: truth.steelBaseMark, excavationDepth: truth.excavationDepth });
+  const run = await runTakeoff(sheets, sheets, { storeyHeight: truth.storeyHeight ?? det.storeyHeight, slabThickness: truth.slabThickness ?? det.slabThickness, footingDepth: truth.footingDepth, steelBaseMark: truth.steelBaseMark, excavationDepth: truth.excavationDepth, wallPlan: truth.wallPlan });
   const lines = run.perSheet.flatMap((f) => f.cands.map((c) => ({ ...c, sheetId: f.sheetId })));
   const used = new Set<any>();
   let exact = 0, close = 0, wrong = 0, missing = 0, confWrong = 0, reviewLines = 0;

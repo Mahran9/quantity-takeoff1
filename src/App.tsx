@@ -56,7 +56,7 @@ import { PriceBookModal } from "./components/PriceBookModal";
 import { fromOcr, readCad, readPdf } from "./engine/readers";
 import { readMarks } from "./engine/marks";
 import { readOpeningSets } from "./engine/openingSets";
-import { readPrintedLabels } from "./utils/ocrLabels";
+import { ocrLanguageFor, readPrintedLabels, sheetTexts } from "./utils/ocrLabels";
 import { importWithRecovery } from "./utils/lazyImport";
 import { reconcile } from "./engine/reconcile";
 import { Candidate, candidatesToTakeoff, mergeRepeatedMarks } from "./engine/candidate";
@@ -655,8 +655,10 @@ export default function App() {
     if ((eff.storeyHeight !== structural?.storeyHeight || eff.slabThickness !== structural?.slabThickness) && (det.storeyHeight || det.slabThickness)) {
       setMetadata((m) => ({ ...m, structural: { ...m.structural, storeyHeight: m.structural?.storeyHeight ?? det.storeyHeight, slabThickness: m.structural?.slabThickness ?? det.slabThickness } }));
     }
+    // English drawings are read by OCR in English alone (fewer misread marks); Arabic is added when the drawings show Arabic.
+    const ocrLang = ocrLanguageFor(sheetList.flatMap(sheetTexts));
     const run = await runTakeoff(sheetList, scope, eff, (img) =>
-      readPrintedLabels(img, () => importWithRecovery(() => import("tesseract.js"))).then((l) => l.quantities));
+      readPrintedLabels(img, () => importWithRecovery(() => import("tesseract.js")), undefined, ocrLang).then((l) => l.quantities));
     const finalPerSheet = run.perSheet;
     toReview += run.toReview;
     ocrLabels += run.ocrLabels;

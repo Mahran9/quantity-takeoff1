@@ -6,7 +6,7 @@ import { reconcile, rank } from "../engine/reconcile";
 import { fromOcr, readCad, readPdf, CadAssumptions } from "../engine/readers";
 import { readMarks } from "../engine/marks";
 import { readWrittenSizes } from "../engine/writtenSizes";
-import { readPrintedLabels } from "../utils/ocrLabels";
+import { ocrLanguageFor, readPrintedLabels, sheetTexts } from "../utils/ocrLabels";
 import { importWithRecovery } from "../utils/lazyImport";
 import { t as tr, td } from "../i18n";
 
@@ -61,7 +61,7 @@ export const AnalyzeSheetModal: React.FC<Props> = ({ isOpen, onClose, sheet, exi
         else if (sheet.pdfVector || sheet.visualTokens?.length) { raw.current.cad = [...(sheet.pdfVector ? readPdf(sheet) : []), ...readMarks(sheet), ...readWrittenSizes(sheet)]; apply(); }
         if (sheet.imageUrl) {
           setBusy(tr("قراءة الأرقام المدوّنة على اللوحة…"));
-          const r = await readPrintedLabels(sheet.imageUrl, () => importWithRecovery(() => import("tesseract.js")), (m, p) => { setBusy(m); setPct(p); });
+          const r = await readPrintedLabels(sheet.imageUrl, () => importWithRecovery(() => import("tesseract.js")), (m, p) => { setBusy(m); setPct(p); }, ocrLanguageFor(sheetTexts(sheet)));
           raw.current.ocr = fromOcr(r.quantities);
           apply();
         }

@@ -50,10 +50,11 @@ const STEEL_WEIGHT_MAP: Record<string, number> = {
  */
 export async function runLocalOcrOnImage(
   imageUrl: string,
-  onProgress?: (pct: number) => void
+  onProgress?: (pct: number) => void,
+  lang: "eng" | "eng+ara" = "eng+ara"
 ): Promise<VisualSearchToken[]> {
   const Tesseract = await importWithRecovery(() => import("tesseract.js"));
-  const result = await Tesseract.recognize(imageUrl, "ara+eng", {
+  const result = await Tesseract.recognize(imageUrl, lang, {
     logger: (m: any) => {
       if (m.status === "recognizing text" && typeof m.progress === "number" && onProgress) {
         onProgress(Math.round(m.progress * 100));

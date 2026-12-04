@@ -22,6 +22,7 @@ import {
   runLocalOcrOnImage,
   AutoTakeoffCandidate,
 } from "../utils/visualSearchEngine";
+import { ocrLanguageFor, sheetTexts } from "../utils/ocrLabels";
 import { t, td } from "../i18n";
 
 interface VisualSearchModalProps {
@@ -69,7 +70,7 @@ export const VisualSearchModal: React.FC<VisualSearchModalProps> = ({
     setOcrProgress(5);
     setOcrError(null);
     try {
-      const tokens = await runLocalOcrOnImage(activeSheet.imageUrl, (pct) => setOcrProgress(pct));
+      const tokens = await runLocalOcrOnImage(activeSheet.imageUrl, (pct) => setOcrProgress(pct), ocrLanguageFor(sheetTexts(activeSheet)));
       setOcrTokens(tokens);
       if (tokens.length === 0) {
         setOcrError(t("لم يتم العثور على نصوص واضحة في الصورة. تأكد من دقة المخطط."));

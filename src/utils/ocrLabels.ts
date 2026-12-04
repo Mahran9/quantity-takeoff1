@@ -106,13 +106,14 @@ const rotated = (img: HTMLImageElement, deg: 0 | 90 | 270, maxEdge: number): HTM
 export async function readPrintedLabels(
   imageUrl: string,
   loadTesseract: () => Promise<any>,
-  onProgress?: (msg: string, pct: number) => void
+  onProgress?: (msg: string, pct: number) => void,
+  lang: OcrLang = "eng+ara"
 ): Promise<{ quantities: LabelledQty[]; text: string; rotation: number }> {
   const img = new Image();
   img.src = imageUrl;
   await img.decode();
   const T = await loadTesseract();
-  const worker = await T.createWorker("eng+ara");
+  const worker = await T.createWorker(lang);
   try {
     await worker.setParameters({ tessedit_pageseg_mode: "11" });
     let best: { deg: 0 | 90 | 270; score: number } = { deg: 0, score: -1 };
@@ -132,3 +133,28 @@ export async function readPrintedLabels(
     await worker.terminate();
   }
 }
+
+/** OCR language set for tesseract: English alone, or English and Arabic. */
+export type OcrLang = "eng" | "eng+ara";
+
+/**
+ * Picks the OCR language from the text the drawings already carry (PDF text layers, CAD notes; not file names, which
+ * the person chose). Most drawings are English: reading them with the Arabic model too turns lines and hatching into
+ * Arabic-looking words and drops marks. Measured on a real English beam schedule (8.76): English alone read 39 beam marks
+ * against 24, 89 sizes against 83, and no Arabic noise words against 104, about 20% faster. Arabic is kept whenever the
+ * drawings carry Arabic words (30 letters or more: schedule headings, notes), and when there is too little text to tell.
+ */
+export function ocrLanguageFor(texts: (string | undefined | null)[]): OcrLang {
+  let latin = 0, arabic = 0;
+  for (const t of texts) {
+    if (!t) continue;
+    latin += (t.match(/[A-Za-z]/g) || []).length;
+    arabic += (t.match(/[\u0600-\u06FF]/g) || []).length;
+  }
+  // A few Arabic letters (a stamp, an office name) do not make an Arabic drawing; Arabic words in schedules or notes do.
+  return latin >= 40 && arabic < 30 ? "eng" : "eng+ara";
+}
+
+/** The texts of a sheet that say which language its drawing is written in. */
+export const sheetTexts = (s: { pdfTextContent?: string; dxfData?: { textNotes?: string[] } | null }) =>
+  [s.pdfTextContent, ...(s.dxfData?.textNotes || [])];

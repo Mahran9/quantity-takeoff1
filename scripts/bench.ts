@@ -26,6 +26,7 @@ import { readFileSync, readdirSync, existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadSheets } from "./lib/loadSheets";
 import { benchOcrReader } from "./lib/benchOcr";
+import { nodeStrokeReader } from "./lib/strokeNode";
 import { ocrLanguageFor, sheetTexts } from "../src/utils/ocrLabels";
 import { runTakeoff } from "../src/engine/pipeline";
 import { detectStructural } from "../src/engine/structuralNotes";
@@ -59,7 +60,10 @@ const results: ItemResult[] = [];
 for (const p of projects) {
   const truth = JSON.parse(readFileSync(join(dir, p, "truth.json"), "utf8"));
   const t0 = Date.now();
-  const sheets = await loadSheets(truth.files);
+  // Text drawn as lines is read at upload in the app; the bench does the same (cached in <benchDir>/.ocr-cache).
+  const stroke = nodeStrokeReader(join(dir, ".ocr-cache"));
+  const sheets = await loadSheets(truth.files, stroke);
+  await stroke.done();
   // The OCR language is chosen from the drawings as uploaded, before any text layer is stripped.
   const ocrLang = ocrLanguageFor(sheets.flatMap(sheetTexts));
   for (const s of sheets) if ((truth.stripText || []).includes(s.pdfPageNumber)) { s.visualTokens = []; s.pdfTextContent = ""; }

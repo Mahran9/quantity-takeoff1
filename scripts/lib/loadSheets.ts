@@ -9,7 +9,9 @@ import { findMarkedRects, rcBeamKey } from "../../src/utils/markedSections";
 import { flipArabicNumbers, unmirrorArabicNumbers } from "../../src/utils/pdfText";
 import { analyzePdfPaths, calibrateScale, extractTextScale, parseDimensionNumbers, placedNumbers, summarizePdfPage } from "../../src/utils/pdfPlan";
 
-export async function loadPdfSheets(file: string, prefix = "S", maxPages = 40): Promise<any[]> {
+type StrokeReader = ReturnType<typeof import("./strokeNode").nodeStrokeReader>;
+
+export async function loadPdfSheets(file: string, prefix = "S", maxPages = 40, stroke?: StrokeReader): Promise<any[]> {
   const doc = await (pdfjs as any).getDocument({ data: new Uint8Array(readFileSync(file)), useSystemFonts: true, verbosity: 0 }).promise;
   const sheets: any[] = [];
   for (let p = 1; p <= Math.min(doc.numPages, maxPages); p++) {
@@ -36,8 +38,23 @@ export async function loadPdfSheets(file: string, prefix = "S", maxPages = 40): 
       const [a, b, c, d] = page.view;
       const pg = { width: Math.abs(c - a), height: Math.abs(d - b) };
       const analysis = analyzePdfPaths(ext.paths, pg);
-      const numbers = parseDimensionNumbers(textParts);
-      const scale = calibrateScale(ext.paths, numbers, pg, extractTextScale(textParts.join(" ")), placedNumbers(tc.items, un.fixed ? flipArabicNumbers : undefined));
+      let numbers = parseDimensionNumbers(textParts);
+      let placed = placedNumbers(tc.items, un.fixed ? flipArabicNumbers : undefined);
+      const textScale = extractTextScale(textParts.join(" "));
+      let scale = calibrateScale(ext.paths, numbers, pg, textScale, placed);
+      // As the app does at upload: no sure scale from the text layer → the dimension numbers may be drawn as lines.
+      if (stroke && scale.confidence === "low") {
+        const r = await stroke.read(file, p, ext.paths, { width: vp.width, height: vp.height, rotate: Number(page.rotate) || 0, toView: (x, y) => vp.convertToViewportPoint(x, y), toPdf: (x, y) => vp.convertToPdfPoint(x, y) });
+        if (r.placed.length >= 4) {
+          placed = [...placed, ...r.placed];
+          numbers = [...numbers, ...r.placed.map((q: any) => q.v)];
+          const s2 = calibrateScale(ext.paths, numbers, pg, textScale, placed);
+          // Only a scale built by pairing each read number with its own dimension line (high) is taken: matching numbers
+          // with lines of the same length anywhere on the sheet gave scales that could not be confirmed (AlUlyaan p1, p8).
+          if (s2.confidence === "high") scale = s2;
+        }
+        visualTokens.push(...r.tokens);
+      }
       vector = summarizePdfPage({ analysis, page: pg, userUnit: page.userUnit || 1, truncated: ext.truncated, scale, numbers });
       if (vector) vector.pageRotate = Number(page.rotate) || 0;
       if (vector && textParts.some((t) => /\bZZ?\s?\d{3}-\d/i.test(t))) {
@@ -91,13 +108,13 @@ export async function loadDwgSheet(file: string, prefix = "D"): Promise<any> {
   return { id: `${prefix}-1`, code: `${prefix}-1`, title: basename(file), fileType: "dxf", fileName: basename(file), dxfData: res, measurementPins: [], status: "new" };
 }
 
-export async function loadSheets(files: string[]): Promise<any[]> {
+export async function loadSheets(files: string[], stroke?: StrokeReader): Promise<any[]> {
   const out: any[] = [];
   let i = 0;
   for (const f of files) {
     i++;
     const ext = extname(f).toLowerCase();
-    if (ext === ".pdf") out.push(...(await loadPdfSheets(f, `F${i}`)));
+    if (ext === ".pdf") out.push(...(await loadPdfSheets(f, `F${i}`, 40, stroke)));
     else if (ext === ".dwg") out.push(await loadDwgSheet(f, `F${i}`));
     else if (ext === ".dxf") out.push(await loadDxfSheet(f, `F${i}`));
     else throw new Error(`unsupported in bench: ${f}`);

@@ -7,6 +7,7 @@ import { findLabelledMembers } from "./labelledMembers";
 import { findMarkedRects, rcBeamKey } from "./markedSections";
 import { buildPageGeometry, pageGeometryKey, saveGeometry } from "./sheetGeometry";
 import { analyzePdfPaths, calibrateScale, extractTextScale, parseDimensionNumbers, placedNumbers, summarizePdfPage } from "./pdfPlan";
+import { readStrokePageInBrowser } from "./strokeOcr";
 
 // Bundle the matching PDF.js worker locally.
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
@@ -147,9 +148,29 @@ async function renderLoadedPage(
       const [vx0, vy0, vx1, vy1] = (page as any).view as number[];
       const pg = { width: Math.abs(vx1 - vx0), height: Math.abs(vy1 - vy0) };
       const analysis = analyzePdfPaths(ext.paths, pg);
-      const numbers = parseDimensionNumbers(textParts);
+      let numbers = parseDimensionNumbers(textParts);
       const textScale = extractTextScale(textParts.join(" "));
-      const scale = calibrateScale(ext.paths, numbers, pg, textScale, placedNumbers(textContent.items as any[], un.fixed ? flipArabicNumbers : undefined));
+      let placed = placedNumbers(textContent.items as any[], un.fixed ? flipArabicNumbers : undefined);
+      let scale = calibrateScale(ext.paths, numbers, pg, textScale, placed);
+      // No sure scale from the text layer: the dimension numbers may be drawn as lines (CAD SHX fonts). Read them from the
+      // strokes and pair each with its own dimension line (8.81: AlUlyaan sheets with no text now measure within 1%).
+      if (scale.confidence === "low") {
+        const r = await readStrokePageInBrowser(ext.paths, {
+          width: baseViewport.width, height: baseViewport.height, rotate: Number((page as any).rotate) || 0,
+          toView: (x, y) => baseViewport.convertToViewportPoint(x, y) as [number, number],
+          toPdf: (x, y) => baseViewport.convertToPdfPoint(x, y) as [number, number],
+        });
+        if (r.placed.length >= 4) {
+          placed = [...placed, ...r.placed];
+          numbers = [...numbers, ...r.placed.map((q) => q.v)];
+          const s2 = calibrateScale(ext.paths, numbers, pg, textScale, placed);
+          // Only a scale built by pairing each read number with its own dimension line (high) is taken: matching numbers
+          // with lines of the same length anywhere on the sheet gave scales that could not be confirmed (AlUlyaan p1, p8).
+          if (s2.confidence === "high") scale = s2;
+        }
+        // Words read from the strokes (marks, schedule cells): kept as OCR words, so lines built on them need review.
+        visualTokens.push(...r.tokens);
+      }
       vector = summarizePdfPage({ analysis, page: pg, userUnit: (page as any).userUnit || 1, truncated: ext.truncated, scale, numbers });
       if (vector) vector.pageRotate = Number((page as any).rotate) || 0;
       // Purlin family on roof/framing plans (the page names its purlin profile, e.g. ZZ200-2-20-60).

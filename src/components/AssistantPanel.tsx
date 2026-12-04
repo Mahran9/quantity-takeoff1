@@ -3,7 +3,7 @@ import { Sparkles, Send, Square, Trash2, Download, ShieldCheck } from "lucide-re
 import { BottomSheet } from "./BottomSheet";
 import { t } from "../i18n";
 import { contextFor, directAnswer, systemPrompt, type AssistantProject } from "../utils/assistantContext";
-import { agentSupport, askAgent, deleteAgentModel, isModelDownloaded, loadAgent, stopAgent, MODEL_DOWNLOAD_MB, type AgentSupport } from "../utils/localAgent";
+import { agentSupport, askAgent, deleteAgentModel, isModelDownloaded, loadAgent, stopAgent, modelDownloadMb, type AgentSupport } from "../utils/localAgent";
 
 type Msg = { role: "user" | "assistant"; text: string };
 type Stage = "checking" | "unsupported" | "absent" | "loading" | "ready" | "error";
@@ -84,7 +84,7 @@ export const AssistantPanel: React.FC<{ project: AssistantProject }> = ({ projec
   };
 
   const remove = async () => {
-    if (!sup?.ok || !window.confirm(t("حذف نموذج المساعد من هذا الجهاز؟ يحرّر نحو {0} ميجا، ويمكن تنزيله مرة أخرى لاحقاً.", [MODEL_DOWNLOAD_MB]))) return;
+    if (!sup?.ok || !window.confirm(t("حذف نموذج المساعد من هذا الجهاز؟ يحرّر نحو {0} ميجا، ويمكن تنزيله مرة أخرى لاحقاً.", [modelDownloadMb(sup.model)]))) return;
     await deleteAgentModel(sup.model);
     setMsgs([]);
     setStage("absent");
@@ -116,7 +116,7 @@ export const AssistantPanel: React.FC<{ project: AssistantProject }> = ({ projec
 
           {stage === "absent" && (
             <div className="space-y-3">
-              <p className="text-sm text-slate-700">{t("يحتاج المساعد تنزيل نموذج ذكاء اصطناعي مفتوح مرة واحدة (نحو {0} ميجا) من خادم ملفات النماذج العام. بعد التنزيل يعمل بلا إنترنت. يُفضَّل شبكة واي فاي.", [MODEL_DOWNLOAD_MB])}</p>
+              <p className="text-sm text-slate-700">{t("يحتاج المساعد تنزيل نموذج ذكاء اصطناعي مفتوح مرة واحدة (نحو {0} ميجا) من خادم ملفات النماذج العام. بعد التنزيل يعمل بلا إنترنت. يُفضَّل شبكة واي فاي.", [sup?.ok ? modelDownloadMb(sup.model) : 1000])}</p>
               <button onClick={start} className="flex w-full items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-3 text-sm font-extrabold text-white">
                 <Download className="h-5 w-5" aria-hidden="true" /> {t("تنزيل المساعد")}
               </button>

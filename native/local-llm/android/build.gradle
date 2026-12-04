@@ -1,0 +1,26 @@
+// The private assistant's on-device model for the Android app (Capacitor plugin kept in this repo).
+apply plugin: 'com.android.library'
+
+android {
+    namespace "app.quantitytakeoff.localllm"
+    compileSdk project.hasProperty('compileSdkVersion') ? rootProject.ext.compileSdkVersion : 34
+    defaultConfig {
+        minSdkVersion project.hasProperty('minSdkVersion') ? rootProject.ext.minSdkVersion : 22
+        targetSdkVersion project.hasProperty('targetSdkVersion') ? rootProject.ext.targetSdkVersion : 34
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+repositories {
+    google()
+    mavenCentral()
+}
+
+dependencies {
+    implementation project(':capacitor-android')
+    // Google's on-device LLM runtime (released 2026-04-27); runs .task models on the phone's GPU or CPU, offline.
+    implementation 'com.google.mediapipe:tasks-genai:0.10.35'
+}

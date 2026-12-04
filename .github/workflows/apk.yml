@@ -26,8 +26,11 @@ jobs:
       - run: npm run build
       - run: npx cap add android
       - run: npx cap sync android
+      - name: Phones only (arm64)
+        # The assistant's on-device engine is ~27 MB per CPU type; a 1.5B model needs a 64-bit phone anyway.
+        run: printf '\nandroid { defaultConfig { ndk { abiFilters "arm64-v8a" } } }\n' >> android/app/build.gradle
       - name: Check native plugins are included
-        run: grep -q filesystem android/capacitor.settings.gradle && grep -q share android/capacitor.settings.gradle
+        run: grep -q filesystem android/capacitor.settings.gradle && grep -q share android/capacitor.settings.gradle && grep -q capacitor-local-llm android/capacitor.settings.gradle
       - name: Build debug APK
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon

@@ -1,0 +1,12 @@
+{
+  "name": "capacitor-local-llm",
+  "version": "1.0.0",
+  "private": true,
+  "description": "On-device language model for the Android app (MediaPipe LLM Inference): download once, run offline.",
+  "license": "Apache-2.0",
+  "capacitor": {
+    "android": {
+      "src": "android"
+    }
+  }
+}

@@ -1939,4 +1939,7 @@ export const EN: Record<string, string> = {
   "تعليق": "Markup",
   "تصدير": "Export",
   "عرض اللوحة": "View",
+  "البنود": "Items",
+  "بنود المخطط": "Sheet items",
+  "إغلاق البنود": "Close items",
 };

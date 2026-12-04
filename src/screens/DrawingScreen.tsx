@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { ArrowRight, ChevronDown, ScanLine, Check, Loader2, FolderOpen } from "lucide-react";
+import { ArrowRight, ChevronDown, ScanLine, Check, Loader2, FolderOpen, ListChecks, X } from "lucide-react";
 import { BlueprintSheet } from "../types";
 import { t, dir } from "../i18n";
 
@@ -22,11 +22,20 @@ interface Props {
   onOpenFile?: () => void;
 }
 
-/** The drawing is the workspace: a slim bar on top, the drawing, and its items beside it (or a second tab on phones). */
+/** The drawing is the workspace: a slim bar on top and the drawing on the whole page; its items open on demand in a drawer. */
 export const DrawingScreen: React.FC<Props> = ({ sheet, sheets, itemCount, onBack, onSelectSheet, onAnalyze, onAuto, children, side, focusedId, embedded, onOpenFile }) => {
   const [pick, setPick] = useState(false);
-  const [view, setView] = useState<"drawing" | "items">("drawing");
-  useEffect(() => { if (focusedId) setView("drawing"); }, [focusedId]);
+  /* The drawing gets the whole page; the items open on demand. Wide screens remember the choice, phones always start on the drawing. */
+  const [itemsOpen, setItemsOpen] = useState(() => { try { return window.innerWidth >= 1024 && localStorage.getItem("qto_viewer_items_open") === "1"; } catch { return false; } });
+  const toggleItems = (open: boolean) => { setItemsOpen(open); try { localStorage.setItem("qto_viewer_items_open", open ? "1" : "0"); } catch { /* private mode */ } };
+  /* Picking an item on a narrow screen shows it on the drawing; on wide screens the drawer stays beside it. */
+  useEffect(() => { if (focusedId && window.innerWidth < 1024) setItemsOpen(false); }, [focusedId]);
+  useEffect(() => {
+    if (!itemsOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setItemsOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [itemsOpen]);
   const [msg, setMsg] = useState("");
   const [reading, setReading] = useState(false);
   const runAuto = async () => {
@@ -54,6 +63,13 @@ export const DrawingScreen: React.FC<Props> = ({ sheet, sheets, itemCount, onBac
         <button onClick={onAnalyze} className="flex h-10 items-center rounded-xl border border-slate-300 px-3 text-[13px] font-bold text-slate-800">
           {t("راجع")}
         </button>
+        {side && (
+          <button onClick={() => toggleItems(!itemsOpen)} aria-pressed={itemsOpen} aria-controls="qto-viewer-items" title={t("بنود المخطط")}
+            className={`relative hidden sm:flex h-10 items-center gap-1.5 rounded-xl border px-2.5 text-[13px] font-bold ${itemsOpen ? "border-teal-600 bg-teal-50 text-teal-900" : "border-slate-300 text-slate-800"}`}>
+            <ListChecks className="w-[18px] h-[18px]" /><span>{t("البنود")}</span>
+            <span className="min-w-[20px] rounded-full bg-slate-800 px-1.5 text-center font-mono text-[11px] leading-5 text-white">{itemCount}</span>
+          </button>
+        )}
         {onOpenFile && (
           <button onClick={onOpenFile} className="flex h-10 items-center gap-1.5 rounded-xl border border-slate-300 px-3 text-[13px] font-bold text-slate-800" title={t("فتح ملف PDF أو DWG أو DXF")}>
             <FolderOpen className="w-[18px] h-[18px]" /><span className="hidden sm:inline">{t("فتح ملف")}</span>
@@ -82,17 +98,28 @@ export const DrawingScreen: React.FC<Props> = ({ sheet, sheets, itemCount, onBac
           </>
         )}
       </div>
-      {side && (
-        <div className="lg:hidden shrink-0 grid grid-cols-2 gap-1 border-b border-slate-200 bg-slate-50 p-1.5" role="tablist" aria-label={t("مساحة العمل")}>
-          {([["drawing", t("المخطط")], ["items", t("البنود ({0})", [itemCount])]] as const).map(([k, label]) => (
-            <button key={k} role="tab" aria-selected={view === k} onClick={() => setView(k)}
-              className={`h-9 rounded-lg text-[13.5px] font-bold ${view === k ? "bg-white text-slate-900 shadow-sm border border-slate-200" : "text-slate-500"}`}>{label}</button>
-          ))}
-        </div>
+      <div className="relative flex-1 min-h-0 flex">
+      {side && itemsOpen && (
+        <>
+          <div className="lg:hidden absolute inset-0 z-30 bg-slate-900/30" onClick={() => setItemsOpen(false)} aria-hidden="true" />
+          <div id="qto-viewer-items" role="dialog" aria-label={t("بنود المخطط")}
+            className="absolute inset-y-0 end-0 z-30 flex w-full max-w-[380px] flex-col border-s border-slate-200 bg-white shadow-2xl qto-fade-in">
+            <div className="flex h-11 shrink-0 items-center gap-2 border-b border-slate-200 px-3">
+              <ListChecks className="h-4 w-4 text-teal-700" />
+              <h2 className="flex-1 text-[14px] font-extrabold text-slate-900">{t("بنود المخطط")} <span className="font-mono text-[12px] text-slate-500">({itemCount})</span></h2>
+              <button onClick={() => toggleItems(false)} aria-label={t("إغلاق البنود")} className="grid h-9 w-9 place-items-center rounded-lg text-slate-600 hover:bg-slate-100"><X className="h-4 w-4" /></button>
+            </div>
+            <div className="flex min-h-0 flex-1">{side}</div>
+          </div>
+        </>
       )}
-      <div className="flex-1 min-h-0 flex">
-      {side && <div className={`${view === "items" ? "flex" : "hidden"} lg:flex w-full lg:w-[360px] shrink-0 border-e border-slate-200`}>{side}</div>}
-      <div className={`${side && view === "items" ? "hidden lg:flex" : "flex"} flex-1 min-w-0 min-h-0 flex-col`}>
+      {side && !itemsOpen && (
+        <button onClick={() => toggleItems(true)} aria-controls="qto-viewer-items"
+          className="sm:hidden absolute bottom-12 end-3 z-20 flex h-11 items-center gap-1.5 rounded-full bg-slate-900 px-4 text-[13px] font-bold text-white shadow-lg">
+          <ListChecks className="h-[18px] w-[18px]" /> {t("البنود")} <span className="font-mono text-[12px] text-teal-300">{itemCount}</span>
+        </button>
+      )}
+      <div className="flex flex-1 min-w-0 min-h-0 flex-col">
       {embedded && sheets.filter((s) => s.fileName !== "لم يتم رفع ملف بعد").length > 1 && (
         <div className="hidden md:flex shrink-0 items-stretch gap-0.5 overflow-x-auto border-b border-slate-200 bg-slate-50 px-1.5 pt-1" role="tablist" aria-label="اللوحات المفتوحة">
           {sheets.filter((s) => s.fileName !== "لم يتم رفع ملف بعد").map((s) => (

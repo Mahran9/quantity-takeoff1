@@ -116,6 +116,8 @@ export function defaultQuotationMeta(metadata: ProjectMetadata, company: Company
 
 const C = { navy: "1F4E79", blue: "2E75B6", light: "D9E2F3", white: "FFFFFF", gold: "FFD966", black: "000000", warn: "FCE4D6" };
 const MONEY = "#,##0.00";
+/** Text side of the app-language sheets: right in Arabic, left in English. */
+const SIDE = (): "left" | "right" => (isEn() ? "left" : "right");
 
 /** Styled quotation sheet with live formulas (editing a price in Excel recalculates totals). */
 export function buildQuotationSheetSpec(
@@ -123,8 +125,11 @@ export function buildQuotationSheetSpec(
   company: CompanyProfile,
   items: TakeoffItem[],
   meta: QuotationMeta,
-  name: string
+  name: string,
+  /** "boq": the same table as the quotation (جدول مهران layout) titled as a bill of quantities, without terms or signature. */
+  kind: "quotation" | "boq" = "quotation"
 ): SheetSpec {
+  const boq = kind === "boq";
   const data = buildQuotation(items, metadata.taxRate);
   const L = QUOTATION_LABELS[meta.lang];
   const sym = inLang(meta.lang, metadata.currencySymbol);
@@ -141,7 +146,7 @@ export function buildQuotationSheetSpec(
   const side: "left" | "right" = ar ? "right" : "left";
   const companyName = (meta.lang === "en" ? company.nameEn || company.name : company.name || company.nameEn) || "";
   const titleStyle: CellStyle = { bold: true, fontSize: 16, color: C.white, fill: C.navy, align: "center", border: true };
-  rows.push(fillRow([{ v: L.title, s: titleStyle }], titleStyle, 1));
+  rows.push(fillRow([{ v: boq ? L.boqTitle : L.title, s: titleStyle }], titleStyle, 1));
   mergeRow(0, 0, 5);
   heights[0] = 30;
 
@@ -154,16 +159,26 @@ export function buildQuotationSheetSpec(
     heights[r] = contact.length > 90 ? 30 : 20;
   }
 
-  const info: [string, string][] = [
-    [L.number, meta.number],
-    [L.date, metadata.date],
-    [L.to, metadata.clientName],
-    [L.project, metadata.projectName],
-  ];
-  if (meta.subject && meta.subject !== metadata.projectName) info.push([L.subject, meta.subject]);
-  info.push([L.validity, `${meta.validityDays} ${L.days}`]);
-  if (company.taxNumber) info.push([L.taxNumber, company.taxNumber]);
-  if (company.crNumber) info.push([L.crNumber, company.crNumber]);
+  const info: [string, string][] = boq
+    ? [
+        [L.project, metadata.projectName],
+        [L.code, metadata.projectCode],
+        [L.client, metadata.clientName],
+        [L.consultant, metadata.consultantName || ""],
+        [L.date, metadata.date],
+      ]
+    : [
+        [L.number, meta.number],
+        [L.date, metadata.date],
+        [L.to, metadata.clientName],
+        [L.project, metadata.projectName],
+      ];
+  if (!boq) {
+    if (meta.subject && meta.subject !== metadata.projectName) info.push([L.subject, meta.subject]);
+    info.push([L.validity, `${meta.validityDays} ${L.days}`]);
+    if (company.taxNumber) info.push([L.taxNumber, company.taxNumber]);
+    if (company.crNumber) info.push([L.crNumber, company.crNumber]);
+  }
   // No empty rows: lines without a value are simply left out.
   info
     .filter(([, v]) => String(v ?? "").trim() !== "")
@@ -197,7 +212,7 @@ export function buildQuotationSheetSpec(
       if (lines > 1) heights[r] = 15 * lines + 2;
       rows.push([
         { v: row.code ?? row.index, s: { ...base, align: "center" } },
-        { v: row.description, s: { ...base, wrap: true, align: meta.lang === "ar" ? "right" : "left" } },
+        { v: inLang(meta.lang, row.description), s: { ...base, wrap: true, align: meta.lang === "ar" ? "right" : "left" } },
         { v: inLang(meta.lang, row.unit), s: { ...base, align: "center" } },
         { v: row.quantity, s: { ...base, numFmt: MONEY, align: "center" } },
         { v: row.unitPrice, s: { ...base, numFmt: MONEY, align: "center" } },
@@ -251,7 +266,7 @@ export function buildQuotationSheetSpec(
   });
 
   // Terms and conditions (from company settings) and the signature box, like the printed quotation.
-  const terms = (meta.lang === "en" ? company.termsTextEn : company.termsText || "")
+  const terms = boq ? [] : (meta.lang === "en" ? company.termsTextEn : company.termsText || "")
     ?.split("\n")
     .map((t) => t.trim())
     .filter(Boolean) || [];
@@ -268,7 +283,7 @@ export function buildQuotationSheetSpec(
       heights[r] = 16 * Math.max(1, Math.ceil(t.length / 105)) + 4;
     });
   }
-  {
+  if (!boq) {
     const r = rows.length;
     const lab: CellStyle = { bold: true, border: true, align: "center", valign: "top", fill: C.light };
     const box: CellStyle = { border: true, align: "center", valign: "bottom", wrap: true };
@@ -360,7 +375,7 @@ function dynamicTableSheet(
   merges.push({ r1: 0, c1: 0, r2: 0, c2: n - 1 });
   heights[0] = 28;
   if (infoLine) {
-    const is: CellStyle = { align: "right", border: true, fill: C.light, wrap: true };
+    const is: CellStyle = { align: SIDE(), border: true, fill: C.light, wrap: true };
     rows.push(fill([{ v: infoLine, s: is }], is));
     merges.push({ r1: 1, c1: 0, r2: 1, c2: n - 1 });
     heights[1] = infoLine.length > 110 ? 32 : 20;
@@ -388,7 +403,7 @@ function dynamicTableSheet(
           border: true,
           valign: "center" as const,
           wrap: c.kind === "text",
-          align: c.kind === "text" ? ("right" as const) : ("center" as const),
+          align: c.kind === "text" ? SIDE() : ("center" as const),
           numFmt: c.kind === "money" ? MONEY : undefined,
         },
         ...(long ? {} : {}),
@@ -413,7 +428,7 @@ function dynamicTableSheet(
     const tax = totals.taxRate ? Number(((sum * totals.taxRate) / 100).toFixed(2)) : 0;
     const grand = Number((sum + tax).toFixed(2));
     const totalStyle: CellStyle = { bold: true, fill: C.light, border: true, numFmt: MONEY, align: "center" };
-    const labelStyle: CellStyle = { ...totalStyle, numFmt: undefined, align: "right" };
+    const labelStyle: CellStyle = { ...totalStyle, numFmt: undefined, align: SIDE() };
     const addRow = (label: string, v: number, f: string, st: CellStyle, ls: CellStyle, h?: number) => {
       const r = rows.length;
       const cells: CellInput[] = [{ v: label, s: ls }];
@@ -429,7 +444,7 @@ function dynamicTableSheet(
     if (totals.taxRate) {
       const taxR = addRow(tr("ضريبة القيمة المضافة ({0}%)", [totals.taxRate]), tax, `ROUND(ROUND(${T}${subR}*${totals.taxRate},4),0)/100`, totalStyle, labelStyle);
       const gs: CellStyle = { ...totalStyle, color: C.gold, fill: C.black, fontSize: 12 };
-      addRow(tr("الإجمالي شامل الضريبة"), grand, `ROUND(${T}${subR}+${T}${taxR},2)`, gs, { ...gs, numFmt: undefined, align: "right" }, 24);
+      addRow(tr("الإجمالي شامل الضريبة"), grand, `ROUND(${T}${subR}+${T}${taxR},2)`, gs, { ...gs, numFmt: undefined, align: SIDE() }, 24);
     }
   }
 
@@ -477,10 +492,16 @@ export function buildBoqWorkbookBytes(
   const sheetOf = (item: TakeoffItem) => sheets.find((s) => s.id === item.sheetId);
   const q2 = (n: unknown) => Number((Number(n || 0)).toFixed(2));
 
-  // Detailed table across all drawings (execution order).
+  // جدول الكميات in the quotation's layout (numbered sections, item numbers, sub-totals, summary, VAT), Arabic and English.
+  const langs: ("ar" | "en")[] = isEn() ? ["en", "ar"] : ["ar", "en"];
+  for (const lang of langs) {
+    specs.push(buildQuotationSheetSpec(metadata, company, takeoffItems, { ...qm, lang }, uniqueSheetName(QUOTATION_LABELS[lang].boqSheet, used), "boq"));
+  }
+
+  // Detailed table across all drawings (execution order): the source, formula and location of every line.
   const ordered = sortItemsBySiteExecutionOrder(takeoffItems);
   const master: Col[] = [
-    { header: "م", width: 6, kind: "num", get: (_i, k) => k + 1 },
+    { header: isEn() ? "No." : "م", width: 6, kind: "num", get: (_i, k) => k + 1 },
     { header: tr("اللوحة"), width: 12, kind: "text", optional: true, get: (i) => sheetOf(i)?.code || i.sheetCode || "" },
     { header: tr("تصنيف الأعمال"), width: 24, kind: "text", get: (i) => td(i.category) },
     { header: tr("وصف البند والمواصفات"), width: 46, kind: "text", get: (i) => i.description || "" },
@@ -496,7 +517,7 @@ export function buildBoqWorkbookBytes(
     { header: tr("ملاحظات"), width: 28, kind: "text", optional: true, get: (i) => i.notes || "" },
   ];
   specs.push(
-    dynamicTableSheet(uniqueSheetName(tr("جدول الكميات"), used), tr("جدول الكميات التفصيلي"), infoLine, master, ordered, {
+    dynamicTableSheet(uniqueSheetName(tr("تفاصيل الحصر"), used), tr("تفاصيل الحصر: مصدر كل بند ومعادلته"), infoLine, master, ordered, {
       taxRate: metadata.taxRate,
       sym,
       label: tr("الإجمالي قبل الضريبة"),
@@ -508,7 +529,7 @@ export function buildBoqWorkbookBytes(
   {
     const hs: CellStyle = { bold: true, color: C.white, fill: C.blue, align: "center", border: true, wrap: true };
     const cs: CellStyle = { border: true, align: "center" };
-    const ts: CellStyle = { border: true, align: "right", wrap: true };
+    const ts: CellStyle = { border: true, align: SIDE(), wrap: true };
     const head: CellInput[] = [tr("اللوحة"), tr("العنوان"), tr("التخصص"), tr("عدد البنود"), tr("بنود قيد المراجعة"), tr("الإجمالي ({0})", [sym])].map((v) => ({ v, s: hs }));
     const body: CellInput[][] = sheets
       .map((sh) => {
@@ -516,7 +537,7 @@ export function buildBoqWorkbookBytes(
         if (!its.length) return null;
         const pend = its.filter((i) => !(i.reviewStatus === "approved" || i.isVerified)).length;
         const tot = its.reduce((a, i) => a + q2(q2(i.quantity) * q2(i.unitPrice)), 0);
-        return [{ v: sh.code, s: cs }, { v: sh.title, s: ts }, { v: sh.discipline, s: cs }, { v: its.length, s: cs }, { v: pend, s: cs }, { v: q2(tot), s: { ...cs, numFmt: MONEY } }] as CellInput[];
+        return [{ v: sh.code, s: cs }, { v: sh.title, s: ts }, { v: td(sh.discipline), s: cs }, { v: its.length, s: cs }, { v: pend, s: cs }, { v: q2(tot), s: { ...cs, numFmt: MONEY } }] as CellInput[];
       })
       .filter(Boolean) as CellInput[][];
     if (body.length > 1) {
@@ -530,13 +551,13 @@ export function buildBoqWorkbookBytes(
     if (mrows.length) {
       const hs: CellStyle = { bold: true, color: C.white, fill: C.blue, align: "center", border: true, wrap: true };
       const cs: CellStyle = { border: true, align: "center" };
-      const ws: CellStyle = { border: true, align: "right", wrap: true, fill: C.warn };
+      const ws: CellStyle = { border: true, align: SIDE(), wrap: true, fill: C.warn };
       const head: CellInput[] = [tr("النوع"), tr("العلامة"), ...codes, tr("الأرجح"), tr("تنبيه")].map((v) => ({ v, s: hs }));
       const body: CellInput[][] = mrows.map((r) => [
         { v: r.kind, s: cs }, { v: r.label, s: cs },
         ...codes.map((c) => ({ v: r.perSheet[c] ?? "", s: cs })),
         { v: r.best, s: { ...cs, bold: true } },
-        { v: r.warning, s: r.warning ? ws : { border: true, align: "right" as const } },
+        { v: r.warning, s: r.warning ? ws : { border: true, align: SIDE() } },
       ]);
       specs.push({
         name: uniqueSheetName(tr("جدول العلامات"), used),
@@ -554,7 +575,7 @@ export function buildBoqWorkbookBytes(
     const sheetItems = takeoffItems.filter((i) => i.sheetId === sheet.id);
     if (sheetItems.length === 0) return;
     const per: Col[] = [
-      { header: "م", width: 6, kind: "num", get: (_i, k) => k + 1 },
+      { header: isEn() ? "No." : "م", width: 6, kind: "num", get: (_i, k) => k + 1 },
       { header: tr("تصنيف الأعمال"), width: 22, kind: "text", get: (i) => td(i.category) },
       { header: tr("وصف البند والمواصفة"), width: 44, kind: "text", get: (i) => i.description || "" },
       { header: tr("الموقع والمحاور"), width: 18, kind: "text", optional: true, get: (i) => i.location || "" },
@@ -572,9 +593,9 @@ export function buildBoqWorkbookBytes(
     ];
     specs.push(
       dynamicTableSheet(
-        uniqueSheetName(`${sheet.code} ${sheet.discipline}`, used),
+        uniqueSheetName(`${sheet.code} ${td(sheet.discipline)}`, used),
         `${sheet.code} - ${sheet.title}`,
-        [tr("التخصص: {0}", [sheet.discipline]), tr("المقياس: {0}", [sheetScaleLabel(sheet)]), sheet.fileName && tr("الملف: {0}", [sheet.fileName])].filter(Boolean).join("   |   "),
+        [tr("التخصص: {0}", [td(sheet.discipline)]), tr("المقياس: {0}", [sheetScaleLabel(sheet)]), sheet.fileName && tr("الملف: {0}", [sheet.fileName])].filter(Boolean).join("   |   "),
         per,
         sheetItems,
         { sym, label: tr("إجمالي اللوحة") }

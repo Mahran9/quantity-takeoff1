@@ -59,7 +59,7 @@ export const ExportPickerModal: React.FC<Props> = ({ items, onClose, onExport })
                   <button key={i.id} onClick={() => toggle(i.id)} className="flex w-full items-center gap-3 border-b border-slate-100 px-3 py-3 text-start">
                     {box(sel.has(i.id))}
                     <span className="min-w-0 flex-1 text-[14px] font-semibold leading-6 text-slate-800">
-                      {i.description}
+                      {td(i.description)}
                       {!isOk(i) && <span className="ms-1.5 rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold text-amber-800">{t("قيد المراجعة")}</span>}
                     </span>
                     <span className="shrink-0 font-mono text-[13.5px] font-bold text-slate-900">{fmt(i.quantity)} <span className="font-sans text-slate-500">{td(i.unit)}</span></span>

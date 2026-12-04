@@ -1,5 +1,6 @@
 import { TakeoffItem } from "../types";
 import { t, isEn } from "../i18n";
+import { MAHRAN_ITEMS, MAHRAN_RATES, MahranItem, sectionTitle } from "./mahranTable";
 
 /** A saved unit price for one kind of item, with the earlier prices kept so any of them can be brought back. */
 export interface PriceEntry {
@@ -9,13 +10,22 @@ export interface PriceEntry {
   price: number;
   updatedAt: string;
   history: { price: number; at: string }[];
+  /** Section of the price table it comes from («1. أعمال الهيكل الحديدي») and its item number there («1.3»). */
+  section?: string;
+  code?: string;
 }
 export type RateGroup = "concrete" | "rebar" | "frame" | "purlin" | "cladding" | "masonry" | "masonryInsulated";
 export type LaborBasis = "m3" | "ton" | "m2" | "lump";
 export interface LaborRate { price: number; basis: LaborBasis; }
 /** One price for a whole group of lines: every concrete line, every rebar line, the three steel-frame groups, and the two labour lines. */
 export interface Rates { concrete?: number; rebar?: number; frame?: number; purlin?: number; cladding?: number; masonry?: number; masonryInsulated?: number; laborBone?: LaborRate; laborMasonry?: LaborRate; laborSteel?: LaborRate; }
-export interface PriceBook { entries: PriceEntry[]; autoFill: boolean; rates?: Rates; }
+export interface PriceBook {
+  entries: PriceEntry[];
+  autoFill: boolean;
+  rates?: Rates;
+  /** Built-in tables already added once (so an entry the person deleted does not come back by itself). */
+  seeded?: string[];
+}
 export const LABOR_CATEGORY = t("أعمال الأجور (شغل اليد)");
 
 const KEY = "qto_pricebook_v1";
@@ -37,13 +47,56 @@ export const keyOf = (name: string, unit: string) => `${coreName(name).toLowerCa
 
 export function emptyBook(): PriceBook { return { entries: [], autoFill: true }; }
 
+export const MAHRAN_SEED = "mahran-1";
+const mahranEntry = (m: MahranItem, at: string): PriceEntry => ({
+  id: `mahran-${m.code}`, name: m.name, unit: m.unit, price: m.price, updatedAt: at, history: [], section: sectionTitle(m.section), code: m.code,
+});
+
+/**
+ * جدول مهران in the price list: missing items are added with their section and number, and the group prices the person
+ * has not set are filled. With restore, the table's own prices come back too (the replaced price stays in the history).
+ */
+export function addMahranTable(book: PriceBook, restore = false, at = new Date().toISOString()): PriceBook {
+  const entries = book.entries.slice();
+  for (const m of MAHRAN_ITEMS) {
+    const k = keyOf(m.name, m.unit);
+    const i = entries.findIndex((e) => keyOf(e.name, e.unit) === k);
+    if (i < 0) { entries.push(mahranEntry(m, at)); continue; }
+    const e = entries[i];
+    const tagged = { ...e, section: e.section || sectionTitle(m.section), code: e.code || m.code };
+    entries[i] = restore && r2(e.price) !== m.price
+      ? { ...tagged, price: m.price, updatedAt: at, history: [{ price: e.price, at: e.updatedAt }, ...e.history].slice(0, 20) }
+      : tagged;
+  }
+  const rates: Rates = { ...(book.rates || {}) };
+  for (const [k, v] of Object.entries(MAHRAN_RATES) as [keyof typeof MAHRAN_RATES, number][]) {
+    if (restore || !(Number(rates[k]) > 0)) rates[k] = v;
+  }
+  return { ...book, entries, rates, seeded: [...new Set([...(book.seeded || []), MAHRAN_SEED])] };
+}
+
+/** A line for the open project from a price-list entry: its section, number, unit and price; the quantity is typed in. */
+export function itemFromEntry(e: PriceEntry, n = 0): TakeoffItem {
+  const dim = e.unit === "م³" ? "volume" : e.unit === "م²" ? "area" : e.unit === "م.ط" ? "linear" : "count";
+  const lump = e.unit === "مقطوعية";
+  return {
+    id: `pb-item-${Date.now()}-${n}`, sheetId: "", itemCode: e.code || "", description: e.name, category: e.section || "أعمال متنوعة أخرى",
+    dimensionType: dim, location: "", count: 1, quantity: lump ? 1 : 0, unit: e.unit, unitPrice: e.price, totalPrice: lump ? e.price : 0,
+    extractionSource: "manual_input", notes: t("من قائمة الأسعار — أدخل الكمية"),
+  } as TakeoffItem;
+}
+
 export function loadBook(): PriceBook {
+  let b: PriceBook;
   try {
     const raw = localStorage.getItem(KEY);
-    if (!raw) return emptyBook();
-    const b = JSON.parse(raw);
-    return { entries: Array.isArray(b.entries) ? b.entries : [], autoFill: b.autoFill !== false, rates: b.rates && typeof b.rates === "object" ? b.rates : {} };
-  } catch { return emptyBook(); }
+    const j = raw ? JSON.parse(raw) : null;
+    b = j
+      ? { entries: Array.isArray(j.entries) ? j.entries : [], autoFill: j.autoFill !== false, rates: j.rates && typeof j.rates === "object" ? j.rates : {}, seeded: Array.isArray(j.seeded) ? j.seeded : [] }
+      : emptyBook();
+  } catch { b = emptyBook(); }
+  if (!(b.seeded || []).includes(MAHRAN_SEED)) { b = addMahranTable(b); saveBook(b); }
+  return b;
 }
 export function saveBook(b: PriceBook) { try { localStorage.setItem(KEY, JSON.stringify(b)); } catch { /* storage full or blocked */ } }
 
@@ -74,13 +127,15 @@ export function entriesFromItems(book: PriceBook, items: TakeoffItem[]): { book:
 
 /** Put saved prices on matching items: 'empty' fills only unpriced items, 'all' also replaces existing prices. */
 export function applyBook(items: TakeoffItem[], book: PriceBook, mode: "empty" | "all"): { items: TakeoffItem[]; changed: number } {
-  const map = new Map(book.entries.map((e) => [keyOf(e.name, e.unit), e.price]));
+  const map = new Map(book.entries.map((e) => [keyOf(e.name, e.unit), e]));
   let changed = 0;
   const out = items.map((it) => {
     if (it.reviewStatus === "rejected") return it;
     const g = groupOf(it);
     const rate = g ? book.rates?.[g] : undefined;
-    const p = rate && rate > 0 ? rate : map.get(keyOf(it.description, it.unit));
+    const own = map.get(keyOf(it.description, it.unit));
+    // An item of a priced table (جدول مهران: blinding, base course, roof insulation…) keeps its own price over its group's.
+    const p = own?.section ? own.price : rate && rate > 0 ? rate : own?.price;
     if (!(p && p > 0)) return it;
     if (mode === "empty" && it.unitPrice > 0) return it;
     if (it.unitPrice === p) return it;

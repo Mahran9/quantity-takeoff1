@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from "react";
 import { History, Plus, RefreshCw, Save, Trash2, X } from "lucide-react";
 import { ProjectRecord } from "../types";
-import { PriceBook, PriceEntry, Rates, RateGroup, LaborBasis, LABOR_BASES, applyBook, entriesFromItems, upsertPrice } from "../utils/priceBook";
+import { PriceBook, PriceEntry, Rates, RateGroup, LaborBasis, LABOR_BASES, applyBook, entriesFromItems, upsertPrice, addMahranTable, itemFromEntry } from "../utils/priceBook";
+import { sectionNumber } from "../utils/quotation";
+import { TakeoffItem } from "../types";
 import { t, td } from "../i18n";
 
 interface Props {
@@ -11,6 +13,8 @@ interface Props {
   activeProject: ProjectRecord;
   onApplyAll: () => void;
   onClose: () => void;
+  /** Adds lines to the open project (absent when it has no sheet yet). */
+  onAddItems?: (items: TakeoffItem[]) => void;
 }
 
 const fmt = (n: number) => (Math.round(n * 100) / 100).toLocaleString("en-US");
@@ -28,7 +32,7 @@ const UNITS = ["م³", "م²", "م.ط", "طن", "عدد", "نقطة", "مقطو�
 
 /** The price list: one saved unit price per kind of item, kept apart from any project. Editing a price keeps the old one
  *  in the history; «تطبيق على كل العروض» writes the saved prices into every project's matching lines. */
-export const PriceBookModal: React.FC<Props> = ({ book, onChange, projects, activeProject, onApplyAll, onClose }) => {
+export const PriceBookModal: React.FC<Props> = ({ book, onChange, projects, activeProject, onApplyAll, onClose, onAddItems }) => {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [msg, setMsg] = useState("");
@@ -49,7 +53,30 @@ export const PriceBookModal: React.FC<Props> = ({ book, onChange, projects, acti
     setMsg(t("حُفظ بند شغل اليد وطُبّق على كل العروض"));
   };
   const pending = useMemo(() => projects.reduce((a, p) => a + applyBook(p.takeoffItems, book, "all").changed, 0), [projects, book]);
-  const list = book.entries.filter((e) => !q.trim() || e.name.includes(q.trim()));
+  const needle = q.trim().toLowerCase();
+  const list = book.entries.filter((e) => !needle || e.name.includes(q.trim()) || td(e.name).toLowerCase().includes(needle));
+  // Table items (جدول مهران) by section and number, then the person's own entries.
+  const groups = useMemo(() => {
+    const secNo = (s?: string) => (s ? sectionNumber(s) ?? 999 : 1000);
+    const codeNo = (c?: string) => (c || "").split(".").map(Number);
+    const sorted = [...list].sort((a, b) => secNo(a.section) - secNo(b.section) || (codeNo(a.code)[1] || 0) - (codeNo(b.code)[1] || 0));
+    const out: { title: string; entries: PriceEntry[] }[] = [];
+    for (const e of sorted) {
+      const title = e.section || "";
+      const g = out.find((x) => x.title === title) || (out.push({ title, entries: [] }), out[out.length - 1]);
+      g.entries.push(e);
+    }
+    return out;
+  }, [list]);
+  const addToProject = (es: PriceEntry[]) => {
+    if (!onAddItems) return;
+    onAddItems(es.map((e, i) => itemFromEntry(e, i)));
+    setMsg(es.length === 1 ? t("أُضيف «{0}» إلى المشروع: أدخل كميته في الحصر", [td(es[0].name)]) : t("أُضيف {0} بند إلى المشروع: أدخل كمياتها في الحصر", [es.length]));
+  };
+  const restoreMahran = () => {
+    onChange(addMahranTable(book, true));
+    setMsg(t("رجعت بنود وأسعار جدول مهران؛ الأسعار السابقة في سجل كل بند"));
+  };
 
   const setPrice = (e: PriceEntry, v: string) => {
     const p = Number(v);
@@ -114,24 +141,34 @@ export const PriceBookModal: React.FC<Props> = ({ book, onChange, projects, acti
             <input type="checkbox" checked={book.autoFill} onChange={(e) => onChange({ ...book, autoFill: e.target.checked })} className="h-5 w-5" />
             {t("تعبئة أسعار البنود الجديدة تلقائياً من القائمة")}
           </label>
-          {msg && <p className="rounded-lg bg-slate-100 px-3 py-2 text-[12.5px] font-bold text-slate-700">{msg}</p>}
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("بحث في الأصناف")} className={`${field} w-full`} />
         </div>
 
         <div className="flex flex-col gap-2 px-5 pb-3">
           {list.length === 0 && <p className="py-6 text-center text-sm text-slate-400">{t("لا أسعار محفوظة بعد. أدخل أسعار مشروعك ثم اضغط «حفظ أسعار المشروع الحالي»، أو أضف صنفاً بالأسفل.")}</p>}
-          {list.map((e) => (
+          {groups.map((g) => (
+            <React.Fragment key={g.title || "own"}>
+            <div className="mt-1 flex items-center gap-2 rounded-xl border border-teal-300 bg-teal-50 px-3 py-2 text-teal-900">
+              <span className="min-w-0 flex-1 text-[13.5px] font-extrabold">{g.title ? td(g.title) : t("أصناف أخرى")}</span>
+              {onAddItems && g.title && (
+                <button onClick={() => addToProject(g.entries)} className="flex h-8 shrink-0 items-center gap-1 rounded-lg border border-teal-300 bg-white px-2.5 text-[12px] font-bold text-teal-800"><Plus className="h-3.5 w-3.5" /> {t("القسم للمشروع")}</button>
+              )}
+            </div>
+          {g.entries.map((e) => (
             <div key={e.id} className="rounded-2xl border border-slate-200 p-3">
               <div className="flex items-center gap-2">
-                <input value={e.name} onChange={(ev) => rename(e, ev.target.value)} className={`${field} min-w-0 flex-1 font-bold`} />
+                {e.code && <span className="shrink-0 font-mono text-[12px] font-bold text-slate-500">{e.code}</span>}
+                <input value={e.name} onChange={(ev) => rename(e, ev.target.value)} aria-label={t("اسم الصنف")} className={`${field} min-w-0 flex-1 font-bold`} />
                 <span className="shrink-0 rounded-lg bg-slate-100 px-2 py-1 text-[12px] font-bold text-slate-600">{td(e.unit)}</span>
               </div>
+              {td(e.name) !== e.name && <p className="mt-1 px-1 text-[12px] font-semibold text-slate-500" dir="ltr">{td(e.name)}</p>}
               <div className="mt-2 flex items-center gap-2">
                 <input key={e.price} inputMode="decimal" defaultValue={e.price} onBlur={(ev) => setPrice(e, ev.target.value)} className={`${field} w-32 font-mono`} aria-label={t("السعر")} />
                 <span className="text-[12px] font-semibold text-slate-500">{t("آخر تعديل {0}", [day(e.updatedAt)])}</span>
               </div>
               <div className="mt-2 flex items-center gap-2">
                 <button onClick={() => setOpen(open === e.id ? null : e.id)} className="flex h-10 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-slate-200 px-3 text-[12.5px] font-bold text-slate-700"><History className="h-4 w-4" /> {t("السجل{0}", [e.history.length ? ` (${e.history.length})` : ""])}</button>
+                {onAddItems && <button onClick={() => addToProject([e])} aria-label={t("إضافة «{0}» إلى المشروع", [td(e.name)])} className="flex h-10 items-center gap-1 whitespace-nowrap rounded-xl border border-teal-300 px-3 text-[12.5px] font-bold text-teal-800"><Plus className="h-4 w-4" /> {t("للمشروع")}</button>}
                 <button onClick={() => remove(e)} aria-label={t("حذف")} className="grid h-10 w-10 place-items-center rounded-xl border border-slate-200 text-red-600"><Trash2 className="h-4 w-4" /></button>
               </div>
               {open === e.id && (
@@ -148,6 +185,11 @@ export const PriceBookModal: React.FC<Props> = ({ book, onChange, projects, acti
               )}
             </div>
           ))}
+            </React.Fragment>
+          ))}
+          <button onClick={restoreMahran} className="mt-1 flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-slate-300 text-[12.5px] font-bold text-slate-700">
+            <RefreshCw className="h-4 w-4" /> {t("استعادة بنود وأسعار جدول مهران")}
+          </button>
         </div>
 
         <div className="border-t border-slate-200 px-5 pb-5 pt-3">
@@ -161,6 +203,12 @@ export const PriceBookModal: React.FC<Props> = ({ book, onChange, projects, acti
             <button onClick={add} disabled={!nn.trim() || !(Number(np) > 0)} className="qto-cta flex h-11 items-center gap-1 px-5 text-sm disabled:opacity-60"><Plus className="h-4 w-4" /> {t("إضافة")}</button>
           </div>
         </div>
+        {/* What the last action did, kept in sight wherever the list is scrolled. */}
+        {msg && (
+          <div className="sticky bottom-0 border-t border-teal-300 bg-teal-50 px-5 py-2.5" role="status">
+            <p className="text-[12.5px] font-bold text-teal-900">{msg}</p>
+          </div>
+        )}
       </div>
     </div>
   );

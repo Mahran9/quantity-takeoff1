@@ -170,6 +170,11 @@ export const QUOTATION_LABELS: Record<QuotationLang, Record<string, string>> = {
     crNumber: "السجل التجاري",
     sheetName: "عرض السعر",
     respectfully: "المحترمين",
+    boqTitle: "جدول الكميات",
+    boqSheet: "جدول الكميات",
+    code: "رقم المشروع",
+    client: "العميل",
+    consultant: "الاستشاري",
   },
   en: {
     title: "Quotation",
@@ -197,6 +202,11 @@ export const QUOTATION_LABELS: Record<QuotationLang, Record<string, string>> = {
     crNumber: "C.R. No.",
     sheetName: "Quotation",
     respectfully: "",
+    boqTitle: "Bill of Quantities",
+    boqSheet: "Bill of Quantities",
+    code: "Project No.",
+    client: "Client",
+    consultant: "Consultant",
   },
 };
 

@@ -39,6 +39,20 @@ assert.ok(Math.abs(Math.min(...circ.pts.map((p) => p.x)) - 49) < 1e-6, "block ba
 assert.equal(ex.inserts.length, 4);
 assert.equal(explodeDxf(parsed, new Set(["COL"])).inserts.length, 0, "hidden layers are left out");
 
+// Texts inside a block: kept with their depth, scaled height and angle through the insert (drawn and searchable),
+// while the counting tool's tokens stay model-space only.
+const tb = { entities: [{ type: "INSERT", layer: "DET", name: "D", position: { x: 10, y: 10 }, rotation: 90, xScale: 2, yScale: 2 }],
+  blocks: { D: { position: { x: 0, y: 0 }, entities: [{ type: "TEXT", layer: "0", text: "ISOLATED FOOTING", startPoint: { x: 1, y: 0 }, textHeight: 0.5, rotation: 0 }] } } };
+const bt = explodeDxf(tb).texts;
+assert.equal(bt.length, 1);
+assert.equal(bt[0].depth, 1);
+assert.ok(Math.abs(bt[0].h - 1) < 1e-9 && Math.abs(bt[0].rot - 90) < 1e-9, `h ${bt[0].h} rot ${bt[0].rot}`);
+assert.ok(Math.abs(bt[0].x - 10) < 1e-9 && Math.abs(bt[0].y - 12) < 1e-9, "placed through the insert");
+assert.equal(bt[0].layer, "DET", "takes the insert's layer");
+const tbd = buildDxfToolData({ bounds: { minX: 0, minY: 0, maxX: 20, maxY: 20 }, parsedData: tb } as any)!;
+assert.equal(tbd.tokens.length, 0, "counting tool: model-space texts only");
+assert.equal(tbd.searchTokens.length, 1, "search: block texts too");
+
 const td = buildDxfToolData({ bounds, parsedData: parsed })!;
 const scale = Math.min(920 / 100, 620 / 70), ox = 40 + (920 - 100 * scale) / 2; // px per m, left margin
 const mPerPt = (1 / scale) * (1000 / td.geom.vpW);

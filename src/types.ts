@@ -116,6 +116,18 @@ export interface ExtractedCadQuantity {
   selected?: boolean;
 }
 
+/** A markup drawn on a sheet in the viewer (revision cloud, arrow, note…), in fractions of the 1000 × 700 stage. */
+export type MarkupKind = "cloud" | "rect" | "line" | "arrow" | "ellipse" | "pen" | "text";
+export interface SheetMarkup {
+  id: string;
+  kind: MarkupKind;
+  color: string;
+  points: { x: number; y: number }[];
+  /** Text notes: the words and their height in stage px. */
+  text?: string;
+  size?: number;
+}
+
 export interface MeasurementPin {
   id: string;
   sheetId: string;
@@ -217,6 +229,8 @@ export interface BlueprintSheet {
   status: "new" | "analyzing" | "completed" | "review";
   summary?: string;
   measurementPins: MeasurementPin[];
+  /** Markups drawn in the viewer (clouds, arrows, notes…). */
+  markups?: SheetMarkup[];
   createdAt: string;
 }
 

@@ -41,4 +41,13 @@ assert.ok(Math.abs(col.areaSum - Math.PI) < 1e-6, "circle area " + col.areaSum);
 // degrees fallback for ARC
 const { parsed: p2 } = dwgDatabaseToDxfObject({ entities: [{ type: "ARC", layer: "A", center: { x: 0, y: 0 }, radius: 1, startAngle: 0, endAngle: 180 }] });
 assert.ok(Math.abs(p2.entities[0].endAngle - Math.PI) < 1e-9);
+// text keeps its height and angle (degrees, as dxf-parser): TEXT radians, MTEXT from its direction
+const { parsed: p3 } = dwgDatabaseToDxfObject({ entities: [
+  { type: "TEXT", layer: "T", text: "C2", startPoint: { x: 1, y: 2 }, textHeight: 0.25, rotation: Math.PI / 2 },
+  { type: "MTEXT", layer: "T", text: "B1", insertionPoint: { x: 3, y: 4 }, textHeight: 0.5, direction: { x: 0, y: 1, z: 0 }, rotation: 0 },
+] });
+assert.equal(p3.entities[0].textHeight, 0.25);
+assert.ok(Math.abs(p3.entities[0].rotation - 90) < 1e-9);
+assert.equal(p3.entities[1].textHeight, 0.5);
+assert.ok(Math.abs(p3.entities[1].rotation - 90) < 1e-9);
 console.log("   dwg_convert ok");

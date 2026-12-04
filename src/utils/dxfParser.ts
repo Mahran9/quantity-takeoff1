@@ -1929,6 +1929,8 @@ export interface DxfViewport {
   stageOy: number;
   /** Device pixels per CSS pixel. */
   dpr: number;
+  /** View turned by this many quarter turns clockwise: screen = pan + zoom × R(stageOffset + stage px). */
+  rot?: number;
 }
 
 export interface DxfRenderOptions {
@@ -1938,20 +1940,20 @@ export interface DxfRenderOptions {
   dark?: boolean;
 }
 
-const blockPrimCache = new WeakMap<object, Map<string, ReturnType<typeof explodeDxf>["prims"]>>();
+const blockPrimCache = new WeakMap<object, Map<string, ReturnType<typeof explodeDxf>>>();
 /** Block contents expanded once per file and set of hidden layers: redrawing on every pan must not redo it. */
 function blockPrims(parsedDxf: ParsedDxfResult, inserts: any[], hidden: Set<string>) {
   const key = [...hidden].sort().join("\u0001");
   const root = (parsedDxf.parsedData || parsedDxf) as object;
   let m = blockPrimCache.get(root);
   if (!m) { m = new Map(); blockPrimCache.set(root, m); }
-  let prims = m.get(key);
-  if (!prims) {
-    prims = explodeDxf({ entities: inserts, blocks: parsedDxf.parsedData?.blocks }, hidden).prims;
+  let out = m.get(key);
+  if (!out) {
+    out = explodeDxf({ entities: inserts, blocks: parsedDxf.parsedData?.blocks }, hidden);
     if (m.size > 8) m.clear();
-    m.set(key, prims);
+    m.set(key, out);
   }
-  return prims;
+  return out;
 }
 
 export function renderDxfToCanvas(
@@ -1965,6 +1967,11 @@ export function renderDxfToCanvas(
   if (!ctx) return;
   const view = opts.view;
   const dark = !!opts.dark;
+  // CAD text starts at its insertion point and runs right. A canvas inside the Arabic (RTL) page would otherwise end
+  // each text at that point, shifting every label to the left of where the drawing puts it.
+  ctx.direction = "ltr";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
 
   // The fit is always computed on the stage; a viewport only changes where the stage lands on screen.
   const width = view ? view.stageW : canvas.width;
@@ -1975,17 +1982,23 @@ export function renderDxfToCanvas(
   ctx.globalAlpha = 1;
   ctx.fillStyle = dark ? DXF_DARK_BG : "#ffffff"; // paper: line colours are darkened to read on it
   ctx.fillRect(0, 0, canvas.width, canvas.height);
+  let vis = { x0: 0, y0: 0, x1: width, y1: height };
   if (view) {
+    const q = (((view.rot || 0) % 4) + 4) % 4;
+    const cos = [1, 0, -1, 0][q], sin = [0, 1, 0, -1][q];
     const k = view.dpr * view.zoom;
-    ctx.setTransform(k, 0, 0, k, view.dpr * (view.panX + view.stageOx * view.zoom), view.dpr * (view.panY + view.stageOy * view.zoom));
+    // R(stageOffset) then scale and pan
+    const ox = view.stageOx * cos - view.stageOy * sin, oy = view.stageOx * sin + view.stageOy * cos;
+    ctx.setTransform(k * cos, k * sin, -k * sin, k * cos, view.dpr * (view.panX + ox * view.zoom), view.dpr * (view.panY + oy * view.zoom));
+    // Screen box in stage units (the four screen corners mapped back), to skip texts that are off screen.
+    const cw = canvas.width / view.dpr, ch = canvas.height / view.dpr;
+    const back = (sx: number, sy: number) => {
+      const vx = (sx - view.panX) / view.zoom, vy = (sy - view.panY) / view.zoom;
+      return { x: vx * cos + vy * sin - view.stageOx, y: -vx * sin + vy * cos - view.stageOy };
+    };
+    const c = [back(0, 0), back(cw, 0), back(0, ch), back(cw, ch)];
+    vis = { x0: Math.min(...c.map((p) => p.x)), y0: Math.min(...c.map((p) => p.y)), x1: Math.max(...c.map((p) => p.x)), y1: Math.max(...c.map((p) => p.y)) };
   }
-  // Screen box in stage units, to skip texts that are off screen.
-  const vis = view
-    ? {
-        x0: (-view.panX / view.zoom) - view.stageOx, y0: (-view.panY / view.zoom) - view.stageOy,
-        x1: ((canvas.width / view.dpr - view.panX) / view.zoom) - view.stageOx, y1: ((canvas.height / view.dpr - view.panY) / view.zoom) - view.stageOy,
-      }
-    : { x0: 0, y0: 0, x1: width, y1: height };
 
   const { minX, minY, maxX, maxY } = parsedDxf.viewBounds || parsedDxf.bounds;
   const dxfWidth = maxX - minX || 1;
@@ -2127,7 +2140,7 @@ export function renderDxfToCanvas(
   const hidden = new Set(Object.keys(layerVisibility).filter((k) => layerVisibility[k] === false));
   const blockInserts = allEntities.filter((e: any) => e.type === "INSERT");
   if (blockInserts.length) {
-    const prims = blockPrims(parsedDxf, blockInserts, hidden);
+    const { prims, texts } = blockPrims(parsedDxf, blockInserts, hidden);
     ctx.save();
     ctx.lineWidth = lw(1.0);
     ctx.globalAlpha = hlTarget && hlTarget !== "BLOCK_INSERTS" ? 0.2 : 1;
@@ -2139,6 +2152,22 @@ export function renderDxfToCanvas(
       for (let i = 1; i < p.pts.length; i++) ctx.lineTo(tx(p.pts[i].x), ty(p.pts[i].y));
       if (p.closed) ctx.closePath();
       ctx.stroke();
+    }
+    // Texts written inside blocks (details, title blocks, schedules), drawn like model-space texts.
+    for (const t of texts) {
+      const px = t.h * scale;
+      if (px * zoom < 5) continue;
+      const sx = tx(t.x), sy = ty(t.y);
+      if (!(sx > vis.x0 - 200 / zoom && sx < vis.x1 + 20 / zoom && sy > vis.y0 - 20 / zoom && sy < vis.y1 + 200 / zoom)) continue;
+      const label = cleanDxfText(t.raw).replace(/\s+/g, " ").trim();
+      if (!label || textBudget-- <= 0) continue;
+      ctx.save();
+      ctx.font = `${view ? Math.max(px, 6 / zoom) : Math.min(48, Math.max(6, px))}px sans-serif`;
+      ctx.fillStyle = colourOf(t.layer);
+      ctx.translate(sx, sy);
+      if (t.rot) ctx.rotate(-(t.rot * Math.PI) / 180);
+      ctx.fillText(label.slice(0, 80), 0, 0);
+      ctx.restore();
     }
     ctx.restore();
   }

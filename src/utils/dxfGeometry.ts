@@ -14,7 +14,19 @@ const PAGE_W = 1190, PAGE_H = (1190 * DXF_STAGE_H) / DXF_STAGE_W;
 
 type XY = { x: number; y: number };
 export interface DxfPrim { pts: XY[]; closed: boolean; filled: boolean; dashed: boolean; layer: string; color: string }
-export interface DxfText { text: string; x: number; y: number; h: number }
+export interface DxfText {
+  text: string;
+  x: number;
+  y: number;
+  /** Height and angle (degrees) in drawing units, through any block insert. */
+  h: number;
+  rot: number;
+  layer: string;
+  /** 0 = written in model space; 1+ = inside a block. */
+  depth: number;
+  /** The text as written in the file (formatting codes kept), for the renderer's own cleaner. */
+  raw: string;
+}
 export interface DxfInsert { name: string; x: number; y: number }
 
 type M = [number, number, number, number, number, number]; // x' = a x + c y + e ; y' = b x + d y + f
@@ -90,10 +102,15 @@ export function explodeDxf(parsed: any, hiddenLayers: Set<string> = new Set()): 
           const vs = bp?.polylineVertices || bp?.vertices || [];
           if (Array.isArray(vs) && vs.length >= 3) prims.push({ ...base, pts: bulgePts(vs, true).map((p) => apply(m, p)), closed: true, filled: true });
         }
-      } else if ((t === "TEXT" || t === "MTEXT" || t === "ATTRIB") && depth === 0) {
+      } else if (t === "TEXT" || t === "MTEXT" || t === "ATTRIB") {
         const pos = e.startPoint || e.position || e.insertionPoint || { x: e.x || 0, y: e.y || 0 };
-        const raw = String(e.text ?? e.string ?? "").replace(/\\[A-Za-z][^;]*;|[{}]/g, "").replace(/\\P/g, " ").trim();
-        if (raw) texts.push({ text: raw, ...apply(m, pos), h: Number(e.textHeight ?? e.height ?? 0) });
+        const src = String(e.text ?? e.string ?? "");
+        const raw = src.replace(/\\[A-Za-z][^;]*;|[{}]/g, "").replace(/\\P/g, " ").trim();
+        if (raw) {
+          const k = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1;
+          const rot = (Number(e.rotation) || 0) + (Math.atan2(m[1], m[0]) * 180) / Math.PI;
+          texts.push({ text: raw, ...apply(m, pos), h: Number(e.textHeight ?? e.height ?? 0) * k, rot, layer, depth, raw: src });
+        }
       } else if (t === "INSERT" && e.name && depth < 4) {
         const blk = blocks[e.name];
         const pos = e.position || { x: 0, y: 0 };
@@ -119,6 +136,8 @@ function hash32(s: string): number {
 export interface DxfToolData {
   geom: PageGeometry;
   tokens: TextToken[];
+  /** Every text, those inside blocks included (for finding text). */
+  searchTokens: TextToken[];
   inserts: { name: string; x: number; y: number }[];
   /** Per drawn line: its layer and whether it came from a block (by block name). */
   primLayer: string[];
@@ -156,12 +175,22 @@ export function buildDxfToolData(summary: { bounds: any; viewBounds?: any; parse
   });
   starts[prims.length] = k;
   const geom: PageGeometry = { key: "dxf", vpW: PAGE_W, vpH: PAGE_H, coords, starts, color, width, flags };
-  const tokens: TextToken[] = texts.map((t) => {
+  const toToken = (t: DxfText): TextToken => {
     const hh = Math.max(4, t.h * scale) / DXF_STAGE_H, ww = Math.max(8, t.text.length * t.h * scale * 0.6) / DXF_STAGE_W;
     return { text: t.text, x: fx(t.x), y: fy(t.y) - hh, w: ww, h: hh };
-  });
+  };
+  // Found text is shown with its true size and angle (the tap box above is padded for fingers).
+  const trueBox = (t: DxfText): TextToken => {
+    const h = Math.max(0.3, t.h * scale), w = Math.max(h, t.text.length * t.h * scale * 0.6);
+    const a = (t.rot * Math.PI) / 180, c = Math.cos(a), n = Math.sin(a);
+    const xs = [0, w * c, -h * n, w * c - h * n], ys = [0, -w * n, -h * c, -(w * n + h * c)];
+    const x0 = Math.min(...xs), y0 = Math.min(...ys);
+    return { text: t.text, x: fx(t.x) + x0 / DXF_STAGE_W, y: fy(t.y) + y0 / DXF_STAGE_H, w: (Math.max(...xs) - x0) / DXF_STAGE_W, h: (Math.max(...ys) - y0) / DXF_STAGE_H };
+  };
+  const tokens = texts.filter((t) => t.depth === 0).map(toToken);
+  const searchTokens = texts.map(trueBox);
   const toWorld = (sx: number, sy: number) => ({ x: minX + (sx - ox) / scale, y: minY + (DXF_STAGE_H - sy - oy) / scale });
-  return { geom, tokens, inserts: inserts.map((s) => ({ name: s.name, x: fx(s.x), y: fy(s.y) })), primLayer: prims.map((p) => p.layer), toWorld };
+  return { geom, tokens, searchTokens, inserts: inserts.map((s) => ({ name: s.name, x: fx(s.x), y: fy(s.y) })), primLayer: prims.map((p) => p.layer), toWorld };
 }
 
 /** The block insert nearest the tap (within `tolFrac` of the stage width) and every insert of the same block. */

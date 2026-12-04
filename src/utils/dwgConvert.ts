@@ -82,7 +82,15 @@ export function convertDwgEntity(e: any): any | null {
       const p = pt(e.insertionPoint ?? e.startPoint ?? e.position);
       const text = String(e.text ?? e.string ?? "");
       if (!text) return null;
-      return { ...base, text, startPoint: p, position: p };
+      // Height and angle, as dxf-parser gives them (angle in degrees). Without the height no text was drawn at all.
+      // DWG keeps a TEXT angle in radians; an MTEXT's angle is its x-axis direction.
+      const h = num(e.textHeight ?? e.height);
+      const d = pt(e.direction);
+      const rot = type === "MTEXT" && d && (d.x || d.y) ? (Math.atan2(d.y, d.x) * 180) / Math.PI : (num(e.rotation) * 180) / Math.PI;
+      const out: any = { ...base, text, startPoint: p, position: p };
+      if (h > 0) out.textHeight = h;
+      if (Math.abs(rot) > 1e-9) out.rotation = rot;
+      return out;
     }
     case "INSERT": {
       const p = pt(e.insertionPoint ?? e.position);

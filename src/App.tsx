@@ -46,6 +46,7 @@ import {
   EMPTY_COMPANY_PROFILE,
   PROJECT_SCHEMA_VERSION,
   SavedTable,
+  SheetMarkup,
 } from "./types";
 import { initialProjectMetadata, LEGACY_DEMO_SHEET_IDS } from "./data/sampleBlueprints";
 import { saveBlob } from "./utils/saveFile";
@@ -848,6 +849,12 @@ export default function App() {
     }));
   };
 
+  /** Markups drawn in the viewer are saved with their sheet (undo covers them like any other edit). */
+  const handleSaveMarkups = (sheetId: string, markups: SheetMarkup[]) => {
+    pushUndoSnapshot();
+    updateActiveProject((p) => ({ ...p, sheets: p.sheets.map((s) => (s.id === sheetId ? { ...s, markups } : s)) }));
+  };
+
   const handleAddMeasurementPin = (newPin: MeasurementPin) => {
     if (!currentSheet) return;
     pushUndoSnapshot();
@@ -1279,6 +1286,7 @@ export default function App() {
         >
           <BlueprintViewer
             sheet={currentSheet}
+            onSaveMarkups={(m) => handleSaveMarkups(currentSheet.id, m)}
             onAddMeasurementPin={handleAddMeasurementPin}
             onRemoveMeasurementPin={handleRemoveMeasurementPin}
             onConvertPinToItem={handleConvertPinToItem}

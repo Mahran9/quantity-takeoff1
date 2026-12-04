@@ -93,6 +93,9 @@ export function convertDwgEntity(e: any): any | null {
       if (e.styleName) out.styleName = String(e.styleName);
       if (h > 0) out.textHeight = h;
       if (Math.abs(rot) > 1e-9) out.rotation = rot;
+      // 2 = backward, 4 = upside down (mirrored text)
+      const gf = num(e.generationFlag) & 6;
+      if (type === "TEXT" && gf) out.generationFlag = gf;
       return out;
     }
     case "INSERT": {

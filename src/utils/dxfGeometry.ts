@@ -69,6 +69,16 @@ function bulgePts(vs: any[], closed: boolean): XY[] {
   return out;
 }
 
+/**
+ * A text's angle (degrees) and run direction once its mirror flags are applied: upside down (4) adds a half turn and,
+ * like backward (2), reverses the way the text runs from its point. Both together leave a plain half turn.
+ */
+export function textPose(e: any): { rot: number; rtl: boolean } {
+  const gf = Number(e.generationFlag) || 0;
+  const back = (gf & 2) !== 0, down = (gf & 4) !== 0;
+  return { rot: (Number(e.rotation) || 0) + (down ? 180 : 0), rtl: (e.rtl === true) !== back !== down };
+}
+
 const isDashed = (e: any) => { const lt = String(e.lineType || e.lineTypeName || "").toUpperCase(); return !!lt && !/^(BYLAYER|BYBLOCK|CONTINUOUS)$/.test(lt); };
 const colorOf = (e: any) => String(e.color ?? e.colorIndex ?? "");
 
@@ -110,8 +120,15 @@ export function explodeDxf(parsed: any, hiddenLayers: Set<string> = new Set()): 
         const raw = src.replace(/\\[A-Za-z][^;]*;|[{}]/g, "").replace(/\\P/g, " ").trim();
         if (raw) {
           const k = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1;
-          const rot = (Number(e.rotation) || 0) + (Math.atan2(m[1], m[0]) * 180) / Math.PI;
-          texts.push({ text: raw, ...apply(m, pos), h: Number(e.textHeight ?? e.height ?? 0) * k, rot, layer, depth, raw: src, rtl: e.rtl === true });
+          // Angle from the text's "up" direction, which a mirrored block keeps: taking it from the baseline turned
+          // mirrored text upside down. A mirror reverses the way the text runs from its point instead.
+          const pose = textPose(e);
+          const r0 = (pose.rot * Math.PI) / 180;
+          const ux = -Math.sin(r0), uy = Math.cos(r0);
+          const up = { x: m[0] * ux + m[2] * uy, y: m[1] * ux + m[3] * uy };
+          const rot = (Math.atan2(up.y, up.x) * 180) / Math.PI - 90;
+          const mirrored = m[0] * m[3] - m[1] * m[2] < 0;
+          texts.push({ text: raw, ...apply(m, pos), h: Number(e.textHeight ?? e.height ?? 0) * k, rot, layer, depth, raw: src, rtl: pose.rtl !== mirrored });
         }
       } else if (t === "INSERT" && e.name && depth < 4) {
         const blk = blocks[e.name];

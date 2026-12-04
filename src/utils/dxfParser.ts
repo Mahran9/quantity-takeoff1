@@ -1,5 +1,5 @@
 import { onPaperColor } from "./paperColor";
-import { explodeDxf } from "./dxfGeometry";
+import { explodeDxf, textPose } from "./dxfGeometry";
 import { fixArabicCadTexts } from "./arabicCadFont";
 import { pairedLineFraction, Seg } from "./parallelLines";
 import DxfParser from "dxf-parser";
@@ -2131,9 +2131,10 @@ export function renderDxfToCanvas(
           const fontPx = view ? Math.max(px, 6 / zoom) : Math.min(48, Math.max(6, px));
           ctx.font = `${fontPx}px sans-serif`;
           ctx.fillStyle = isHighlighted ? hlColour : colourOf(layer);
-          if (entity.rtl) { ctx.direction = "rtl"; ctx.textAlign = "right"; } // Arabic CAD font: runs leftward
+          const pose = textPose(entity); // mirror flags and the Arabic CAD fonts' right-to-left run
+          if (pose.rtl) { ctx.direction = "rtl"; ctx.textAlign = "right"; }
           ctx.translate(sx, sy);
-          const rot = Number(entity.rotation || 0);
+          const rot = pose.rot;
           if (rot) ctx.rotate(-(rot * Math.PI) / 180);
           ctx.fillText(label.slice(0, 80), 0, 0);
         }

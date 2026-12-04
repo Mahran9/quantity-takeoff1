@@ -49,6 +49,16 @@ assert.equal(bt[0].depth, 1);
 assert.ok(Math.abs(bt[0].h - 1) < 1e-9 && Math.abs(bt[0].rot - 90) < 1e-9, `h ${bt[0].h} rot ${bt[0].rot}`);
 assert.ok(Math.abs(bt[0].x - 10) < 1e-9 && Math.abs(bt[0].y - 12) < 1e-9, "placed through the insert");
 assert.equal(bt[0].layer, "DET", "takes the insert's layer");
+// In a mirrored block a text stays upright (not turned 180°) and runs the other way from its point.
+const mb = { entities: [{ type: "INSERT", layer: "DET", name: "M", position: { x: 10, y: 10 }, xScale: -1, yScale: 1 }],
+  blocks: { M: { position: { x: 0, y: 0 }, entities: [
+    { type: "TEXT", layer: "0", text: "NOTE", startPoint: { x: 1, y: 0 }, textHeight: 0.5 },
+    { type: "TEXT", layer: "0", text: "ملاحظة", startPoint: { x: 1, y: 0 }, textHeight: 0.5, rtl: true },
+  ] } } };
+const [mLat, mAr] = explodeDxf(mb).texts;
+assert.ok(Math.abs(mLat.rot) < 1e-9 && Math.abs(mAr.rot) < 1e-9, `upright: ${mLat.rot}, ${mAr.rot}`);
+assert.equal(mLat.rtl, true, "mirrored Latin runs leftward from its point");
+assert.equal(mAr.rtl, false, "mirrored right-to-left text runs rightward");
 const tbd = buildDxfToolData({ bounds: { minX: 0, minY: 0, maxX: 20, maxY: 20 }, parsedData: tb } as any)!;
 assert.equal(tbd.tokens.length, 0, "counting tool: model-space texts only");
 assert.equal(tbd.searchTokens.length, 1, "search: block texts too");

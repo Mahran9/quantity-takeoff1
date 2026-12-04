@@ -6,7 +6,7 @@
 import { strict as assert } from "node:assert";
 import { decodeKeyboardArabic, looksKeyboardArabic, isKeyboardArabicFont, fixArabicCadTexts } from "../src/utils/arabicCadFont";
 import { dwgDatabaseToDxfObject } from "../src/utils/dwgConvert";
-import { buildDxfToolData } from "../src/utils/dxfGeometry";
+import { buildDxfToolData, textPose, explodeDxf } from "../src/utils/dxfGeometry";
 
 const cases: [string, string][] = [
   ["Hgp]d] HgstgD Hgrwdv", "الحديد السفلي القصير"],
@@ -74,4 +74,14 @@ const td = buildDxfToolData({ bounds: { minX: 0, minY: 0, maxX: 100, maxY: 70 },
 const hit = td.searchTokens.find((t) => t.text === "الجسر")!;
 const pt = td.searchTokens.find((t) => t.text === "GB5")!;
 assert.ok(Math.abs(hit.x + hit.w - pt.x) < 1e-9, "ends at its point, where a left-to-right text at the same point starts");
+// Mirror flags: rotation 180° + backward + upside down (flag 6) reads upright, as in the drawing's JADID notes.
+const { parsed: fl } = dwgDatabaseToDxfObject({ entities: [{ type: "TEXT", layer: "T", text: "l}M", startPoint: { x: 0, y: 0 }, textHeight: 1, rotation: Math.PI, generationFlag: 6, styleName: "G" }],
+  tables: { STYLE: { entries: [{ name: "G", font: "JADID.shx" }] } } });
+assert.equal(fl.entities[0].generationFlag, 6);
+const pose = textPose(fl.entities[0]);
+assert.ok(Math.abs(((pose.rot % 360) + 360) % 360) < 1e-9, "upright: " + pose.rot);
+assert.equal(pose.rtl, true, "still runs right to left");
+assert.equal(textPose({ rotation: 0, generationFlag: 2 }).rtl, true, "backward Latin runs leftward");
+const ex6 = explodeDxf(fl).texts[0];
+assert.ok(Math.abs(((ex6.rot % 360) + 360) % 360) < 1e-9 && ex6.rtl === true);
 console.log("PASS arabic_cad_font");

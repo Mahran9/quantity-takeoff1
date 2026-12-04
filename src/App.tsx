@@ -262,7 +262,11 @@ export default function App() {
   };
 
   // Highlights belong to a sheet: clear them only when the project or sheet really changes.
+  // Opening an item on its own sheet changes the sheet too: that item and its highlights stay.
+  const focusedRef = useRef<TakeoffItem | null>(null);
+  focusedRef.current = focusedItem;
   useEffect(() => {
+    if (focusedRef.current && focusedRef.current.sheetId === activeSheetId) return;
     setHighlightedTokens([]);
     setHighlightLabel("");
     setFocusedItem(null);

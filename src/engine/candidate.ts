@@ -8,6 +8,13 @@ import { t } from "../i18n";
 export type Source = "cad" | "pdf" | "ocr" | "mark";
 export type Confidence = "high" | "medium" | "low";
 
+/** Layer plus the marks behind the number (explicit labels, else the per-mark counts' marks). */
+function itemSourceDetails(c: { layer?: string; marks?: string[]; perMark?: Record<string, number> }) {
+  const marks = c.marks?.length ? c.marks : c.perMark ? Object.keys(c.perMark).filter((m) => m !== "_") : [];
+  if (!c.layer && !marks.length) return undefined;
+  return { ...(c.layer ? { layer: c.layer } : {}), ...(marks.length ? { marks } : {}) };
+}
+
 export interface Candidate {
   id: string;
   description: string;
@@ -33,6 +40,8 @@ export interface Candidate {
   height?: number;
   /** Mark families: times each mark (C1, C2 …) is written on this sheet. */
   perMark?: Record<string, number>;
+  /** The written labels this line was read from (a section like IPE220), shown on the sheet when the item is opened. */
+  marks?: string[];
   /** Built on an assumption the person must confirm (e.g. storey height): the line arrives as «needs review». */
   review?: boolean;
 }
@@ -136,6 +145,6 @@ export function candidatesToTakeoff(
     ],
     extractionSource: c.sources.length === 1 ? EXTRACTION[c.sources[0]] : "cad_geometry",
     ...(c.review ? { reviewStatus: "needs_review" as const } : {}),
-    sourceDetails: c.layer ? { layer: c.layer } : undefined,
+    sourceDetails: itemSourceDetails(c),
   }));
 }

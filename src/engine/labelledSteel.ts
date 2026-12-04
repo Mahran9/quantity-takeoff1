@@ -157,7 +157,7 @@ export function readLabelledSteel(sheet: BlueprintSheet, sheets: BlueprintSheet[
         ...(missed > 0 ? [tr("{0} علامة بلا خط موازٍ قريب لم تُحسب أطوالها", [missed])] : []),
         tr("الطول المرسوم بين المحاور؛ لا يشمل الوصلات والصفائح والتراكب"),
       ],
-      formula: `${r2(metres)} × ${kg} ÷ 1000`, length: r2(metres), layer: m.section,
+      formula: `${r2(metres)} × ${kg} ÷ 1000`, length: r2(metres), layer: m.section, marks: [m.section],
     });
   }
   return out;

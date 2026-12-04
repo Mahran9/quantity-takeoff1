@@ -64,7 +64,7 @@ import { onPaperColor } from "../utils/paperColor";
 import { ptToMetres, stagePxPerPt } from "../utils/pdfPlan";
 import { pdfScaleDenominator, staleScale } from "../utils/sheetScale";
 import { loadGeometry, pageGeometryKey, PageGeometry } from "../utils/sheetGeometry";
-import { closedShapeAt, similarLines, similarSymbols, textMatches } from "../utils/smartTakeoff";
+import { closedShapeAt, markHits, similarLines, similarSymbols, textMatches } from "../utils/smartTakeoff";
 import { buildDxfToolData, sameBlockInserts, pickPrim } from "../utils/dxfGeometry";
 import { buildSnapIndex, snapAt } from "../utils/snap";
 import { MARKUP_COLOURS, markupPath, markupAt, thinStroke } from "../utils/markups";
@@ -833,6 +833,15 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
     if (!q) return [];
     return searchTokens.filter((t) => t.text.replace(/\s+/g, "").toUpperCase().includes(q)).slice(0, 2000);
   }, [searchQ, searchTokens]);
+  // The item opened from the list: its written marks (C2, IPE220 …) light up on this sheet, so the engineer sees what was counted.
+  const focusMarks = useMemo(() => {
+    if (!focusedItem || (focusedItem.sheetId && focusedItem.sheetId !== sheet.id)) return [];
+    const d = focusedItem.sourceDetails;
+    if (d?.marks?.length) return d.marks;
+    // Items read before the marks were kept: a steel section name on the layer is the label itself.
+    return d?.layer && /^(IPE|HEA|HEB|UPN|UB|UC|TUBE|SHS|RHS|ROD)\s?\d/i.test(d.layer) ? [d.layer] : [];
+  }, [focusedItem, sheet.id]);
+  const focusHits = useMemo(() => (focusMarks.length ? markHits(searchTokens, focusMarks).slice(0, 3000) : []), [focusMarks, searchTokens]);
   const tokBox = (t: { x: number; y: number; w: number; h: number }) => ({ x: imgOx + t.x * imgW, y: imgOy + t.y * imgH, w: t.w * imgW, h: t.h * imgH });
   const goToHit = (i: number) => {
     if (!searchHits.length) return;
@@ -1025,6 +1034,21 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
         </div>
       </div>
 
+      {focusMarks.length > 0 && (
+        <div className="border-b border-slate-300 px-4 py-1.5 flex items-center justify-between gap-2 text-xs text-slate-700 z-10">
+          <span className="min-w-0 truncate">
+            {focusHits.length
+              ? tr("علامات البند «{0}» مميّزة على المخطط: {1}", [focusMarks.slice(0, 4).join("، "), focusHits.length])
+              : tr("لم أجد «{0}» مكتوبة في هذه اللوحة", [focusMarks.slice(0, 4).join("، ")])}
+          </span>
+          {onCloseFocusedItem && (
+            <button onClick={onCloseFocusedItem} className="flex shrink-0 items-center gap-1 px-2 py-0.5 rounded border border-slate-300 text-slate-700">
+              <X className="w-3 h-3" /><span>{tr("إخفاء")}</span>
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Active Visual Search Highlight Banner */}
       {highlightedTokens.length > 0 && (
         <div className="border-b border-slate-300 px-4 py-1.5 flex items-center justify-between text-xs text-slate-700 z-10">
@@ -1126,6 +1150,10 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
             {smart && !smart.poly && smart.points.map((q, i) => (
               <circle key={i} cx={q.x * STAGE_W} cy={q.y * STAGE_H} r={5 / zoom} fill="none" stroke="#d97706" strokeWidth={(2.5) / zoom} vectorEffect="non-scaling-stroke" />
             ))}
+            {focusHits.map((t, i) => {
+              const b = tokBox(t), pad = 4 / zoom;
+              return <rect key={`f${i}`} x={b.x - pad} y={b.y - pad} width={b.w + 2 * pad} height={b.h + 2 * pad} rx={3 / zoom} fill="#14b8a6" fillOpacity={0.22} stroke="#0d9488" strokeWidth={2 / zoom} />;
+            })}
             {searchOpen && searchHits.map((t, i) => {
               const b = tokBox(t), on = i === searchIdx, pad = 3 / zoom;
               return <rect key={`s${i}`} x={b.x - pad} y={b.y - pad} width={b.w + 2 * pad} height={b.h + 2 * pad} fill="#facc15" fillOpacity={on ? 0.35 : 0.15} stroke={on ? "#f59e0b" : "#facc15"} strokeWidth={(on ? 2.5 : 1.2) / zoom} />;

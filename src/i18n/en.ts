@@ -2047,4 +2047,6 @@ export const EN: Record<string, string> = {
   "ناقص — علامات بلا مقطع مقروء: {0}؛ أضفها يدوياً": "Incomplete — marks with no section read: {0}; add them by hand",
   "مقاطع الأعمدة المرسومة": "Drawn column sections",
   "عُدّت {0} رقاباً لأن عددها قريب من عدد القواعد ({1}) واللوحات فيها هيكل حديد؛ إن كانت أعمدة بارتفاع الدور فاكتب علامة قاعدة عمود الحديد الصحيحة في بيانات المشروع": "{0} read as necks because their count is close to the number of footings ({1}) and the set has a steel frame; if they are storey-high columns, type the right steel column footing mark in the project data",
+  "علامات البند «{0}» مميّزة على المخطط: {1}": "This item's marks «{0}» are highlighted on the drawing: {1}",
+  "لم أجد «{0}» مكتوبة في هذه اللوحة": "«{0}» is not written on this sheet",
 };

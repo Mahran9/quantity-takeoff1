@@ -191,6 +191,17 @@ export function closedShapeAt(g: PageGeometry, tapFrac: Pt, minAreaPt2 = 20): Sh
 
 export interface TextToken { text: string; x: number; y: number; w: number; h: number }
 
+/** Every token that is one of the marks (case and spaces ignored), alone or followed by a non-letter/digit ('C2' in 'C2-A', not in 'C21'). */
+export function markHits<T extends TextToken>(tokens: T[], marks: string[]): T[] {
+  const norm = (s: string) => s.replace(/\s+/g, "").toUpperCase();
+  const want = [...new Set(marks.map(norm).filter(Boolean))];
+  if (!want.length) return [];
+  return tokens.filter((t) => {
+    const s = norm(t.text);
+    return want.some((m) => s === m || (s.startsWith(m) && !/[A-Z0-9٠-٩.]/.test(s[m.length])));
+  });
+}
+
 /** The written mark under the tap and every token on the page with the same text (case and spaces ignored). */
 export function textMatches(tokens: TextToken[], tapFrac: Pt, tolFrac: number): { text: string; hits: TextToken[] } | null {
   let pick: TextToken | null = null, best = tolFrac, bestC = Infinity;

@@ -95,6 +95,8 @@ export interface TakeoffItem {
     entityType?: string;
     pageNumber?: number;
     rawDimensionText?: string;
+    /** The written marks the quantity was read from (C2, IPE220 …): the viewer highlights them on the sheet. */
+    marks?: string[];
   };
 }
 

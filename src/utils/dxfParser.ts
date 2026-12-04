@@ -1,5 +1,6 @@
 import { onPaperColor } from "./paperColor";
 import { explodeDxf } from "./dxfGeometry";
+import { fixArabicCadTexts } from "./arabicCadFont";
 import { pairedLineFraction, Seg } from "./parallelLines";
 import DxfParser from "dxf-parser";
 import { DxfLayerInfo, ExtractedCadQuantity, TradeCategory } from "../types";
@@ -781,6 +782,9 @@ export function parseDxfContent(dxfString: string): ParsedDxfResult {
     console.error("Failed to parse DXF:", err);
     throw new Error(tr("تعذر قراءة ملف DXF: ") + (err?.message || tr("تنسيق غير صالح")));
   }
+  // Arabic typed with keyboard-mapped CAD fonts (sosa.shx…): the styles are not read here, so it is recognised by
+  // the text itself.
+  fixArabicCadTexts(parsed);
   return analyzeParsedDxfObject(parsed);
 }
 
@@ -2127,6 +2131,7 @@ export function renderDxfToCanvas(
           const fontPx = view ? Math.max(px, 6 / zoom) : Math.min(48, Math.max(6, px));
           ctx.font = `${fontPx}px sans-serif`;
           ctx.fillStyle = isHighlighted ? hlColour : colourOf(layer);
+          if (entity.rtl) { ctx.direction = "rtl"; ctx.textAlign = "right"; } // Arabic CAD font: runs leftward
           ctx.translate(sx, sy);
           const rot = Number(entity.rotation || 0);
           if (rot) ctx.rotate(-(rot * Math.PI) / 180);
@@ -2165,6 +2170,7 @@ export function renderDxfToCanvas(
       ctx.save();
       ctx.font = `${view ? Math.max(px, 6 / zoom) : Math.min(48, Math.max(6, px))}px sans-serif`;
       ctx.fillStyle = colourOf(t.layer);
+      if (t.rtl) { ctx.direction = "rtl"; ctx.textAlign = "right"; }
       ctx.translate(sx, sy);
       if (t.rot) ctx.rotate(-(t.rot * Math.PI) / 180);
       ctx.fillText(label.slice(0, 80), 0, 0);

@@ -26,6 +26,8 @@ export interface DxfText {
   depth: number;
   /** The text as written in the file (formatting codes kept), for the renderer's own cleaner. */
   raw: string;
+  /** Runs leftward from its point (Arabic from a keyboard-mapped CAD font). */
+  rtl?: boolean;
 }
 export interface DxfInsert { name: string; x: number; y: number }
 
@@ -109,7 +111,7 @@ export function explodeDxf(parsed: any, hiddenLayers: Set<string> = new Set()): 
         if (raw) {
           const k = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1;
           const rot = (Number(e.rotation) || 0) + (Math.atan2(m[1], m[0]) * 180) / Math.PI;
-          texts.push({ text: raw, ...apply(m, pos), h: Number(e.textHeight ?? e.height ?? 0) * k, rot, layer, depth, raw: src });
+          texts.push({ text: raw, ...apply(m, pos), h: Number(e.textHeight ?? e.height ?? 0) * k, rot, layer, depth, raw: src, rtl: e.rtl === true });
         }
       } else if (t === "INSERT" && e.name && depth < 4) {
         const blk = blocks[e.name];
@@ -177,13 +179,14 @@ export function buildDxfToolData(summary: { bounds: any; viewBounds?: any; parse
   const geom: PageGeometry = { key: "dxf", vpW: PAGE_W, vpH: PAGE_H, coords, starts, color, width, flags };
   const toToken = (t: DxfText): TextToken => {
     const hh = Math.max(4, t.h * scale) / DXF_STAGE_H, ww = Math.max(8, t.text.length * t.h * scale * 0.6) / DXF_STAGE_W;
-    return { text: t.text, x: fx(t.x), y: fy(t.y) - hh, w: ww, h: hh };
+    return { text: t.text, x: fx(t.x) - (t.rtl ? ww : 0), y: fy(t.y) - hh, w: ww, h: hh };
   };
   // Found text is shown with its true size and angle (the tap box above is padded for fingers).
   const trueBox = (t: DxfText): TextToken => {
     const h = Math.max(0.3, t.h * scale), w = Math.max(h, t.text.length * t.h * scale * 0.6);
     const a = (t.rot * Math.PI) / 180, c = Math.cos(a), n = Math.sin(a);
-    const xs = [0, w * c, -h * n, w * c - h * n], ys = [0, -w * n, -h * c, -(w * n + h * c)];
+    const d = t.rtl ? -w : w; // run direction along the baseline
+    const xs = [0, d * c, -h * n, d * c - h * n], ys = [0, -d * n, -h * c, -(d * n + h * c)];
     const x0 = Math.min(...xs), y0 = Math.min(...ys);
     return { text: t.text, x: fx(t.x) + x0 / DXF_STAGE_W, y: fy(t.y) + y0 / DXF_STAGE_H, w: (Math.max(...xs) - x0) / DXF_STAGE_W, h: (Math.max(...ys) - y0) / DXF_STAGE_H };
   };

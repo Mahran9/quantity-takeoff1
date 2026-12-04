@@ -5,6 +5,7 @@
  */
 
 import { t as tr } from "../i18n";
+import { fixArabicCadTexts } from "./arabicCadFont";
 type P = { x: number; y: number; z?: number };
 
 const num = (v: any, d = 0): number => (typeof v === "number" && Number.isFinite(v) ? v : d);
@@ -89,6 +90,7 @@ export function convertDwgEntity(e: any): any | null {
       const d = pt(e.direction);
       const rot = type === "MTEXT" && d && (d.x || d.y) ? (Math.atan2(d.y, d.x) * 180) / Math.PI : (num(e.rotation) * 180) / Math.PI;
       const out: any = { ...base, text, startPoint: p, position: p };
+      if (e.styleName) out.styleName = String(e.styleName);
       if (h > 0) out.textHeight = h;
       if (Math.abs(rot) > 1e-9) out.rotation = rot;
       return out;
@@ -119,6 +121,8 @@ export interface DwgConversionStats {
   total: number;
   converted: number;
   skippedTypes: Record<string, number>;
+  /** Texts written with a keyboard-mapped Arabic font, turned into Arabic letters. */
+  arabicTexts?: number;
 }
 
 export function dwgDatabaseToDxfObject(db: any): { parsed: any; stats: DwgConversionStats } {
@@ -172,5 +176,11 @@ export function dwgDatabaseToDxfObject(db: any): { parsed: any; stats: DwgConver
     blocks,
     entities,
   };
+  // Arabic typed with keyboard-mapped CAD fonts (sosa.shx…): decoded by each text's style font.
+  const styleFonts = new Map<string, string>();
+  for (const st of db?.tables?.STYLE?.entries ?? db?.tables?.style?.entries ?? []) {
+    if (st?.name) styleFonts.set(String(st.name).toLowerCase(), String(st.font ?? st.fontFile ?? st.primaryFontFile ?? ""));
+  }
+  stats.arabicTexts = fixArabicCadTexts(parsed, styleFonts);
   return { parsed, stats };
 }

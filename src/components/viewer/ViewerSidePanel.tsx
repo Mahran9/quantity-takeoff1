@@ -33,6 +33,10 @@ interface Props {
   onRemovePin: (id: string) => void;
   onClearPins?: () => void;
   onSaveMarkups?: (list: SheetMarkup[]) => void;
+  /** Where a measurement stands with the takeoff table: in it, new, or held back (no real scale). */
+  pinState?: (pin: MeasurementPin) => "done" | "new" | "blocked";
+  /** Open «تصدير الكميات من المخطط». */
+  onExport?: () => void;
 }
 
 const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
@@ -178,6 +182,7 @@ export const ViewerSidePanel: React.FC<Props> = (p) => {
                   <button onClick={() => p.onFocus(m.id)} className="flex min-w-0 flex-1 items-center gap-1.5 py-1.5 text-start text-[12.5px]" title={t("إظهار على اللوحة")}>
                     <span className="min-w-0 flex-1 truncate font-bold text-slate-800">{td(m.label)}</span>
                     <span className="shrink-0 font-mono text-slate-700" dir="ltr">{fmt(m.calculatedValue)} {td(m.unit)}</span>
+                    {p.pinState && (() => { const st = p.pinState!(m); return <span className={`shrink-0 rounded px-1 text-[10px] font-bold ${st === "done" ? "text-teal-700" : st === "blocked" ? "text-amber-700" : "text-slate-500"}`} title={st === "done" ? t("في جدول الحصر ✓") : st === "blocked" ? t("اللوحة غير معايرة") : t("جديد")}>{st === "done" ? "✓" : st === "blocked" ? "!" : "•"}</span>; })()}
                   </button>
                   <button onClick={() => p.onRemovePin(m.id)} aria-label={t("حذف {0}", [td(m.label)])} className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-slate-400 hover:text-rose-600"><X className="h-3.5 w-3.5" /></button>
                 </li>
@@ -197,6 +202,9 @@ export const ViewerSidePanel: React.FC<Props> = (p) => {
                 </li>
               ))}
             </ul>
+            {p.onExport && pins.length > 0 && (
+              <button onClick={p.onExport} className="qto-cta mt-3 flex h-10 w-full items-center justify-center gap-1.5 rounded-xl text-[13px]">{t("تصدير الكميات من المخطط")}</button>
+            )}
             <div className="mt-3 grid grid-cols-2 gap-1.5">
               {p.onClearPins && <button disabled={!pins.length} onClick={() => { if (window.confirm(t("حذف كل القياسات ({0}) من هذه اللوحة؟ البنود التي أُضيفت للجدول تبقى.", [pins.length]))) p.onClearPins!(); }} className={btn}><Eraser className="h-4 w-4" />{t("مسح القياسات")}</button>}
               {p.onSaveMarkups && <button disabled={!markups.length} onClick={() => { if (window.confirm(t("حذف كل التعليقات ({0}) من هذه اللوحة؟", [markups.length]))) p.onSaveMarkups!([]); }} className={btn}><Eraser className="h-4 w-4" />{t("مسح التعليقات")}</button>}

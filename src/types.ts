@@ -97,6 +97,8 @@ export interface TakeoffItem {
     rawDimensionText?: string;
     /** The written marks the quantity was read from (C2, IPE220 …): the viewer highlights them on the sheet. */
     marks?: string[];
+    /** The measurement drawn in the viewer this item was made from (one item per measurement). */
+    pinId?: string;
   };
 }
 
@@ -142,6 +144,8 @@ export interface MeasurementPin {
   linkedItemId?: string;
   /** BOQ section chosen when the measurement was named. */
   category?: string;
+  /** Whether the sheet had a real scale when it was measured (false: a length or area that must be measured again). */
+  calibrated?: boolean;
 }
 
 export interface SheetCalibration {

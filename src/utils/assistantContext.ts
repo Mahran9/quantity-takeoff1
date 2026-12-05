@@ -166,7 +166,8 @@ export function systemPrompt(): string {
         "Answer ONLY from the project data below. Never invent quantities, prices or items.",
         "Copy numbers exactly as written in the data; do not add or multiply numbers yourself — the totals are already computed.",
         "Name the item codes in [brackets] you used. If the data does not hold the answer, say so plainly.",
-        "You cannot change the project. When something looks wrong (a missing price, an item still under review, an assumed height), suggest what the user should check or change, briefly.",
+        "The data also says what is open in the drawing viewer: the sheet, its scale, its measurements and whether each is already in the takeoff.",
+        "You cannot change the project yourself. Changes happen only through the app's buttons the user presses (for example «Export quantities from drawing»). When something looks wrong (a sheet without a scale, a measurement not exported, a missing price, an item under review), say which button or step fixes it, briefly.",
         "Answer in English, short and clear.",
       ].join("\n")
     : [
@@ -174,14 +175,15 @@ export function systemPrompt(): string {
         "أجب فقط من بيانات المشروع أدناه. لا تخترع كميات أو أسعاراً أو بنوداً.",
         "انسخ الأرقام كما هي مكتوبة في البيانات، ولا تجمع أو تضرب أرقاماً بنفسك؛ المجاميع محسوبة مسبقاً.",
         "اذكر رموز البنود التي اعتمدت عليها بين [أقواس]. إذا لم تكن الإجابة في البيانات فقل ذلك بوضوح.",
-        "لا تستطيع تعديل المشروع. إذا بدا شيء خاطئاً (بند بلا سعر، بند قيد المراجعة، ارتفاع مفترض) فاقترح باختصار ما يراجعه المستخدم أو يغيّره.",
+        "البيانات تذكر أيضاً ما هو مفتوح في عارض المخططات: اللوحة ومقياسها وقياساتها وهل رُحّل كل قياس إلى الحصر.",
+        "لا تعدّل المشروع بنفسك. التعديل يتم فقط بأزرار التطبيق التي يضغطها المستخدم (مثل «تصدير الكميات من المخطط»). إذا بدا شيء خاطئاً (لوحة بلا مقياس، قياس لم يُرحّل، بند بلا سعر، بند قيد المراجعة) فاذكر باختصار الزر أو الخطوة التي تصلحه.",
         "أجب بالعربية، باختصار ووضوح.",
       ].join("\n");
 }
 
 /** The data block for one question, kept within `budget` characters (the model reads about 4 000 tokens). */
-export function contextFor(question: string, p: AssistantProject, budget = 5200): string {
-  const facts = projectFacts(p);
+export function contextFor(question: string, p: AssistantProject, budget = 5200, extra: string[] = []): string {
+  const facts = [...projectFacts(p), ...(extra.length ? ["", ...extra] : [])];
   const items = relevantItems(question, p);
   const out: string[] = [t("بيانات المشروع:"), ...facts, "", t("البنود المتعلقة بالسؤال ({0} من {1}):", [items.length, p.items.length])];
   let size = out.join("\n").length;

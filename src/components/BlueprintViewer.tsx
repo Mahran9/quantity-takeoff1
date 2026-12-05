@@ -55,6 +55,8 @@ import {
   LocateFixed,
   FileSpreadsheet,
   ListTree,
+  Send,
+  Save,
 } from "lucide-react";
 import {
   BlueprintSheet,
@@ -64,6 +66,7 @@ import {
   TakeoffItem,
   ReviewStatus,
   SheetMarkup,
+  TakeoffItem as TItem,
   MarkupKind,
 } from "../types";
 import { sampleDrawingsSvg } from "../data/sampleBlueprints";
@@ -81,6 +84,7 @@ import { t as tr, dir, td } from "../i18n";
 import { effectiveTheme, toggleTheme } from "../theme";
 import { ViewerStatusBar } from "./viewer/ViewerStatusBar";
 import { ViewerSidePanel, SideTab } from "./viewer/ViewerSidePanel";
+import { isPinExported, pinBlockReason, pinItemId } from "../utils/drawingTakeoff";
 import { STAGE_W, STAGE_H, measurementsCsv, polygonPerimeter, angleAt, calibrationFromRatio, centreOf, isCalibrated, looksUnscaled, parseLatinNumber, parseScaleRatio, releaseCanvas, scaleStatus, scaleText } from "../utils/viewerSheet";
 import { siblingScale } from "../utils/sheetScale";
 
@@ -109,6 +113,10 @@ interface BlueprintViewerProps {
   onClearPins?: () => void;
   /** Open a drawing file (PDF, DWG, DXF, image). */
   onOpenFile?: () => void;
+  /** The takeoff items of this sheet: tells which measurements are already in the table. */
+  sheetItems?: TItem[];
+  /** «تصدير الكميات من المخطط»: the sheet's measurements not yet in the table go into it; returns the message to show. */
+  onExportQuantities?: () => { added: number; message: string };
 }
 
 type ToolMode = "select" | "calibrate" | "count" | "length" | "area" | "angle" | "point" | "zoomwin" | "markup" | SmartMode;
@@ -201,6 +209,8 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
   onDeleteSheet,
   onClearPins,
   onOpenFile,
+  sheetItems = [],
+  onExportQuantities,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const dxfCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -228,6 +238,9 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
   /** Typed print scale (1:N) for a PDF page, the other way to calibrate. */
   const [ratioInput, setRatioInput] = useState("");
   const [calibUnit, setCalibUnit] = useState(1);
+  /** The export review: open, and the message after the export ran. */
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportResult, setExportResult] = useState("");
   // Side panel (sheets, layers, measurements and markups): open beside the drawing on wide screens, folded on phones.
   const [sideOpen, setSideOpen] = useState(() => { try { return window.innerWidth >= 1280 && localStorage.getItem("qto-viewer-side") !== "0"; } catch { return false; } });
   const [sideTab, setSideTab] = useState<SideTab>("sheets");
@@ -757,7 +770,8 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
     setDraftCat("");
   };
 
-  const saveDraft = () => {
+  /** Saves the measurement; `toTable` also puts it in the takeoff table now (otherwise «تصدير الكميات من المخطط» does later). */
+  const saveDraft = (toTable = true) => {
     if (!draft) return;
     const name = draftName.trim() || tr("{0} مقاسة", [TYPE_LABEL[draft.type]]);
     const pin: MeasurementPin = {
@@ -770,9 +784,12 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
       calculatedValue: draft.value,
       unit: draft.unit,
       category: draftCat || undefined,
+      calibrated: draft.type === "count" || scaleState !== "none",
     };
+    pin.linkedItemId = pinItemId(pin);
     onAddMeasurementPin(pin);
-    onConvertPinToItem(pin);
+    if (toTable) onConvertPinToItem(pin);
+    else setNote(tr("حُفظ القياس على اللوحة: رحّله مع غيره بزر «تصدير الكميات من المخطط»"));
     setDraft(null);
     setActivePoints([]);
   };
@@ -1162,6 +1179,9 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
                 <button key={mode} onClick={() => pickTool(mode)} className={rbBtn(toolMode === mode)}><Icon className="w-5 h-5" />{label}</button>
               ))}
             </>, "smart") : null,
+            onExportQuantities ? rbGroup(tr("الحصر"), <>
+              <button onClick={() => { setExportResult(""); setExportOpen(true); }} className={`${rbBtn(false)} min-w-[96px] border border-teal-500`}><Send className="w-5 h-5 text-teal-600 flip-ltr" />{tr("تصدير الكميات من المخطط")}</button>
+            </>, "takeoff") : null,
             rbGroup(tr("مساعدات الرسم"), <>
               <button onClick={() => setSnapOn((v) => !v)} className={rbBtn(snapOn)} title="F3" aria-pressed={snapOn}><Magnet className="w-5 h-5" />{tr("التقاط")}</button>
               <button onClick={() => setOrthoOn((v) => !v)} className={rbBtn(orthoOn)} title="F8" aria-pressed={orthoOn}><CornerDownLeft className="w-5 h-5" />{tr("متعامد")}</button>
@@ -1192,6 +1212,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
               <button onClick={() => void exportSheet("share")} className={rbBtn(false)}><Share2 className="w-5 h-5" />{tr("مشاركة")}</button>
             </>, "out"),
             rbGroup(tr("بيانات"), <>
+              {onExportQuantities && <button onClick={() => { setExportResult(""); setExportOpen(true); }} className={`${rbBtn(false)} min-w-[96px] border border-teal-500`}><Send className="w-5 h-5 text-teal-600 flip-ltr" />{tr("تصدير الكميات من المخطط")}</button>}
               <button onClick={exportCsv} className={rbBtn(false)}><FileSpreadsheet className="w-5 h-5" />{tr("جدول القياسات CSV")}</button>
             </>, "data"),
           ]}
@@ -1272,6 +1293,8 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
               onRemovePin={(id) => { onRemoveMeasurementPin(id); if (selectedPinId === id) setSelectedPinId(null); }}
               onClearPins={onClearPins}
               onSaveMarkups={onSaveMarkups}
+              pinState={(pin) => (isPinExported(pin, sheet, sheetItems) ? "done" : pinBlockReason(pin, sheet) ? "blocked" : "new")}
+              onExport={onExportQuantities ? () => { setExportResult(""); setExportOpen(true); } : undefined}
             />
           </div>
         </>
@@ -1454,8 +1477,46 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
         )}
 
         {note && (
-          <div className="absolute top-14 start-2 z-40 rounded-xl bg-slate-900/90 px-3 py-2 text-[13px] font-bold text-white shadow-xl" dir={dir()}>{note}</div>
+          <div className="keep-dark absolute top-14 start-2 end-2 sm:end-auto sm:max-w-md z-40 rounded-xl px-3 py-2 text-[13px] font-bold shadow-xl" style={{ background: "rgba(15, 23, 42, 0.94)", color: "#f8fafc" }} dir={dir()} role="status">{note}</div>
         )}
+
+        {exportOpen && (() => {
+          const pins = sheet.measurementPins || [];
+          const rows = pins.map((pin) => ({ pin, done: isPinExported(pin, sheet, sheetItems), why: pinBlockReason(pin, sheet) }));
+          const ready = rows.filter((r) => !r.done && !r.why).length;
+          return (
+            <div onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()} className="absolute inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-3" dir={dir()}>
+              <div role="dialog" aria-label={tr("تصدير الكميات من المخطط")} className="flex max-h-full w-full max-w-md flex-col rounded-2xl border border-slate-300 shadow-2xl text-start" style={{ background: "var(--surface)" }}>
+                <div className="flex items-center gap-2 border-b border-slate-200 px-4 py-3">
+                  <Send className="w-5 h-5 text-teal-600 flip-ltr" />
+                  <h3 className="flex-1 text-[15px] font-extrabold text-slate-900">{tr("تصدير الكميات من المخطط")}</h3>
+                  <button onClick={() => setExportOpen(false)} aria-label={tr("إغلاق")} className="grid h-9 w-9 place-items-center rounded-lg text-slate-600 hover:bg-slate-100"><X className="w-4 h-4" /></button>
+                </div>
+                <div className="border-b border-slate-200 px-4 py-2 text-[12.5px] text-slate-600 space-y-0.5">
+                  <div><b className="text-slate-800">{tr("اللوحة:")}</b> <span className="font-mono">{sheet.code}</span> — {td(sheet.title)}{sheet.pdfPageNumber ? ` · ${tr("صفحة {0}", [sheet.pdfPageNumber])}` : ""}</div>
+                  <div className={isCalibrated(scaleStatus(sheet)) ? "" : "font-bold text-amber-800"}><b className="text-slate-800">{tr("المقياس:")}</b> {scaleText(sheet)}</div>
+                </div>
+                <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+                  {rows.length === 0 && <p className="p-3 text-[13px] text-slate-500">{tr("لا قياسات على هذه اللوحة بعد: قِس بأدوات «مسافة» و«مساحة» و«عدّ» أو أدوات الحصر الذكي ثم صدّرها.")}</p>}
+                  {rows.map(({ pin, done, why }) => (
+                    <div key={pin.id} className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-[13px]">
+                      <span className="min-w-0 flex-1 truncate font-bold text-slate-800">{td(pin.label)}</span>
+                      <span className="shrink-0 font-mono text-slate-700" dir="ltr">{fmt2(pin.calculatedValue)} {td(pin.unit)}</span>
+                      <span className={`shrink-0 rounded px-1.5 text-[11px] font-bold ${done ? "border border-teal-300 text-teal-800" : why ? "border border-amber-400 text-amber-800" : "bg-teal-600 text-white"}`}>{done ? tr("في الجدول") : why || tr("جديد")}</span>
+                    </div>
+                  ))}
+                </div>
+                {exportResult && <p className="mx-3 mb-2 rounded-lg bg-teal-50 p-2.5 text-[13px] font-bold leading-6 text-teal-900" role="status">{exportResult}</p>}
+                <div className="grid grid-cols-[1fr_auto] gap-2 border-t border-slate-200 p-3">
+                  <button disabled={!ready} onClick={() => { const r = onExportQuantities?.(); if (r) setExportResult(r.message); }} className="qto-cta h-11 rounded-xl text-sm disabled:opacity-40">
+                    {ready ? tr("ترحيل {0} بند إلى جدول الحصر", [ready]) : tr("لا جديد للترحيل")}
+                  </button>
+                  <button onClick={() => setExportOpen(false)} className="h-11 rounded-xl border border-slate-300 px-4 text-sm font-bold text-slate-700">{tr("إغلاق")}</button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
         {/* Calibration Modal Overlay */}
         {pendingCalibPts && (
@@ -1539,9 +1600,12 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
                   <input value={draftName} onChange={(e) => { setDraftName(e.target.value); setDraftCat(""); }} placeholder={tr("أو اكتب اسم البند")}
                     className="mt-2.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-[15px]" style={{ background: "var(--surface)" }} />
                   <div className="mt-2.5 grid grid-cols-[1fr_auto] gap-2">
-                    <button onClick={saveDraft} disabled={blocked} className="qto-cta h-12 rounded-xl text-[15px] flex items-center justify-center gap-2 disabled:opacity-40"><PlusCircle className="w-5 h-5" /> {tr("إضافة للجدول")}</button>
+                    <button onClick={() => saveDraft(true)} disabled={blocked} className="qto-cta h-12 rounded-xl text-[15px] flex items-center justify-center gap-2 disabled:opacity-40"><PlusCircle className="w-5 h-5" /> {tr("إضافة للجدول")}</button>
                     <button onClick={() => setDraft(null)} className="h-12 rounded-xl border border-slate-300 px-4 text-sm font-bold text-slate-700">{tr("رجوع")}</button>
                   </div>
+                  <button onClick={() => saveDraft(false)} className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 py-2 text-[13px] font-bold text-slate-700">
+                    <Save className="w-4 h-4" />{tr("حفظ القياس فقط (أرحّله لاحقاً)")}
+                  </button>
                 </div>
               );
             }
@@ -1553,7 +1617,11 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
                     <span className="font-mono text-lg font-extrabold text-slate-900">{pin.calculatedValue} <span className="text-sm text-slate-500">{td(pin.unit)}</span></span>
                   </div>
                   <div className="mt-2.5 grid grid-cols-3 gap-2">
-                    <button onClick={() => { onConvertPinToItem(pin); setSelectedPinId(null); }} className="qto-cta h-11 rounded-xl text-sm col-span-2">{tr("إضافة للجدول")}</button>
+                    {isPinExported(pin, sheet, sheetItems)
+                      ? <div className="col-span-2 grid h-11 place-items-center rounded-xl border border-teal-300 text-sm font-bold text-teal-800">{tr("في جدول الحصر ✓")}</div>
+                      : pinBlockReason(pin, sheet)
+                        ? <button onClick={() => { setSelectedPinId(null); pickTool("calibrate"); }} className="col-span-2 h-11 rounded-xl border border-amber-400 text-[13px] font-bold text-amber-800">{pinBlockReason(pin, sheet)}</button>
+                        : <button onClick={() => { onConvertPinToItem(pin); setSelectedPinId(null); }} className="qto-cta h-11 rounded-xl text-sm col-span-2">{tr("إضافة للجدول")}</button>}
                     <button onClick={() => { onRemoveMeasurementPin(pin.id); setSelectedPinId(null); }} className="h-11 rounded-xl border border-rose-300 text-sm font-bold text-rose-700">{tr("حذف")}</button>
                   </div>
                 </div>

@@ -1,19 +1,35 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Sparkles, Send, Square, Trash2, Download, ShieldCheck } from "lucide-react";
+import { Sparkles, Send, Square, Trash2, Download, ShieldCheck, Wrench, CheckCircle2 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
 import { t } from "../i18n";
 import { contextFor, directAnswer, systemPrompt, type AssistantProject } from "../utils/assistantContext";
+import { routeQuestion, TOOLS, viewerFacts, type AgentState, type ToolResult } from "../utils/agentTools";
 import { agentSupport, askAgent, deleteAgentModel, isModelDownloaded, loadAgent, stopAgent, modelDownloadMb, type AgentSupport } from "../utils/localAgent";
 
-type Msg = { role: "user" | "assistant"; text: string };
+type Msg = { role: "user" | "assistant"; text: string; action?: ToolResult["action"]; done?: boolean };
+
+interface Props {
+  project: AssistantProject;
+  /** The sheet open in the viewer (the tools read it). */
+  openSheetId?: string;
+  /** Runs «تصدير الكميات من المخطط» on a sheet, only when the person presses the button the assistant offers. */
+  onExportSheet?: (sheetId: string) => { added: number; message: string };
+  /** Its own floating button (off in the viewer, which has a button in its top bar). */
+  launcher?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}
 type Stage = "checking" | "unsupported" | "absent" | "loading" | "ready" | "error";
 
 /**
  * The private assistant: an open model running on this device. It reads the open project (items, sheets, totals the
  * app computed) and answers and suggests; it never changes the project. Nothing is sent anywhere; the chat is not kept.
  */
-export const AssistantPanel: React.FC<{ project: AssistantProject }> = ({ project }) => {
-  const [open, setOpen] = useState(false);
+export const AssistantPanel: React.FC<Props> = ({ project, openSheetId, onExportSheet, launcher = true, open: openProp, onOpenChange }) => {
+  const [openOwn, setOpenOwn] = useState(false);
+  const open = openProp ?? openOwn;
+  const setOpen = (v: boolean) => { setOpenOwn(v); onOpenChange?.(v); };
+  const agent: AgentState = { project, openSheetId };
   const [stage, setStage] = useState<Stage>("checking");
   const [sup, setSup] = useState<AgentSupport | null>(null);
   const [progress, setProgress] = useState<{ f: number; text: string }>({ f: 0, text: "" });
@@ -64,13 +80,23 @@ export const AssistantPanel: React.FC<{ project: AssistantProject }> = ({ projec
       setMsgs((m) => [...m, { role: "user", text: question }, { role: "assistant", text: exact }]);
       return;
     }
+    // The viewer and takeoff tools answer their questions exactly, with or without the model.
+    const tool = routeQuestion(question, agent);
+    if (tool) {
+      setMsgs((m) => [...m, { role: "user", text: question }, { role: "assistant", text: tool.text, action: tool.action }]);
+      return;
+    }
+    if (stage !== "ready") {
+      setMsgs((m) => [...m, { role: "user", text: question }, { role: "assistant", text: t("الأسئلة الحرة تحتاج نموذج المساعد على جهازك. الأدوات أعلاه تعمل بدونه.") }]);
+      return;
+    }
     const history = msgs.slice(-4);
     setMsgs((m) => [...m, { role: "user", text: question }, { role: "assistant", text: "" }]);
     setBusy(true);
     try {
       await askAgent(
         [
-          { role: "system", content: `${systemPrompt()}\n\n${contextFor(question, project)}` },
+          { role: "system", content: `${systemPrompt()}\n\n${contextFor(question, project, 6200, viewerFacts(agent))}` },
           ...history.map((m) => ({ role: m.role, content: m.text })),
           { role: "user", content: question },
         ],
@@ -81,6 +107,19 @@ export const AssistantPanel: React.FC<{ project: AssistantProject }> = ({ projec
     } finally {
       setBusy(false);
     }
+  };
+
+  const runTool = (i: number) => {
+    const tool = TOOLS[i];
+    const r = tool.run(agent);
+    setMsgs((m) => [...m, { role: "user", text: tool.label() }, { role: "assistant", text: r.text, action: r.action }]);
+  };
+  /** The one change the assistant can make, and only on this press: the sheet's measurements into the takeoff. */
+  const confirm = (k: number) => {
+    const m = msgs[k];
+    if (!m?.action || m.done || !onExportSheet) return;
+    const r = onExportSheet(m.action.sheetId);
+    setMsgs((all) => [...all.map((x, i) => (i === k ? { ...x, done: true } : x)), { role: "assistant", text: r.message }]);
   };
 
   const remove = async () => {
@@ -94,17 +133,31 @@ export const AssistantPanel: React.FC<{ project: AssistantProject }> = ({ projec
 
   return (
     <>
-      <button onClick={() => setOpen(true)} aria-label={t("المساعد")} title={t("المساعد")}
+      {launcher && <button onClick={() => setOpen(true)} aria-label={t("المساعد")} title={t("المساعد")}
         className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] end-4 z-40 flex items-center gap-2 rounded-full bg-teal-600 px-4 py-3 text-sm font-extrabold text-white shadow-lg lg:bottom-6 lg:end-6">
         <Sparkles className="h-5 w-5" aria-hidden="true" />
         <span>{t("المساعد")}</span>
-      </button>
+      </button>}
       {open && (
         <BottomSheet label={t("المساعد الخاص")} onClose={() => setOpen(false)} wide>
           <p className="mb-3 flex items-start gap-2 rounded-xl bg-teal-50 p-3 text-[13px] font-semibold text-teal-900">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            {t("يعمل على جهازك فقط: لا يُرسل سؤالك ولا مشروعك لأي جهة، بلا رسوم ولا حساب. يقرأ ويقترح ولا يغيّر شيئاً في المشروع.")}
+            {t("يعمل على جهازك فقط: لا يُرسل سؤالك ولا مشروعك لأي جهة، بلا رسوم ولا حساب. يقرأ المخطط المفتوح والحصر ويقترح، ولا يغيّر شيئاً إلا بزر تضغطه أنت.")}
           </p>
+
+          <div className="mb-3">
+            <div className="mb-1.5 flex items-center gap-1.5 text-[12px] font-extrabold text-slate-500"><Wrench className="h-3.5 w-3.5" />{t("أدوات العارض والحصر (تعمل بدون النموذج)")}</div>
+            <div className="flex flex-wrap gap-1.5">
+              {TOOLS.map((x, i) => (
+                <button key={x.id} onClick={() => runTool(i)} className="rounded-full border border-teal-500 px-3 py-1.5 text-[13px] font-bold text-teal-800">{x.label()}</button>
+              ))}
+            </div>
+          </div>
+          {stage !== "ready" && msgs.length > 0 && (
+            <div className="mb-3 max-h-[40dvh] space-y-2 overflow-y-auto" aria-live="polite">
+              {msgs.map((m, i) => <Bubble key={i} m={m} onConfirm={() => confirm(i)} canAct={!!onExportSheet} />)}
+            </div>
+          )}
 
           {stage === "checking" && <p className="text-sm text-slate-600">{t("جارٍ فحص الجهاز…")}</p>}
 
@@ -148,11 +201,7 @@ export const AssistantPanel: React.FC<{ project: AssistantProject }> = ({ projec
                     ))}
                   </div>
                 )}
-                {msgs.map((m, i) => (
-                  <div key={i} className={`whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm ${m.role === "user" ? "ms-8 bg-teal-600 text-white" : "me-8 bg-slate-100 text-slate-900"}`}>
-                    {m.text || (busy && i === msgs.length - 1 ? "…" : "")}
-                  </div>
-                ))}
+                {msgs.map((m, i) => <Bubble key={i} m={m} onConfirm={() => confirm(i)} canAct={!!onExportSheet} pending={busy && i === msgs.length - 1} />)}
                 <div ref={endRef} />
               </div>
               {msgs.length > 0 && <p className="text-[11px] text-slate-500">{t("إجابة من نموذج صغير على جهازك: راجع الأرقام مع البنود قبل الاعتماد عليها.")}</p>}
@@ -175,3 +224,15 @@ export const AssistantPanel: React.FC<{ project: AssistantProject }> = ({ projec
     </>
   );
 };
+
+/** One chat line; an assistant line may carry the export button, pressed once. */
+const Bubble: React.FC<{ m: Msg; onConfirm: () => void; canAct: boolean; pending?: boolean }> = ({ m, onConfirm, canAct, pending }) => (
+  <div className={`whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm ${m.role === "user" ? "ms-8 bg-teal-600 text-white" : "me-8 bg-slate-100 text-slate-900"}`}>
+    {m.text || (pending ? "…" : "")}
+    {m.action && canAct && (
+      m.done
+        ? <div className="mt-2 flex items-center gap-1 text-[12.5px] font-bold text-teal-800"><CheckCircle2 className="h-4 w-4" />{t("تم الترحيل")}</div>
+        : <button onClick={onConfirm} className="qto-cta mt-2 flex h-10 w-full items-center justify-center rounded-xl text-[13px]">{t("ترحيل {0} بند إلى جدول الحصر", [m.action.count])}</button>
+    )}
+  </div>
+);

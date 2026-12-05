@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { DraftingCompass, FolderOpen } from "lucide-react";
 import { hasFile } from "./utils/viewerSheet";
+import { exportMessage, isPinExported, pinToItem, planSheetExport } from "./utils/drawingTakeoff";
 import { BlueprintViewer } from "./components/BlueprintViewer";
 import { TakeoffTable } from "./components/TakeoffTable";
 import { BOQView } from "./components/BOQView";
@@ -184,6 +185,8 @@ export default function App() {
 
   const [activeSheetId, setActiveSheetId] = useState<string>(() => sheets[0]?.id || "");
   const [tab, setTab] = useState<Tab>("projects");
+  /** The assistant: its own button on every screen, a button in the viewer's top bar there. */
+  const [assistantOpen, setAssistantOpen] = useState(false);
   const [projectSettingsOpen, setProjectSettingsOpen] = useState(false);
   const [drawingOpen, setDrawingOpen] = useState(false);
   /** The upload was started from «العارض»: show the new drawing there once it is read. */
@@ -908,33 +911,28 @@ export default function App() {
     }));
   };
 
+  /** One measurement into the table (from the viewer's «إضافة للجدول»); a measurement already there is not added twice. */
   const handleConvertPinToItem = (pin: MeasurementPin) => {
-    if (!currentSheet) return;
-    const dimType = pin.type === "area" ? "area" : pin.type === "length" ? "linear" : "count";
-    handleAddItem({
-      id: `item-pin-${Date.now()}`,
-      sheetId: currentSheet.id,
-      sheetCode: currentSheet.code,
-      sheetTitle: currentSheet.title,
-      itemCode: `PIN-${(currentSheetItems.length + 1).toString().padStart(2, "0")}`,
-      description: pin.label,
-      category: (pin.category as any) || "أعمال متنوعة أخرى",
-      dimensionType: dimType,
-      location: currentSheet.title,
-      count: 1,
-      quantity: pin.calculatedValue,
-      unit: pin.unit,
-      unitPrice: 0,
-      totalPrice: 0,
-      extractionSource: "manual_pin",
-      reviewStatus: "needs_review",
-      sourceEvidence: currentSheet.calibration
-        ? tr("قياس مباشر بمقياس معاير ({0} م)", [currentSheet.calibration.referenceMeters])
-        : tr("قياس مباشر على المخطط"),
-      notes: currentSheet.calibration
-        ? tr("مقاس بمقياس معاير ({0} م مرجعي)", [currentSheet.calibration.referenceMeters])
-        : tr("مقاس مباشرة على المخطط (يفضل معايرة المقياس للتحقق)"),
-    });
+    const sheet = sheets.find((s) => s.id === pin.sheetId) || currentSheet;
+    if (!sheet || isPinExported(pin, sheet, takeoffItems)) return;
+    const seq = takeoffItems.filter((i) => i.sheetId === sheet.id && i.extractionSource === "manual_pin").length + 1;
+    handleAddItem(pinToItem(pin, sheet, seq));
+  };
+
+  /**
+   * «تصدير الكميات من المخطط»: every measurement of the sheet not yet in the table becomes an item (sheet, scale and unit
+   * on it); lengths and areas of a sheet without a real scale are held back. One undo step; the totals update at once.
+   */
+  const handleExportSheetQuantities = (sheetId: string): { added: number; message: string } => {
+    const sheet = sheets.find((s) => s.id === sheetId);
+    if (!sheet) return { added: 0, message: tr("لا توجد لوحة مفتوحة") };
+    const plan = planSheetExport(sheet, takeoffItems);
+    if (plan.add.length) {
+      pushUndoSnapshot();
+      updateActiveProject((p) => ({ ...p, takeoffItems: [...plan.add, ...p.takeoffItems] }));
+      logBulk(plan.add, [], "items.extracted", tr("ترحيل من المخطط"));
+    }
+    return { added: plan.add.length, message: exportMessage(plan, sheet) };
   };
 
   // Project Manager handlers
@@ -1280,6 +1278,7 @@ export default function App() {
       {tab === "viewer" && (
         <DrawingScreen
           embedded
+          onAssistant={() => setAssistantOpen(true)}
           onOpenFile={() => { openInViewerRef.current = true; setIsUploadOpen(true); }}
           sheet={viewerSheet || null}
           sheets={sheets}
@@ -1314,6 +1313,8 @@ export default function App() {
             onAddMeasurementPin={handleAddMeasurementPin}
             onRemoveMeasurementPin={handleRemoveMeasurementPin}
             onConvertPinToItem={handleConvertPinToItem}
+            sheetItems={takeoffItems.filter((i) => i.sheetId === viewerSheet.id)}
+            onExportQuantities={() => handleExportSheetQuantities(viewerSheet.id)}
             onCalibrateSheet={handleCalibrateSheet}
             onOpenVisualSearch={openVisualSearch}
             onOpenExtractionModal={openExtraction}
@@ -1453,7 +1454,8 @@ export default function App() {
         }}
       />}
       {/* The private on-device assistant: reads the open project and suggests; off the viewer so it never covers the drawing tools. */}
-      {tab !== "viewer" && activeProject && <AssistantPanel project={{ metadata, sheets, items: takeoffItems }} />}
+      {activeProject && <AssistantPanel project={{ metadata, sheets, items: takeoffItems }} openSheetId={tab === "viewer" ? viewerSheet?.id : currentSheet?.id}
+        onExportSheet={handleExportSheetQuantities} launcher={tab !== "viewer"} open={assistantOpen} onOpenChange={setAssistantOpen} />}
       <OfflineIndicator />
     </div>
   );

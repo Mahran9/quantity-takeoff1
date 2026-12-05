@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { ArrowRight, ChevronDown, ScanLine, Check, Loader2, FolderOpen, ListChecks, X, DraftingCompass } from "lucide-react";
+import { ArrowRight, ChevronDown, ScanLine, Check, Loader2, FolderOpen, ListChecks, X, DraftingCompass, Sparkles } from "lucide-react";
 import { BlueprintSheet } from "../types";
 import { t, dir, td } from "../i18n";
 
@@ -21,6 +21,8 @@ interface Props {
   embedded?: boolean;
   /** Open a drawing file (PDF, DXF, DWG, image) straight from the viewer. */
   onOpenFile?: () => void;
+  /** Open the assistant (it reads the open drawing and the takeoff). */
+  onAssistant?: () => void;
 }
 
 /** The drawing is the workspace: a slim bar on top and the drawing on the whole page; its items open on demand in a drawer. */
@@ -59,7 +61,7 @@ const EmptyViewer: React.FC<{ onBack: () => void; onOpenFile?: () => void; embed
   </div>
 );
 
-const SheetViewer: React.FC<Props & { sheet: BlueprintSheet }> = ({ sheet, sheets, itemCount, onBack, onSelectSheet, onAnalyze, onAuto, children, side, focusedId, embedded, onOpenFile }) => {
+const SheetViewer: React.FC<Props & { sheet: BlueprintSheet }> = ({ sheet, sheets, itemCount, onBack, onSelectSheet, onAnalyze, onAuto, children, side, focusedId, embedded, onOpenFile, onAssistant }) => {
   const [pick, setPick] = useState(false);
   /* The drawing gets the whole page; the items open on demand. Wide screens remember the choice, phones always start on the drawing. */
   const [itemsOpen, setItemsOpen] = useState(() => { try { return window.innerWidth >= 1024 && localStorage.getItem("qto_viewer_items_open") === "1"; } catch { return false; } });
@@ -104,6 +106,11 @@ const SheetViewer: React.FC<Props & { sheet: BlueprintSheet }> = ({ sheet, sheet
             className={`relative hidden sm:flex h-10 items-center gap-1.5 rounded-xl border px-2.5 text-[13px] font-bold ${itemsOpen ? "border-teal-600 bg-teal-50 text-teal-900" : "border-slate-300 text-slate-800"}`}>
             <ListChecks className="w-[18px] h-[18px]" /><span>{t("البنود")}</span>
             <span className="min-w-[20px] rounded-full bg-slate-800 px-1.5 text-center font-mono text-[11px] leading-5 text-white">{itemCount}</span>
+          </button>
+        )}
+        {onAssistant && (
+          <button onClick={onAssistant} className="flex h-10 items-center gap-1.5 rounded-xl border border-slate-300 px-2.5 text-[13px] font-bold text-slate-800" title={t("المساعد")} aria-label={t("المساعد")}>
+            <Sparkles className="w-[18px] h-[18px] text-teal-600" /><span className="hidden lg:inline">{t("المساعد")}</span>
           </button>
         )}
         {onOpenFile && (

@@ -7,6 +7,33 @@
 import type { BlueprintSheet, MeasurementPin, TakeoffItem } from "../types";
 import { t, td } from "../i18n";
 import { isCalibrated, scaleStatus, scaleText } from "./viewerSheet";
+import { applyBook, coreName, isLaborItem, type PriceBook } from "./priceBook";
+
+/** Works priced by the square metre or cubic metre (Mahran's table and common practice), by words in name or section. */
+const AREA_WORK = /بلوك|طابوق|مباني|لياس|بياض|دهان|بلاط|ارضي|أرضي|رخام|بورسلين|سيراميك|عزل|تكسي|شينكو|شنكو|سقف مستعار|جبس|block|masonry|plaster|paint|tile|floor|marble|porcelain|ceramic|insulat|cladding|ceiling/i;
+const VOLUME_WORK = /خرسان|صبة|نظافة|concrete|blinding/i;
+
+/**
+ * The unit a line should be priced in, when its own unit looks wrong: the price list has this item in another unit
+ * (a «جدار بلوك» measured in م.ط but priced per م²), or the kind of work is priced by area or volume. Null: unit fine.
+ */
+export function unitAdvice(item: Pick<TakeoffItem, "description" | "category" | "unit" | "id">, book?: PriceBook): string | null {
+  if (isLaborItem(item as TakeoffItem)) return null;
+  const u = (item.unit || "").trim();
+  if (book?.entries?.length) {
+    const core = coreName(item.description).toLowerCase();
+    const units = [...new Set(book.entries.filter((e) => coreName(e.name).toLowerCase() === core || (e.nameEn && coreName(e.nameEn).toLowerCase() === core)).map((e) => e.unit.trim()))];
+    if (units.length && !units.includes(u)) return units.join(" / ");
+    if (units.length) return null;
+  }
+  const text = `${item.description} ${item.category}`;
+  if (VOLUME_WORK.test(text) && u !== "م³" && u !== "عدد") return "م³";
+  if (AREA_WORK.test(text) && (u === "م.ط" || u === "م") && !/وزرة|نعلة|سكيرتنج|skirting|حلق|فاصل|joint|كورنيش|cornice/i.test(text)) return "م²";
+  return null;
+}
+
+/** The review note written on a line whose unit needs checking before it is priced. */
+export const unitNote = (unit: string, expected: string) => t("الوحدة {0} تحتاج مراجعة: هذا النوع يُسعّر عادة بـ {1}", [td(unit), expected.split(" / ").map(td).join(" / ")]);
 
 /** The item made from a measurement keeps this id, so the link holds after reloads and backups. */
 export const pinItemId = (pin: Pick<MeasurementPin, "id">) => `item-pin-${pin.id}`;
@@ -16,7 +43,8 @@ export function isPinExported(pin: MeasurementPin, sheet: Pick<BlueprintSheet, "
   const id = pinItemId(pin);
   return items.some((i) =>
     i.id === id || i.id === pin.linkedItemId || i.sourceDetails?.pinId === pin.id ||
-    (i.sheetId === sheet.id && i.extractionSource === "manual_pin" && i.description === pin.label && i.unit === pin.unit && Math.abs((i.quantity || 0) - (pin.calculatedValue || 0)) < 1e-6));
+    // Only a measurement from before the link was kept (no linkedItemId): two equal walls measured now are two items.
+    (!pin.linkedItemId && i.sheetId === sheet.id && i.extractionSource === "manual_pin" && i.description === pin.label && i.unit === pin.unit && Math.abs((i.quantity || 0) - (pin.calculatedValue || 0)) < 1e-6));
 }
 
 /** Why a measurement cannot go into the table now, or null when it can. */
@@ -68,11 +96,16 @@ export interface SheetExportPlan {
   blocked: { pin: MeasurementPin; reason: string }[];
   /** What would be added, summed by unit (for the message). */
   byUnit: { unit: string; quantity: number; count: number }[];
+  /** With a price list: how many new lines took a price from it, and their value. */
+  priced: number;
+  value: number;
+  /** New lines whose unit should be checked before pricing (the advice is also written on the line). */
+  unitWarnings: { item: TakeoffItem; expected: string }[];
 }
 
 /** What «تصدير الكميات من المخطط» would do on this sheet now. */
-export function planSheetExport(sheet: BlueprintSheet, items: TakeoffItem[], at?: string): SheetExportPlan {
-  const plan: SheetExportPlan = { add: [], already: [], blocked: [], byUnit: [] };
+export function planSheetExport(sheet: BlueprintSheet, items: TakeoffItem[], at?: string, book?: PriceBook): SheetExportPlan {
+  const plan: SheetExportPlan = { add: [], already: [], blocked: [], byUnit: [], priced: 0, value: 0, unitWarnings: [] };
   let seq = items.filter((i) => i.sheetId === sheet.id && i.extractionSource === "manual_pin").length;
   for (const pin of sheet.measurementPins || []) {
     if (isPinExported(pin, sheet, items)) { plan.already.push(pin); continue; }
@@ -80,6 +113,15 @@ export function planSheetExport(sheet: BlueprintSheet, items: TakeoffItem[], at?
     if (why) { plan.blocked.push({ pin, reason: why }); continue; }
     plan.add.push(pinToItem(pin, sheet, ++seq, at));
   }
+  // Price from the list the way the takeoff does (same matching), then mark lines whose unit needs a look.
+  if (book && plan.add.length) plan.add = applyBook(plan.add, book, "empty").items;
+  plan.add = plan.add.map((i) => {
+    const exp = unitAdvice(i, book);
+    if (!exp) return i;
+    plan.unitWarnings.push({ item: i, expected: exp });
+    return { ...i, reviewFlags: [...(i.reviewFlags || []), unitNote(i.unit, exp)] };
+  });
+  for (const i of plan.add) if (i.unitPrice > 0) { plan.priced++; plan.value += i.totalPrice || i.unitPrice * i.quantity; }
   const m = new Map<string, { unit: string; quantity: number; count: number }>();
   for (const i of plan.add) {
     const e = m.get(i.unit) || { unit: i.unit, quantity: 0, count: 0 };
@@ -101,6 +143,8 @@ export function exportMessage(plan: SheetExportPlan, sheet: BlueprintSheet): str
   } else {
     parts.push(t("لا قياسات جديدة لترحيلها من اللوحة {0}.", [sheet.code]));
   }
+  if (plan.add.length && plan.priced) parts.push(t("{0} منها مسعّرة من قائمة الأسعار.", [plan.priced]));
+  if (plan.unitWarnings.length) parts.push(t("{0} تحتاج مراجعة الوحدة قبل التسعير.", [plan.unitWarnings.length]));
   if (plan.already.length) parts.push(t("{0} في الجدول من قبل.", [plan.already.length]));
   if (plan.blocked.length) parts.push(t("{0} لم تُرحّل: {1}.", [plan.blocked.length, [...new Set(plan.blocked.map((b) => b.reason))].join("، ")]));
   return parts.join(" ");

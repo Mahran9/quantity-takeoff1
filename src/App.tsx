@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from "react";
 import { DraftingCompass, FolderOpen } from "lucide-react";
 import { hasFile } from "./utils/viewerSheet";
-import { exportMessage, isPinExported, pinToItem, planSheetExport } from "./utils/drawingTakeoff";
+import { exportMessage, isPinExported, pinToItem, planSheetExport, type SheetExportPlan } from "./utils/drawingTakeoff";
+import type { AgentAction } from "./utils/agentTools";
 import { BlueprintViewer } from "./components/BlueprintViewer";
 import { TakeoffTable } from "./components/TakeoffTable";
 import { BOQView } from "./components/BOQView";
@@ -187,6 +188,8 @@ export default function App() {
   const [tab, setTab] = useState<Tab>("projects");
   /** The assistant: its own button on every screen, a button in the viewer's top bar there. */
   const [assistantOpen, setAssistantOpen] = useState(false);
+  /** Bumped by the top bar's «تصدير الكميات من المخطط»: the viewer opens its export review. */
+  const [exportKey, setExportKey] = useState(0);
   const [projectSettingsOpen, setProjectSettingsOpen] = useState(false);
   const [drawingOpen, setDrawingOpen] = useState(false);
   /** The upload was started from «العارض»: show the new drawing there once it is read. */
@@ -923,16 +926,50 @@ export default function App() {
    * «تصدير الكميات من المخطط»: every measurement of the sheet not yet in the table becomes an item (sheet, scale and unit
    * on it); lengths and areas of a sheet without a real scale are held back. One undo step; the totals update at once.
    */
-  const handleExportSheetQuantities = (sheetId: string): { added: number; message: string } => {
+  const handleExportSheetQuantities = (sheetId: string): { added: number; message: string; plan?: SheetExportPlan } => {
     const sheet = sheets.find((s) => s.id === sheetId);
     if (!sheet) return { added: 0, message: tr("لا توجد لوحة مفتوحة") };
-    const plan = planSheetExport(sheet, takeoffItems);
+    // Priced from the price list as it goes in (same matching as the takeoff), units checked against it.
+    const plan = planSheetExport(sheet, takeoffItems, undefined, priceBook);
     if (plan.add.length) {
       pushUndoSnapshot();
       updateActiveProject((p) => ({ ...p, takeoffItems: [...plan.add, ...p.takeoffItems] }));
       logBulk(plan.add, [], "items.extracted", tr("ترحيل من المخطط"));
     }
-    return { added: plan.add.length, message: exportMessage(plan, sheet) };
+    return { added: plan.add.length, message: exportMessage(plan, sheet), plan };
+  };
+
+  /** Approves several items at once (the assistant's proposal, after the person presses its button): one undo step. */
+  const handleApproveMany = (ids: string[], reason: string): number => {
+    const want = new Set(ids);
+    const targets = takeoffItems.filter((i) => want.has(i.id) && i.reviewStatus !== "approved");
+    if (!targets.length) return 0;
+    void flushAudit();
+    pushUndoSnapshot();
+    const at = new Date().toISOString();
+    const done = new Map<string, TakeoffItem>();
+    for (const item of targets) {
+      const plan = planItemEdit(activeProject.id, item, { ...item, reviewStatus: "approved", isVerified: true }, { reason });
+      if (!plan.events.length) continue;
+      void appendAuditEvents(plan.events);
+      done.set(item.id, { ...plan.item, reviewedAt: at, lastModifiedReason: reason, auditLog: [...(item.auditLog || []), ...summarize(plan.events)] });
+    }
+    updateActiveProject((p) => ({ ...p, takeoffItems: p.takeoffItems.map((i) => done.get(i.id) || i) }));
+    return done.size;
+  };
+
+  /** The assistant's actions, run only when the person presses the button it shows. */
+  const handleAgentAction = (a: AgentAction): string => {
+    if (a.kind === "export") return handleExportSheetQuantities(a.sheetId).message;
+    if (a.kind === "price") {
+      const r = applyBook(takeoffItems, priceBook, "empty");
+      if (!r.changed) return tr("لا بنود جديدة تأخذ سعراً من قائمة الأسعار.");
+      pushUndoSnapshot();
+      updateActiveProject((p) => ({ ...p, takeoffItems: applyBook(p.takeoffItems, priceBook, "empty").items }));
+      return tr("سُعّر {0} بند من قائمة الأسعار. يمكنك التراجع من زر التراجع.", [r.changed]);
+    }
+    const n = handleApproveMany(a.ids, tr("اعتماد من المساعد بعد المراجعة"));
+    return n ? tr("اعتُمد {0} بند. يمكنك التراجع من زر التراجع.", [n]) : tr("لا بنود تغيّرت.");
   };
 
   // Project Manager handlers
@@ -1279,6 +1316,8 @@ export default function App() {
         <DrawingScreen
           embedded
           onAssistant={() => setAssistantOpen(true)}
+          exportPending={viewerSheet ? planSheetExport(viewerSheet, takeoffItems).add.length : 0}
+          onExport={() => setExportKey((k) => k + 1)}
           onOpenFile={() => { openInViewerRef.current = true; setIsUploadOpen(true); }}
           sheet={viewerSheet || null}
           sheets={sheets}
@@ -1315,6 +1354,9 @@ export default function App() {
             onConvertPinToItem={handleConvertPinToItem}
             sheetItems={takeoffItems.filter((i) => i.sheetId === viewerSheet.id)}
             onExportQuantities={() => handleExportSheetQuantities(viewerSheet.id)}
+            onPlanExport={() => planSheetExport(viewerSheet, takeoffItems, undefined, priceBook)}
+            openExportKey={exportKey}
+            onOpenTakeoff={() => setTab("items")}
             onCalibrateSheet={handleCalibrateSheet}
             onOpenVisualSearch={openVisualSearch}
             onOpenExtractionModal={openExtraction}
@@ -1455,7 +1497,7 @@ export default function App() {
       />}
       {/* The private on-device assistant: reads the open project and suggests; off the viewer so it never covers the drawing tools. */}
       {activeProject && <AssistantPanel project={{ metadata, sheets, items: takeoffItems }} openSheetId={tab === "viewer" ? viewerSheet?.id : currentSheet?.id}
-        onExportSheet={handleExportSheetQuantities} launcher={tab !== "viewer"} open={assistantOpen} onOpenChange={setAssistantOpen} />}
+        book={priceBook} onAction={handleAgentAction} launcher={tab !== "viewer"} open={assistantOpen} onOpenChange={setAssistantOpen} />}
       <OfflineIndicator />
     </div>
   );

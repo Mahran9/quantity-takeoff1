@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { ArrowRight, ChevronDown, ScanLine, Check, Loader2, FolderOpen, ListChecks, X, DraftingCompass, Sparkles } from "lucide-react";
+import { ArrowRight, ChevronDown, ScanLine, Check, Loader2, FolderOpen, ListChecks, X, DraftingCompass, Sparkles, Send } from "lucide-react";
 import { BlueprintSheet } from "../types";
 import { t, dir, td } from "../i18n";
 
@@ -23,6 +23,9 @@ interface Props {
   onOpenFile?: () => void;
   /** Open the assistant (it reads the open drawing and the takeoff). */
   onAssistant?: () => void;
+  /** «تصدير الكميات من المخطط»: how many measurements wait to go into the takeoff, and the button that opens the review. */
+  exportPending?: number;
+  onExport?: () => void;
 }
 
 /** The drawing is the workspace: a slim bar on top and the drawing on the whole page; its items open on demand in a drawer. */
@@ -61,7 +64,7 @@ const EmptyViewer: React.FC<{ onBack: () => void; onOpenFile?: () => void; embed
   </div>
 );
 
-const SheetViewer: React.FC<Props & { sheet: BlueprintSheet }> = ({ sheet, sheets, itemCount, onBack, onSelectSheet, onAnalyze, onAuto, children, side, focusedId, embedded, onOpenFile, onAssistant }) => {
+const SheetViewer: React.FC<Props & { sheet: BlueprintSheet }> = ({ sheet, sheets, itemCount, onBack, onSelectSheet, onAnalyze, onAuto, children, side, focusedId, embedded, onOpenFile, onAssistant, exportPending = 0, onExport }) => {
   const [pick, setPick] = useState(false);
   /* The drawing gets the whole page; the items open on demand. Wide screens remember the choice, phones always start on the drawing. */
   const [itemsOpen, setItemsOpen] = useState(() => { try { return window.innerWidth >= 1024 && localStorage.getItem("qto_viewer_items_open") === "1"; } catch { return false; } });
@@ -94,6 +97,13 @@ const SheetViewer: React.FC<Props & { sheet: BlueprintSheet }> = ({ sheet, sheet
           <span className="truncate text-[15px] font-extrabold text-slate-900">{td(sheet.title)}</span>
           {sheets.length > 1 && <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />}
         </button>
+        {onExport && (
+          <button onClick={onExport} className={`relative flex h-10 items-center gap-1.5 rounded-xl border px-2.5 text-[13px] font-bold ${exportPending ? "border-teal-600 text-teal-900 bg-teal-50" : "border-slate-300 text-slate-800"}`}
+            title={t("تصدير الكميات من المخطط")} aria-label={exportPending ? t("تصدير الكميات من المخطط ({0} جاهز)", [exportPending]) : t("تصدير الكميات من المخطط")}>
+            <Send className="w-[18px] h-[18px] flip-ltr" /><span className="hidden xl:inline">{t("تصدير الكميات")}</span>
+            {exportPending > 0 && <span className="min-w-[20px] rounded-full bg-teal-600 px-1.5 text-center font-mono text-[11px] leading-5 text-white">{exportPending}</span>}
+          </button>
+        )}
         <button onClick={runAuto} disabled={reading} className="qto-cta flex h-10 items-center gap-1.5 rounded-xl px-3.5 text-[13px] disabled:opacity-65">
           {reading ? <Loader2 className="w-[18px] h-[18px] animate-spin" /> : <ScanLine className="w-[18px] h-[18px]" />}
           {reading ? t("جارٍ القراءة…") : t("اقرأ واحصر")}

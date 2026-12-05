@@ -9,22 +9,34 @@ import type { BlueprintSheet } from "../types";
 import { t, td } from "../i18n";
 import { foldText, type AssistantProject } from "./assistantContext";
 import { hasFile, isCalibrated, looksUnscaled, scaleStatus, scaleText, sheetStats } from "./viewerSheet";
-import { planSheetExport } from "./drawingTakeoff";
+import { planSheetExport, unitAdvice } from "./drawingTakeoff";
+import { applyBook, isLaborItem, type PriceBook } from "./priceBook";
 import { staleScale } from "./sheetScale";
 
 export interface AgentState {
   project: AssistantProject;
   /** The sheet open in the viewer (or the active one). */
   openSheetId?: string;
+  /** The saved prices (price list and Mahran's table): pricing and unit checks read them. */
+  book?: PriceBook;
 }
 
-export type ToolId = "viewer" | "measures" | "layers" | "check" | "export";
+export type ToolId = "viewer" | "measures" | "layers" | "check" | "export" | "pricing" | "review";
+
+/**
+ * A change the assistant proposes. It runs only when the person presses the button that names it exactly: export a
+ * sheet's measurements, fill empty prices from the price list, or approve listed items (each one undo step).
+ */
+export type AgentAction =
+  | { kind: "export"; sheetId: string; count: number }
+  | { kind: "price"; count: number }
+  | { kind: "approve"; ids: string[]; count: number };
 
 export interface ToolResult {
   tool: ToolId;
   text: string;
-  /** An action the person can confirm: export `count` measurements of `sheetId` into the takeoff. */
-  action?: { kind: "export"; sheetId: string; count: number };
+  /** A change the person can confirm with one press. */
+  action?: AgentAction;
 }
 
 const n2 = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: 2 });
@@ -67,7 +79,7 @@ export function measuresTool(st: AgentState): ToolResult {
   if (!s) return { tool: "measures", text: t("لا مخطط مفتوح.") };
   const pins = s.measurementPins || [];
   if (!pins.length) return { tool: "measures", text: t("لا قياسات على اللوحة {0} بعد. استعمل «مسافة» أو «مساحة» أو «عدّ» في شريط «قياس».", [s.code]) };
-  const plan = planSheetExport(s, st.project.items);
+  const plan = planSheetExport(s, st.project.items, undefined, st.book);
   const state = (id: string) => (plan.already.some((p) => p.id === id) ? t("في الجدول") : plan.blocked.find((b) => b.pin.id === id)?.reason || t("جديد"));
   const byUnit = new Map<string, number>();
   for (const p of pins) byUnit.set(p.unit, (byUnit.get(p.unit) || 0) + (p.calculatedValue || 0));
@@ -101,7 +113,7 @@ export function checkTool(st: AgentState): ToolResult {
   let waiting = 0, held = 0;
   const heldNames: string[] = [];
   for (const s of sheets) {
-    const plan = planSheetExport(s, st.project.items);
+    const plan = planSheetExport(s, st.project.items, undefined, st.book);
     waiting += plan.add.length;
     held += plan.blocked.length;
     for (const b of plan.blocked.slice(0, 5)) heldNames.push(`${s.code}: ${td(b.pin.label)} (${b.reason})`);
@@ -122,12 +134,68 @@ export function checkTool(st: AgentState): ToolResult {
 export function exportTool(st: AgentState): ToolResult {
   const s = openSheet(st);
   if (!s) return { tool: "export", text: t("لا مخطط مفتوح.") };
-  const plan = planSheetExport(s, st.project.items);
+  const plan = planSheetExport(s, st.project.items, undefined, st.book);
   const lines = [t("ترحيل قياسات اللوحة {0} (المقياس: {1}):", [s.code, scaleText(s)])];
   lines.push(plan.add.length ? t("جاهز للترحيل: {0} بند ({1}).", [plan.add.length, plan.byUnit.map((u) => `${n2(u.quantity)} ${td(u.unit)}`).join("، ")]) : t("لا قياسات جديدة للترحيل."));
   if (plan.already.length) lines.push(t("{0} في الجدول من قبل.", [plan.already.length]));
+  if (plan.add.length && st.book) lines.push(t("مسعّر من قائمة الأسعار: {0} من {1}.", [plan.priced, plan.add.length]));
+  for (const w of plan.unitWarnings.slice(0, 8)) lines.push(`⚠ ${td(w.item.description)}: ${t("الوحدة {0}، يُسعّر عادة بـ {1}", [td(w.item.unit), w.expected.split(" / ").map(td).join(" / ")])}`);
   if (plan.blocked.length) lines.push(t("{0} موقوفة: {1}.", [plan.blocked.length, [...new Set(plan.blocked.map((b) => b.reason))].join("، ")]));
   return { tool: "export", text: lines.join("\n"), ...(plan.add.length ? { action: { kind: "export" as const, sheetId: s.id, count: plan.add.length } } : {}) };
+}
+
+const live = (st: AgentState) => st.project.items.filter((i) => i.reviewStatus !== "rejected" && !isLaborItem(i));
+const value = (xs: { unitPrice: number; quantity: number; totalPrice: number }[]) => xs.reduce((a, i) => a + (i.totalPrice || i.unitPrice * i.quantity || 0), 0);
+
+/** Pricing: what is priced and its value, what is not, units that disagree with the price list; offers to fill empty prices. */
+export function pricingTool(st: AgentState): ToolResult {
+  const items = live(st);
+  if (!items.length) return { tool: "pricing", text: t("لا بنود في الحصر بعد.") };
+  const cur = td(st.project.metadata.currencySymbol);
+  const priced = items.filter((i) => i.unitPrice > 0), un = items.filter((i) => !(i.unitPrice > 0));
+  const lines = [
+    t("التسعير: {0} من {1} بند مسعّر، القيمة {2} {3} قبل الضريبة.", [priced.length, items.length, n2(value(priced)), cur]),
+  ];
+  if (un.length) lines.push(t("بلا سعر ({0}): {1}", [un.length, un.slice(0, 12).map((i) => `[${i.itemCode}] ${td(i.description).slice(0, 40)}`).join("، ") + (un.length > 12 ? " …" : "")]));
+  const warn = items.map((i) => ({ i, exp: unitAdvice(i, st.book) })).filter((x) => x.exp);
+  for (const w of warn.slice(0, 10)) lines.push(`⚠ [${w.i.itemCode}] ${td(w.i.description).slice(0, 40)}: ${t("الوحدة {0}، يُسعّر عادة بـ {1}", [td(w.i.unit), w.exp!.split(" / ").map(td).join(" / ")])}`);
+  if (warn.length) lines.push(t("راجع وحدات هذه البنود قبل اعتماد أسعارها: لا أغيّرها بنفسي."));
+  const fill = st.book ? applyBook(st.project.items, st.book, "empty").changed : 0;
+  if (fill) lines.push(t("{0} بند بلا سعر لها سعر في قائمة الأسعار.", [fill]));
+  else if (un.length) lines.push(t("البنود التي بلا سعر ليس لها سعر في قائمة الأسعار: أضفه من «قائمة الأسعار» أو اكتبه في الجدول."));
+  return { tool: "pricing", text: lines.join("\n"), ...(fill ? { action: { kind: "price" as const, count: fill } } : {}) };
+}
+
+/**
+ * Quantity review: lines from the drawings that are safe to approve (measured on a calibrated sheet, quantity above
+ * zero, unit fine, not approved yet) and the ones that need a look first, with why. Offers to approve the safe ones.
+ */
+export function reviewTool(st: AgentState): ToolResult {
+  const items = live(st);
+  if (!items.length) return { tool: "review", text: t("لا بنود في الحصر بعد.") };
+  const sheetOf = (id: string) => st.project.sheets.find((s) => s.id === id);
+  const issues: string[] = [];
+  const safe: string[] = [];
+  const seen = new Map<string, string>();
+  for (const i of items) {
+    if (i.reviewStatus === "approved" || i.isVerified) continue;
+    const why: string[] = [];
+    if (!(i.quantity > 0)) why.push(t("كمية صفر"));
+    const exp = unitAdvice(i, st.book);
+    if (exp) why.push(t("الوحدة {0}، يُسعّر عادة بـ {1}", [td(i.unit), exp.split(" / ").map(td).join(" / ")]));
+    const sh = sheetOf(i.sheetId);
+    if (i.extractionSource === "manual_pin" && sh && !isCalibrated(scaleStatus(sh)) && i.dimensionType !== "count") why.push(t("لوحته غير معايرة"));
+    const key = `${i.sheetId}|${i.description}|${i.unit}|${i.quantity}`;
+    if (seen.has(key)) why.push(t("مكرر مع [{0}]", [seen.get(key)!])); else seen.set(key, i.itemCode);
+    if (why.length) issues.push(`[${i.itemCode}] ${td(i.description).slice(0, 40)}: ${why.join("، ")}`);
+    else if (i.extractionSource === "manual_pin") safe.push(i.id);
+  }
+  const pending = items.filter((i) => i.reviewStatus !== "approved" && !i.isVerified).length;
+  const lines = [t("مراجعة الكميات: {0} بند لم يُعتمد بعد.", [pending])];
+  if (issues.length) lines.push(t("تحتاج نظرة قبل الاعتماد ({0}):", [issues.length]), ...issues.slice(0, 15).map((x) => `• ${x}`));
+  if (safe.length) lines.push(t("{0} بند مقاس من لوحات معايرة بلا ملاحظات: يمكن اعتمادها.", [safe.length]));
+  if (!issues.length && !safe.length) lines.push(t("لا ملاحظات على البنود غير المعتمدة؛ راجعها من جدول الكميات."));
+  return { tool: "review", text: lines.join("\n"), ...(safe.length ? { action: { kind: "approve" as const, ids: safe, count: safe.length } } : {}) };
 }
 
 export const TOOLS: { id: ToolId; label: () => string; run: (st: AgentState) => ToolResult }[] = [
@@ -135,6 +203,8 @@ export const TOOLS: { id: ToolId; label: () => string; run: (st: AgentState) => 
   { id: "measures", label: () => t("لخّص قياسات المخطط"), run: measuresTool },
   { id: "check", label: () => t("افحص النواقص والمعايرة"), run: checkTool },
   { id: "export", label: () => t("رحّل القياسات إلى الحصر"), run: exportTool },
+  { id: "review", label: () => t("راجع الكميات"), run: reviewTool },
+  { id: "pricing", label: () => t("راجع التسعير"), run: pricingTool },
   { id: "layers", label: () => t("طبقات المخطط"), run: layersTool },
 ];
 
@@ -142,6 +212,8 @@ export const TOOLS: { id: ToolId; label: () => string; run: (st: AgentState) => 
 export function routeQuestion(question: string, st: AgentState): ToolResult | null {
   const q = foldText(question);
   if (/(رحل|ترحيل|صدر|تصدير)|export|post to/.test(q)) return exportTool(st);
+  if (/(سعر|اسعار|تسعير|مسعر)|pric/.test(q)) return pricingTool(st);
+  if (/(راجع|مراجعه|اعتمد|اعتماد)|review|approve/.test(q)) return reviewTool(st);
   if (/(افحص|فحص|نواقص|ناقص|مشاكل|مشكله|اخطاء)|check|problem|missing|issues/.test(q)) return checkTool(st);
   if (/طبق|layer/.test(q)) return layersTool(st);
   if (/(قياسات|القياس|المقاس)|measurement/.test(q)) return measuresTool(st);
@@ -153,5 +225,5 @@ export function routeQuestion(question: string, st: AgentState): ToolResult | nu
 export function viewerFacts(st: AgentState): string[] {
   const s = openSheet(st);
   if (!s) return [t("العارض: لا مخطط مفتوح.")];
-  return [t("العارض:"), ...viewerTool(st).text.split("\n"), ...measuresTool(st).text.split("\n").slice(0, 25)];
+  return [t("العارض:"), ...viewerTool(st).text.split("\n"), ...measuresTool(st).text.split("\n").slice(0, 25), "", ...pricingTool(st).text.split("\n").slice(0, 10)];
 }

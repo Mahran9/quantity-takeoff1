@@ -72,3 +72,53 @@ assert.equal(routeQuestion("show the layers", st)?.tool, "layers");
 assert.equal(routeQuestion("ما إجمالي الخرسانة؟", st), null, "a free question goes to the model");
 
 console.log("drawing → takeoff export and assistant tools ok");
+
+// 8.92: pricing on export, unit checks, the assistant's review and pricing tools
+import { unitAdvice } from "../src/utils/drawingTakeoff";
+import { pricingTool, reviewTool } from "../src/utils/agentTools";
+import type { PriceBook } from "../src/utils/priceBook";
+
+const book: PriceBook = { autoFill: true, entries: [
+  { id: "e1", name: "أرضية", unit: "م²", price: 80, updatedAt: "", history: [] },
+  { id: "e2", name: "جدار بلوك", unit: "م²", price: 55, updatedAt: "", history: [] },
+] };
+// The price list has «جدار بلوك» per م²: a wall measured in م.ط needs a look; the floor area is fine
+assert.equal(unitAdvice({ id: "x", description: "جدار بلوك", category: "", unit: "م.ط" }, book), "م²");
+assert.equal(unitAdvice({ id: "x", description: "أرضية", category: "", unit: "م²" }, book), null);
+// Without a list entry, the kind of work tells it
+assert.equal(unitAdvice({ id: "x", description: "لياسة داخلية", category: "", unit: "م.ط" }), "م²");
+assert.equal(unitAdvice({ id: "x", description: "خرسانة قواعد", category: "", unit: "م²" }), "م³");
+assert.equal(unitAdvice({ id: "x", description: "وزرة بلاط", category: "", unit: "م.ط" }), null, "a skirting is priced by length");
+assert.equal(unitAdvice({ id: "x", description: "أنبوب صرف", category: "", unit: "م.ط" }), null);
+
+const ps = sheet({ measurementPins: [pin("w", "length", 10, "م.ط", { label: "جدار بلوك" }), pin("f", "area", 20, "م²", { label: "أرضية" })] });
+const pp = planSheetExport(ps, [], undefined, book);
+assert.equal(pp.add.length, 2);
+const floor = pp.add.find((i) => i.description === "أرضية")!;
+assert.equal(floor.unitPrice, 80, "priced from the list as it goes in");
+assert.equal(floor.totalPrice, 1600);
+assert.equal(pp.priced, 1, "the wall in م.ط is not priced at the م² rate");
+assert.equal(pp.unitWarnings.length, 1);
+const wallItem = pp.add.find((i) => i.description === "جدار بلوك")!;
+assert.ok(wallItem.reviewFlags?.some((f) => f.includes("م²")), "the unit note is written on the line");
+assert.ok(exportMessage(pp, ps).includes("2"));
+
+// Assistant: pricing offers to fill empty prices from the list; review offers to approve only clean lines
+const pproj = { metadata: meta, sheets: [ps], items: planSheetExport(ps, []).add };
+const pr = pricingTool({ project: pproj, openSheetId: "s1", book });
+assert.equal(pr.action?.kind, "price");
+assert.equal((pr.action as any).count, 1);
+const rv = reviewTool({ project: pproj, openSheetId: "s1", book });
+assert.equal(rv.action?.kind, "approve");
+assert.deepEqual((rv.action as any).ids, [pinItemId({ id: "f" })], "the wall with a unit to check is not offered for approval");
+assert.ok(rv.text.includes("م²"));
+assert.equal(routeQuestion("راجع التسعير", st)?.tool, "pricing");
+assert.equal(routeQuestion("review the quantities", st)?.tool, "review");
+
+console.log("pricing on export, unit checks and review tools ok");
+
+// Two equal walls measured now are two items: the old-pin match is only for measurements without a link
+const twin = sheet({ measurementPins: [pin("t1", "length", 4, "م.ط", { label: "جدار", linkedItemId: pinItemId({ id: "t1" }) }), pin("t2", "length", 4, "م.ط", { label: "جدار", linkedItemId: pinItemId({ id: "t2" }) })] });
+const first = planSheetExport(twin, []).add.slice(0, 1);
+assert.equal(planSheetExport(twin, first).add.length, 1, "the second wall is still new");
+console.log("equal measurements stay separate ok");

@@ -84,7 +84,7 @@ import { t as tr, dir, td } from "../i18n";
 import { effectiveTheme, toggleTheme } from "../theme";
 import { ViewerStatusBar } from "./viewer/ViewerStatusBar";
 import { ViewerSidePanel, SideTab } from "./viewer/ViewerSidePanel";
-import { isPinExported, pinBlockReason, pinItemId } from "../utils/drawingTakeoff";
+import { isPinExported, pinBlockReason, pinItemId, type SheetExportPlan } from "../utils/drawingTakeoff";
 import { STAGE_W, STAGE_H, measurementsCsv, polygonPerimeter, angleAt, calibrationFromRatio, centreOf, isCalibrated, looksUnscaled, parseLatinNumber, parseScaleRatio, releaseCanvas, scaleStatus, scaleText } from "../utils/viewerSheet";
 import { siblingScale } from "../utils/sheetScale";
 
@@ -116,7 +116,13 @@ interface BlueprintViewerProps {
   /** The takeoff items of this sheet: tells which measurements are already in the table. */
   sheetItems?: TItem[];
   /** «تصدير الكميات من المخطط»: the sheet's measurements not yet in the table go into it; returns the message to show. */
-  onExportQuantities?: () => { added: number; message: string };
+  onExportQuantities?: () => { added: number; message: string; plan?: SheetExportPlan };
+  /** What the export would do now (priced from the price list, units checked), shown before it runs. */
+  onPlanExport?: () => SheetExportPlan;
+  /** Changes when the top bar's export button is pressed: the review opens. */
+  openExportKey?: number;
+  /** Go to the takeoff table after an export. */
+  onOpenTakeoff?: () => void;
 }
 
 type ToolMode = "select" | "calibrate" | "count" | "length" | "area" | "angle" | "point" | "zoomwin" | "markup" | SmartMode;
@@ -211,6 +217,9 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
   onOpenFile,
   sheetItems = [],
   onExportQuantities,
+  onPlanExport,
+  openExportKey = 0,
+  onOpenTakeoff,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const dxfCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -240,7 +249,8 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
   const [calibUnit, setCalibUnit] = useState(1);
   /** The export review: open, and the message after the export ran. */
   const [exportOpen, setExportOpen] = useState(false);
-  const [exportResult, setExportResult] = useState("");
+  const [exportResult, setExportResult] = useState<{ message: string; plan?: SheetExportPlan } | null>(null);
+  useEffect(() => { if (openExportKey) { setExportResult(null); setExportOpen(true); } }, [openExportKey]);
   // Side panel (sheets, layers, measurements and markups): open beside the drawing on wide screens, folded on phones.
   const [sideOpen, setSideOpen] = useState(() => { try { return window.innerWidth >= 1280 && localStorage.getItem("qto-viewer-side") !== "0"; } catch { return false; } });
   const [sideTab, setSideTab] = useState<SideTab>("sheets");
@@ -1180,7 +1190,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
               ))}
             </>, "smart") : null,
             onExportQuantities ? rbGroup(tr("الحصر"), <>
-              <button onClick={() => { setExportResult(""); setExportOpen(true); }} className={`${rbBtn(false)} min-w-[96px] border border-teal-500`}><Send className="w-5 h-5 text-teal-600 flip-ltr" />{tr("تصدير الكميات من المخطط")}</button>
+              <button onClick={() => { setExportResult(null); setExportOpen(true); }} className={`${rbBtn(false)} min-w-[96px] border border-teal-500`}><Send className="w-5 h-5 text-teal-600 flip-ltr" />{tr("تصدير الكميات من المخطط")}</button>
             </>, "takeoff") : null,
             rbGroup(tr("مساعدات الرسم"), <>
               <button onClick={() => setSnapOn((v) => !v)} className={rbBtn(snapOn)} title="F3" aria-pressed={snapOn}><Magnet className="w-5 h-5" />{tr("التقاط")}</button>
@@ -1212,7 +1222,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
               <button onClick={() => void exportSheet("share")} className={rbBtn(false)}><Share2 className="w-5 h-5" />{tr("مشاركة")}</button>
             </>, "out"),
             rbGroup(tr("بيانات"), <>
-              {onExportQuantities && <button onClick={() => { setExportResult(""); setExportOpen(true); }} className={`${rbBtn(false)} min-w-[96px] border border-teal-500`}><Send className="w-5 h-5 text-teal-600 flip-ltr" />{tr("تصدير الكميات من المخطط")}</button>}
+              {onExportQuantities && <button onClick={() => { setExportResult(null); setExportOpen(true); }} className={`${rbBtn(false)} min-w-[96px] border border-teal-500`}><Send className="w-5 h-5 text-teal-600 flip-ltr" />{tr("تصدير الكميات من المخطط")}</button>}
               <button onClick={exportCsv} className={rbBtn(false)}><FileSpreadsheet className="w-5 h-5" />{tr("جدول القياسات CSV")}</button>
             </>, "data"),
           ]}
@@ -1294,7 +1304,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
               onClearPins={onClearPins}
               onSaveMarkups={onSaveMarkups}
               pinState={(pin) => (isPinExported(pin, sheet, sheetItems) ? "done" : pinBlockReason(pin, sheet) ? "blocked" : "new")}
-              onExport={onExportQuantities ? () => { setExportResult(""); setExportOpen(true); } : undefined}
+              onExport={onExportQuantities ? () => { setExportResult(null); setExportOpen(true); } : undefined}
             />
           </div>
         </>
@@ -1482,8 +1492,13 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
 
         {exportOpen && (() => {
           const pins = sheet.measurementPins || [];
-          const rows = pins.map((pin) => ({ pin, done: isPinExported(pin, sheet, sheetItems), why: pinBlockReason(pin, sheet) }));
+          const plan = exportResult ? undefined : onPlanExport?.();
+          const rows = pins.map((pin) => {
+            const item = plan?.add.find((i) => i.sourceDetails?.pinId === pin.id);
+            return { pin, done: isPinExported(pin, sheet, sheetItems), why: pinBlockReason(pin, sheet), price: item?.unitPrice || 0, unitWarn: plan?.unitWarnings.find((w) => w.item.id === item?.id)?.expected };
+          });
           const ready = rows.filter((r) => !r.done && !r.why).length;
+          const res = exportResult?.plan;
           return (
             <div onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()} className="absolute inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-3" dir={dir()}>
               <div role="dialog" aria-label={tr("تصدير الكميات من المخطط")} className="flex max-h-full w-full max-w-md flex-col rounded-2xl border border-slate-300 shadow-2xl text-start" style={{ background: "var(--surface)" }}>
@@ -1504,13 +1519,44 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
                       <span className="shrink-0 font-mono text-slate-700" dir="ltr">{fmt2(pin.calculatedValue)} {td(pin.unit)}</span>
                       <span className={`shrink-0 rounded px-1.5 text-[11px] font-bold ${done ? "border border-teal-300 text-teal-800" : why ? "border border-amber-400 text-amber-800" : "bg-teal-600 text-white"}`}>{done ? tr("في الجدول") : why || tr("جديد")}</span>
                     </div>
-                  ))}
+                  )).flatMap((el, k) => {
+                    const r = rows[k];
+                    if (r.done || r.why || (!r.unitWarn && !r.price)) return [el];
+                    return [el, <div key={`${r.pin.id}-i`} className="-mt-1 mb-1 flex flex-wrap gap-x-3 px-2 text-[11.5px]">
+                      {r.price > 0 && <span className="text-slate-500">{tr("سعر الوحدة من القائمة: {0}", [fmt2(r.price)])}</span>}
+                      {r.unitWarn && <span className="font-bold text-amber-800">{tr("راجع الوحدة: يُسعّر عادة بـ {0}", [r.unitWarn.split(" / ").map(td).join(" / ")])}</span>}
+                    </div>];
+                  })}
                 </div>
-                {exportResult && <p className="mx-3 mb-2 rounded-lg bg-teal-50 p-2.5 text-[13px] font-bold leading-6 text-teal-900" role="status">{exportResult}</p>}
+                {!exportResult && plan && (plan.unitWarnings.length > 0 || rows.some((r) => r.why)) && (
+                  <p className="mx-3 mb-2 rounded-lg border border-amber-300 bg-amber-50 p-2 text-[12px] font-bold leading-5 text-amber-900" role="alert">
+                    {[rows.some((r) => r.why) ? tr("القياسات الموقوفة لا تدخل الحصر حتى تُعاير اللوحة وتُعاد.") : "", plan.unitWarnings.length ? tr("{0} بند ستدخل الحصر بملاحظة «راجع الوحدة»: راجعها قبل الاعتماد والتسعير.", [plan.unitWarnings.length]) : ""].filter(Boolean).join(" ")}
+                  </p>
+                )}
+                {exportResult && (
+                  <div className="mx-3 mb-2 rounded-xl border border-teal-300 bg-teal-50 p-3 text-teal-900" role="status">
+                    <div className="text-[13.5px] font-extrabold">{res && res.add.length ? tr("تم التصدير إلى جدول الحصر") : tr("لم يُضف شيء")}</div>
+                    {res ? (
+                      <div className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1 text-[12.5px]">
+                        <span>{tr("أُضيف:")}</span><b className="font-mono">{res.add.length}</b>
+                        <span>{tr("مسعّر من القائمة:")}</span><b className="font-mono">{res.priced}{res.value > 0 ? ` (${fmt2(res.value)})` : ""}</b>
+                        <span>{tr("بلا سعر بعد:")}</span><b className="font-mono">{res.add.length - res.priced}</b>
+                        <span>{tr("تحتاج مراجعة الوحدة:")}</span><b className={`font-mono ${res.unitWarnings.length ? "text-amber-800" : ""}`}>{res.unitWarnings.length}</b>
+                        <span>{tr("في الجدول من قبل:")}</span><b className="font-mono">{res.already.length}</b>
+                        <span>{tr("موقوفة (بلا مقياس):")}</span><b className={`font-mono ${res.blocked.length ? "text-amber-800" : ""}`}>{res.blocked.length}</b>
+                        {res.byUnit.length > 0 && <><span>{tr("الكميات المضافة:")}</span><b className="font-mono" dir="ltr">{res.byUnit.map((u) => `${fmt2(u.quantity)} ${td(u.unit)}`).join(" · ")}</b></>}
+                      </div>
+                    ) : <p className="mt-1 text-[12.5px]">{exportResult.message}</p>}
+                  </div>
+                )}
                 <div className="grid grid-cols-[1fr_auto] gap-2 border-t border-slate-200 p-3">
-                  <button disabled={!ready} onClick={() => { const r = onExportQuantities?.(); if (r) setExportResult(r.message); }} className="qto-cta h-11 rounded-xl text-sm disabled:opacity-40">
-                    {ready ? tr("ترحيل {0} بند إلى جدول الحصر", [ready]) : tr("لا جديد للترحيل")}
-                  </button>
+                  {exportResult && onOpenTakeoff ? (
+                    <button onClick={() => { setExportOpen(false); onOpenTakeoff(); }} className="qto-cta h-11 rounded-xl text-sm">{tr("فتح جدول الكميات")}</button>
+                  ) : (
+                    <button disabled={!ready} onClick={() => { const r = onExportQuantities?.(); if (r) setExportResult({ message: r.message, plan: r.plan }); }} className="qto-cta h-11 rounded-xl text-sm disabled:opacity-40">
+                      {ready ? tr("ترحيل {0} بند إلى جدول الحصر", [ready]) : tr("لا جديد للترحيل")}
+                    </button>
+                  )}
                   <button onClick={() => setExportOpen(false)} className="h-11 rounded-xl border border-slate-300 px-4 text-sm font-bold text-slate-700">{tr("إغلاق")}</button>
                 </div>
               </div>

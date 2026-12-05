@@ -3,7 +3,8 @@ import { Sparkles, Send, Square, Trash2, Download, ShieldCheck, Wrench, CheckCir
 import { BottomSheet } from "./BottomSheet";
 import { t } from "../i18n";
 import { contextFor, directAnswer, systemPrompt, type AssistantProject } from "../utils/assistantContext";
-import { routeQuestion, TOOLS, viewerFacts, type AgentState, type ToolResult } from "../utils/agentTools";
+import { routeQuestion, TOOLS, viewerFacts, type AgentAction, type AgentState, type ToolResult } from "../utils/agentTools";
+import type { PriceBook } from "../utils/priceBook";
 import { agentSupport, askAgent, deleteAgentModel, isModelDownloaded, loadAgent, stopAgent, modelDownloadMb, type AgentSupport } from "../utils/localAgent";
 
 type Msg = { role: "user" | "assistant"; text: string; action?: ToolResult["action"]; done?: boolean };
@@ -12,8 +13,9 @@ interface Props {
   project: AssistantProject;
   /** The sheet open in the viewer (the tools read it). */
   openSheetId?: string;
-  /** Runs «تصدير الكميات من المخطط» on a sheet, only when the person presses the button the assistant offers. */
-  onExportSheet?: (sheetId: string) => { added: number; message: string };
+  book?: PriceBook;
+  /** Runs a proposed change (export, fill prices, approve), only when the person presses the button that names it. */
+  onAction?: (a: AgentAction) => string;
   /** Its own floating button (off in the viewer, which has a button in its top bar). */
   launcher?: boolean;
   open?: boolean;
@@ -25,11 +27,11 @@ type Stage = "checking" | "unsupported" | "absent" | "loading" | "ready" | "erro
  * The private assistant: an open model running on this device. It reads the open project (items, sheets, totals the
  * app computed) and answers and suggests; it never changes the project. Nothing is sent anywhere; the chat is not kept.
  */
-export const AssistantPanel: React.FC<Props> = ({ project, openSheetId, onExportSheet, launcher = true, open: openProp, onOpenChange }) => {
+export const AssistantPanel: React.FC<Props> = ({ project, openSheetId, book, onAction, launcher = true, open: openProp, onOpenChange }) => {
   const [openOwn, setOpenOwn] = useState(false);
   const open = openProp ?? openOwn;
   const setOpen = (v: boolean) => { setOpenOwn(v); onOpenChange?.(v); };
-  const agent: AgentState = { project, openSheetId };
+  const agent: AgentState = { project, openSheetId, book };
   const [stage, setStage] = useState<Stage>("checking");
   const [sup, setSup] = useState<AgentSupport | null>(null);
   const [progress, setProgress] = useState<{ f: number; text: string }>({ f: 0, text: "" });
@@ -114,12 +116,12 @@ export const AssistantPanel: React.FC<Props> = ({ project, openSheetId, onExport
     const r = tool.run(agent);
     setMsgs((m) => [...m, { role: "user", text: tool.label() }, { role: "assistant", text: r.text, action: r.action }]);
   };
-  /** The one change the assistant can make, and only on this press: the sheet's measurements into the takeoff. */
+  /** The changes the assistant proposes run only on this press, one undo step each. */
   const confirm = (k: number) => {
     const m = msgs[k];
-    if (!m?.action || m.done || !onExportSheet) return;
-    const r = onExportSheet(m.action.sheetId);
-    setMsgs((all) => [...all.map((x, i) => (i === k ? { ...x, done: true } : x)), { role: "assistant", text: r.message }]);
+    if (!m?.action || m.done || !onAction) return;
+    const text = onAction(m.action);
+    setMsgs((all) => [...all.map((x, i) => (i === k ? { ...x, done: true } : x)), { role: "assistant", text }]);
   };
 
   const remove = async () => {
@@ -155,7 +157,7 @@ export const AssistantPanel: React.FC<Props> = ({ project, openSheetId, onExport
           </div>
           {stage !== "ready" && msgs.length > 0 && (
             <div className="mb-3 max-h-[40dvh] space-y-2 overflow-y-auto" aria-live="polite">
-              {msgs.map((m, i) => <Bubble key={i} m={m} onConfirm={() => confirm(i)} canAct={!!onExportSheet} />)}
+              {msgs.map((m, i) => <Bubble key={i} m={m} onConfirm={() => confirm(i)} canAct={!!onAction} />)}
             </div>
           )}
 
@@ -201,7 +203,7 @@ export const AssistantPanel: React.FC<Props> = ({ project, openSheetId, onExport
                     ))}
                   </div>
                 )}
-                {msgs.map((m, i) => <Bubble key={i} m={m} onConfirm={() => confirm(i)} canAct={!!onExportSheet} pending={busy && i === msgs.length - 1} />)}
+                {msgs.map((m, i) => <Bubble key={i} m={m} onConfirm={() => confirm(i)} canAct={!!onAction} pending={busy && i === msgs.length - 1} />)}
                 <div ref={endRef} />
               </div>
               {msgs.length > 0 && <p className="text-[11px] text-slate-500">{t("إجابة من نموذج صغير على جهازك: راجع الأرقام مع البنود قبل الاعتماد عليها.")}</p>}
@@ -231,8 +233,13 @@ const Bubble: React.FC<{ m: Msg; onConfirm: () => void; canAct: boolean; pending
     {m.text || (pending ? "…" : "")}
     {m.action && canAct && (
       m.done
-        ? <div className="mt-2 flex items-center gap-1 text-[12.5px] font-bold text-teal-800"><CheckCircle2 className="h-4 w-4" />{t("تم الترحيل")}</div>
-        : <button onClick={onConfirm} className="qto-cta mt-2 flex h-10 w-full items-center justify-center rounded-xl text-[13px]">{t("ترحيل {0} بند إلى جدول الحصر", [m.action.count])}</button>
+        ? <div className="mt-2 flex items-center gap-1 text-[12.5px] font-bold text-teal-800"><CheckCircle2 className="h-4 w-4" />{t("تم")}</div>
+        : <div className="mt-2">
+            <p className="mb-1.5 text-[12px] font-bold text-amber-800">{t("هذا يغيّر بيانات المشروع (يمكن التراجع). اضغط للتأكيد:")}</p>
+            <button onClick={onConfirm} className="qto-cta flex h-10 w-full items-center justify-center rounded-xl text-[13px]">
+              {m.action.kind === "export" ? t("ترحيل {0} بند إلى جدول الحصر", [m.action.count]) : m.action.kind === "price" ? t("تسعير {0} بند من قائمة الأسعار", [m.action.count]) : t("اعتماد {0} بند", [m.action.count])}
+            </button>
+          </div>
     )}
   </div>
 );

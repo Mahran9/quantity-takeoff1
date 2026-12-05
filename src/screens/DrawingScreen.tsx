@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from "react";
-import { ArrowRight, ChevronDown, ScanLine, Check, Loader2, FolderOpen, ListChecks, X } from "lucide-react";
+import { ArrowRight, ChevronDown, ScanLine, Check, Loader2, FolderOpen, ListChecks, X, DraftingCompass } from "lucide-react";
 import { BlueprintSheet } from "../types";
 import { t, dir, td } from "../i18n";
 
 interface Props {
-  sheet: BlueprintSheet;
+  /** The sheet on screen; null when the project has no drawing yet (the viewer then shows how to open one). */
+  sheet: BlueprintSheet | null;
   sheets: BlueprintSheet[];
   itemCount: number;
   onBack: () => void;
@@ -23,7 +24,42 @@ interface Props {
 }
 
 /** The drawing is the workspace: a slim bar on top and the drawing on the whole page; its items open on demand in a drawer. */
-export const DrawingScreen: React.FC<Props> = ({ sheet, sheets, itemCount, onBack, onSelectSheet, onAnalyze, onAuto, children, side, focusedId, embedded, onOpenFile }) => {
+export const DrawingScreen: React.FC<Props> = (props) => {
+  if (!props.sheet) return <EmptyViewer onBack={props.onBack} onOpenFile={props.onOpenFile} embedded={props.embedded} />;
+  return <SheetViewer {...props} sheet={props.sheet} />;
+};
+
+/** No drawing yet: the top bar and the work area both say how to open one. */
+const EmptyViewer: React.FC<{ onBack: () => void; onOpenFile?: () => void; embedded?: boolean }> = ({ onBack, onOpenFile, embedded }) => (
+  <div className={`${embedded ? "fixed inset-x-0 top-0 bottom-[68px] md:bottom-0 md:start-64 z-20" : "fixed inset-0 z-40"} flex flex-col bg-white qto-fade-in`} dir={dir()}>
+    <div className="h-14 shrink-0 flex items-center gap-2 px-2.5 border-b border-slate-200 bg-white">
+      <button onClick={onBack} aria-label={t("رجوع")} className="grid h-10 w-10 place-items-center rounded-xl text-slate-700 hover:bg-slate-100">
+        <ArrowRight className="w-5 h-5 flip-ltr" />
+      </button>
+      <h1 className="min-w-0 flex-1 truncate text-[15px] font-extrabold text-slate-900">{t("عارض المخططات")}</h1>
+      {onOpenFile && (
+        <button onClick={onOpenFile} className="qto-cta flex h-10 items-center gap-1.5 rounded-xl px-3.5 text-[13px]">
+          <FolderOpen className="w-[18px] h-[18px]" /><span>{t("فتح ملف")}</span>
+        </button>
+      )}
+    </div>
+    <div className="flex flex-1 items-center justify-center p-4" style={{ background: "var(--paper)" }}>
+      <div className="flex max-w-md flex-col items-center gap-4 rounded-3xl border border-dashed border-slate-300 px-6 py-12 text-center" style={{ background: "var(--surface)" }}>
+        <DraftingCompass className="h-12 w-12 text-teal-600" />
+        <h2 className="text-xl font-extrabold text-slate-900">{t("لا يوجد مخطط مفتوح")}</h2>
+        <p className="text-[14px] font-semibold leading-7 text-slate-500">{t("افتح ملف أوتوكاد DWG أو DXF أو لوحة PDF: تراه بخلفية داكنة كبرامج الأوتوكاد، بطبقاته وإحداثياته، وتقيس وتعدّ عليه مباشرة.")}</p>
+        <p className="text-[12.5px] leading-6 text-slate-500">{t("DWG يُقرأ على جهازك مباشرة (تجريبي). إن لم يُقرأ ملف DWG فاحفظه من الأوتوكاد بصيغة DXF أو اطبعه PDF ثم افتحه.")}</p>
+        {onOpenFile && (
+          <button onClick={onOpenFile} className="qto-cta flex h-12 items-center gap-2 rounded-xl px-6 text-[15px]">
+            <FolderOpen className="h-5 w-5" /> {t("فتح ملف")}
+          </button>
+        )}
+      </div>
+    </div>
+  </div>
+);
+
+const SheetViewer: React.FC<Props & { sheet: BlueprintSheet }> = ({ sheet, sheets, itemCount, onBack, onSelectSheet, onAnalyze, onAuto, children, side, focusedId, embedded, onOpenFile }) => {
   const [pick, setPick] = useState(false);
   /* The drawing gets the whole page; the items open on demand. Wide screens remember the choice, phones always start on the drawing. */
   const [itemsOpen, setItemsOpen] = useState(() => { try { return window.innerWidth >= 1024 && localStorage.getItem("qto_viewer_items_open") === "1"; } catch { return false; } });
@@ -120,17 +156,6 @@ export const DrawingScreen: React.FC<Props> = ({ sheet, sheets, itemCount, onBac
         </button>
       )}
       <div className="flex flex-1 min-w-0 min-h-0 flex-col">
-      {embedded && sheets.filter((s) => s.fileName !== "لم يتم رفع ملف بعد").length > 1 && (
-        <div className="hidden md:flex shrink-0 items-stretch gap-0.5 overflow-x-auto border-b border-slate-200 bg-slate-50 px-1.5 pt-1" role="tablist" aria-label={t("اللوحات المفتوحة")}>
-          {sheets.filter((s) => s.fileName !== "لم يتم رفع ملف بعد").map((s) => (
-            <button key={s.id} role="tab" aria-selected={s.id === sheet.id} onClick={() => onSelectSheet(s.id)} title={s.title}
-              className={`flex h-8 max-w-[220px] shrink-0 items-center gap-1.5 rounded-t-lg border border-b-0 px-3 -mb-px text-[12px] font-bold ${s.id === sheet.id ? "border-slate-200 bg-white text-slate-900" : "border-transparent text-slate-500 hover:bg-white/60"}`}>
-              <span className="font-mono text-[11px] text-teal-800">{s.code}</span>
-              <span className="truncate">{td(s.title)}</span>
-            </button>
-          ))}
-        </div>
-      )}
       {msg && (
         <div className="shrink-0 flex items-start gap-2 bg-teal-50 px-3 py-2 text-[13px] font-bold leading-6 text-teal-900">
           <span className="flex-1">{msg}</span>

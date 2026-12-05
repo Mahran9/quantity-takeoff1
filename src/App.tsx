@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { DraftingCompass, FolderOpen } from "lucide-react";
+import { hasFile } from "./utils/viewerSheet";
 import { BlueprintViewer } from "./components/BlueprintViewer";
 import { TakeoffTable } from "./components/TakeoffTable";
 import { BOQView } from "./components/BOQView";
@@ -439,6 +440,12 @@ export default function App() {
   };
 
   const currentSheet = sheets.find((s) => s.id === activeSheetId) || sheets[0];
+  // The viewer shows a sheet that has a file; when the active one is the empty starter sheet, the viewer's sheet becomes
+  // the active one, so measurements, calibration and markups are saved on the sheet on screen.
+  const viewerSheet = hasFile(currentSheet) ? currentSheet : sheets.find(hasFile);
+  useEffect(() => {
+    if (tab === "viewer" && viewerSheet && viewerSheet.id !== currentSheet?.id) setActiveSheetId(viewerSheet.id);
+  }, [tab, viewerSheet?.id, currentSheet?.id]);
 
   // These tools add items to a drawing, so with no drawing yet we send the user to "add drawing" instead of doing nothing.
   const needSheet = (open: () => void, what: string) => () => {
@@ -882,6 +889,12 @@ export default function App() {
     }));
   };
 
+  /** Clears every measurement drawn on a sheet; the items already added to the table stay (undo brings them back). */
+  const handleClearPins = (sheetId: string) => {
+    pushUndoSnapshot();
+    updateActiveProject((p) => ({ ...p, sheets: p.sheets.map((s) => (s.id === sheetId ? { ...s, measurementPins: [] } : s)) }));
+  };
+
   const handleRemoveMeasurementPin = (pinId: string) => {
     if (!currentSheet) return;
     pushUndoSnapshot();
@@ -1076,7 +1089,6 @@ export default function App() {
   }
 
   // Contract and phases belong to the open project: the menu shows it as «الرئيسية».
-  const viewerSheet = currentSheet && currentSheet.fileName !== "لم يتم رفع ملف بعد" ? currentSheet : sheets.find((x) => x.fileName !== "لم يتم رفع ملف بعد");
   // The project's own screens (reached from its folder on «الرئيسية») light up «الرئيسية»; the menu's
   // «المخططات» and «الكميات» are the libraries of every project.
   const navTab: Tab = tab === "projects" || tab === "contract" || tab === "phases" || tab === "sheets" || tab === "items" ? "home" : tab;
@@ -1154,17 +1166,6 @@ export default function App() {
               onBack={() => setTab("projects")}
               projectId={activeProject.id}
             />
-          )}
-
-          {tab === "viewer" && !viewerSheet && (
-            <div className="mt-10 flex flex-col items-center gap-4 rounded-3xl border border-dashed border-slate-300 px-6 py-12 text-center">
-              <DraftingCompass className="h-12 w-12 text-teal-600" />
-              <h1 className="text-xl font-extrabold text-slate-900">{tr("عارض المخططات")}</h1>
-              <p className="max-w-sm text-[14px] font-semibold leading-7 text-slate-500">{tr("افتح ملف أوتوكاد DWG أو DXF أو لوحة PDF: تراه بخلفية داكنة كبرامج الأوتوكاد، بطبقاته وإحداثياته، وتقيس وتعدّ عليه مباشرة.")}</p>
-              <button onClick={() => { openInViewerRef.current = true; setIsUploadOpen(true); }} className="qto-cta flex h-12 items-center gap-2 rounded-xl px-6 text-[15px]">
-                <FolderOpen className="h-5 w-5" /> {tr("فتح ملف")}
-              </button>
-            </div>
           )}
 
           {tab === "drawings" && (
@@ -1276,23 +1277,23 @@ export default function App() {
         counts={libraryCounts}
       />
 
-      {tab === "viewer" && viewerSheet && (
+      {tab === "viewer" && (
         <DrawingScreen
           embedded
           onOpenFile={() => { openInViewerRef.current = true; setIsUploadOpen(true); }}
-          sheet={viewerSheet}
+          sheet={viewerSheet || null}
           sheets={sheets}
           itemCount={currentSheetItems.length}
           onBack={() => setTab("sheets")}
           onSelectSheet={setActiveSheetId}
           onAnalyze={() => setIsAnalyzeOpen(true)}
-          onAuto={() => autoTakeoffAll(currentSheet.id)}
+          onAuto={() => autoTakeoffAll(viewerSheet!.id)}
           focusedId={focusedItem?.id}
           side={
             <SheetItemsPanel
               className="flex h-full w-full"
               sheets={sheets}
-              activeSheetId={currentSheet.id}
+              activeSheetId={viewerSheet?.id || ""}
               onSelectSheet={(id) => { setFocusedItem(null); setActiveSheetId(id); }}
               allItems={takeoffItems}
               focusedId={focusedItem?.id}
@@ -1302,9 +1303,14 @@ export default function App() {
             />
           }
         >
-          <BlueprintViewer
-            sheet={currentSheet}
-            onSaveMarkups={(m) => handleSaveMarkups(currentSheet.id, m)}
+          {viewerSheet && <BlueprintViewer
+            sheet={viewerSheet}
+            siblings={sheets.filter(hasFile)}
+            onSelectSheet={(id) => { setFocusedItem(null); setActiveSheetId(id); }}
+            onDeleteSheet={sheets.length > 1 ? () => handleDeleteSheet(viewerSheet.id) : undefined}
+            onClearPins={() => handleClearPins(viewerSheet.id)}
+            onOpenFile={() => { openInViewerRef.current = true; setIsUploadOpen(true); }}
+            onSaveMarkups={(m) => handleSaveMarkups(viewerSheet.id, m)}
             onAddMeasurementPin={handleAddMeasurementPin}
             onRemoveMeasurementPin={handleRemoveMeasurementPin}
             onConvertPinToItem={handleConvertPinToItem}
@@ -1320,7 +1326,7 @@ export default function App() {
             focusedItem={focusedItem}
             onCloseFocusedItem={() => setFocusedItem(null)}
             onUpdateFocusedItemStatus={handleUpdateItemStatus}
-          />
+          />}
         </DrawingScreen>
       )}
 

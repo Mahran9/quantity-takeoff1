@@ -150,6 +150,10 @@ export interface SheetCalibration {
   p1: { x: number; y: number };
   p2: { x: number; y: number };
   calibratedAt: string;
+  /** How it was set: two points a known distance apart (the default) or a typed 1:N print scale. */
+  source?: "points" | "ratio";
+  /** The typed print scale (N of 1:N) when source is "ratio". */
+  ratio?: number;
 }
 
 export interface DxfLayerInfo {

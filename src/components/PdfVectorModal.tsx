@@ -4,24 +4,9 @@ import { BlueprintSheet, TakeoffItem, TradeCategory } from "../types";
 import { VisualAnalysisPanel } from "./VisualAnalysisPanel";
 import { buildPdfItems, denominatorFromKnownLength, GroupAssignment, GroupMode, measureGroup, suggestRole, COMMON_SCALES } from "../utils/pdfPlan";
 import { t, td } from "../i18n";
-import { pdfScaleDenominator } from "../utils/sheetScale";
+import { pdfScaleDenominator, siblingScale } from "../utils/sheetScale";
 
-/**
- * A page with no scale of its own (a 3-D view, a cover with a table) is usually printed like the rest of its file:
- * the scale at least two other pages of the same PDF read alike (within 1%), or undefined.
- */
-export function siblingScale(sheet: BlueprintSheet, all: BlueprintSheet[] = []): { den: number; pages: number } | undefined {
-  const dens = all
-    .filter((s) => s.id !== sheet.id && s.fileType === "pdf" && s.fileName && s.fileName === sheet.fileName)
-    .map((s) => pdfScaleDenominator(s.pdfVector))
-    .filter((d): d is number => !!d);
-  let best: { den: number; pages: number } | undefined;
-  for (const d of dens) {
-    const near = dens.filter((x) => Math.abs(x - d) <= 0.01 * d);
-    if (near.length >= 2 && (!best || near.length > best.pages)) best = { den: Math.round((near.reduce((a, x) => a + x, 0) / near.length) * 10) / 10, pages: near.length };
-  }
-  return best;
-}
+export { siblingScale };
 
 interface Props {
   isOpen: boolean;

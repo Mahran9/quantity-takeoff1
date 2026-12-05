@@ -52,7 +52,7 @@ function fill(s: string, params?: Params): string {
 }
 
 /** Nouns written after a count in the English strings: "1 sheets" reads "1 sheet". */
-const PLURALS = new Set("items times elements sheets lines columns marks frames files dimensions footings bays bars points phases openings matches layers characters bolts warnings units texts sets rows projects plates parts pages numbers notes necks errors entries entities corners copies areas tables rods sections members days labels beams symbols shapes paths blocks values steps rooms doors windows".split(" "));
+const PLURALS = new Set("items times elements sheets lines columns marks frames files dimensions footings bays bars points phases openings matches layers characters bolts warnings units texts sets rows projects plates parts pages numbers notes necks errors entries entities corners copies areas tables rods sections members days labels beams symbols shapes paths blocks values steps rooms doors windows measurements markups".split(" "));
 const singular = (w: string) => (/ies$/.test(w) ? w.slice(0, -3) + "y" : /(ch|sh|x|ss)es$/.test(w) ? w.slice(0, -2) : w.slice(0, -1));
 
 /** English fill: a placeholder equal to 1 makes the listed plural noun right after it singular. */

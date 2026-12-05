@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { AppUpdateCard } from "../components/AppUpdateCard";
 import { FolderKanban, Plus, Search, Receipt, Settings, HardDriveDownload, Pencil, Trash2 } from "lucide-react";
 import { BottomSheet } from "../components/BottomSheet";
 import { LangToggle } from "../components/Nav";
@@ -139,6 +140,9 @@ export const ProjectsScreen: React.FC<Props> = ({ projects, activeId, onOpen, on
         <button onClick={onSettings} className="md:hidden flex h-10 items-center gap-1.5 rounded-xl border border-slate-300 px-3 text-[13px] font-bold text-slate-700">
           <Settings className="h-4 w-4" /> {tr("الإعدادات")}
         </button>
+      </div>
+      <div className="mt-3">
+        <AppUpdateCard />
       </div>
     </div>
   );

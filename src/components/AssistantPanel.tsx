@@ -7,6 +7,21 @@ import { routeQuestion, TOOLS, viewerFacts, type AgentAction, type AgentState, t
 import type { PriceBook } from "../utils/priceBook";
 import { agentSupport, askAgent, deleteAgentModel, isModelDownloaded, loadAgent, stopAgent, modelDownloadMb, type AgentSupport } from "../utils/localAgent";
 
+/**
+ * A failed model download or start, in words a person can act on. The raw message is kept for «التفاصيل».
+ * Network (Failed to fetch, stall, offline), storage (quota, phone full), graphics (WebGPU device), anything else.
+ */
+export function agentErrorText(raw: string): { title: string; hint: string } {
+  const e = raw.toLowerCase();
+  if (/failed to fetch|networkerror|network|load failed|err_|stall|offline|timed? ?out|fetch/.test(e))
+    return { title: t("تعذّر تنزيل ملفات النموذج"), hint: t("انقطع الاتصال بخادم ملفات النماذج (Hugging Face) أو حُجب. ما نُزّل يُكمَل من حيث توقف عند إعادة المحاولة؛ يُفضَّل واي فاي.") };
+  if (/quota|storage|space|full/.test(e))
+    return { title: t("لا توجد مساحة كافية لحفظ النموذج"), hint: t("يحتاج النموذج نحو 1 جيجا على الجهاز. حرّر مساحة أو احذف بيانات مواقع أخرى ثم أعد المحاولة.") };
+  if (/webgpu|gpu|adapter|device/.test(e))
+    return { title: t("تعذّر تشغيل النموذج على معالج الرسوميات"), hint: t("أغلق التبويبات الثقيلة وأعد المحاولة، أو استعمل Chrome أو Edge حديثاً.") };
+  return { title: t("تعذّر تشغيل المساعد على هذا الجهاز"), hint: t("أعد المحاولة بعد قليل.") };
+}
+
 type Msg = { role: "user" | "assistant"; text: string; action?: ToolResult["action"]; done?: boolean };
 
 interface Props {
@@ -160,6 +175,13 @@ export const AssistantPanel: React.FC<Props> = ({ project, openSheetId, book, on
               {msgs.map((m, i) => <Bubble key={i} m={m} onConfirm={() => confirm(i)} canAct={!!onAction} />)}
             </div>
           )}
+          {stage !== "ready" && stage !== "checking" && (
+            <form onSubmit={(e) => { e.preventDefault(); ask(input); }} className="mb-3 flex items-center gap-2">
+              <input value={input} onChange={(e) => setInput(e.target.value)} placeholder={t("اكتب: راجع الكميات، راجع التسعير، افحص النواقص…")}
+                className="min-w-0 flex-1 rounded-xl border border-slate-300 px-3 py-2.5 text-sm" aria-label={t("سؤالك")} />
+              <button type="submit" aria-label={t("إرسال")} className="grid h-11 w-11 place-items-center rounded-xl bg-teal-600 text-white"><Send className="h-4 w-4 rtl:-scale-x-100" /></button>
+            </form>
+          )}
 
           {stage === "checking" && <p className="text-sm text-slate-600">{t("جارٍ فحص الجهاز…")}</p>}
 
@@ -186,12 +208,20 @@ export const AssistantPanel: React.FC<Props> = ({ project, openSheetId, book, on
             </div>
           )}
 
-          {stage === "error" && (
-            <div className="space-y-2">
-              <p className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-sm text-rose-900">{t("تعذّر تشغيل المساعد على هذا الجهاز: {0}", [err])}</p>
-              <button onClick={start} className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold">{t("إعادة المحاولة")}</button>
-            </div>
-          )}
+          {stage === "error" && (() => {
+            const e = agentErrorText(err);
+            return (
+              <div className="rounded-xl border border-amber-400 bg-amber-50 p-3" role="alert">
+                <p className="text-sm font-extrabold text-amber-900">{e.title}</p>
+                <p className="mt-1 text-[12.5px] leading-5 text-amber-900">{e.hint}</p>
+                <p className="mt-1 text-[12.5px] font-bold leading-5 text-teal-800">{t("أدوات المراجعة أعلاه تعمل الآن بدون النموذج.")}</p>
+                <div className="mt-2 flex items-center gap-3">
+                  <button onClick={start} className="qto-cta h-10 rounded-xl px-4 text-sm">{t("إعادة المحاولة")}</button>
+                  <details className="min-w-0 text-[11px] text-slate-500"><summary className="cursor-pointer font-bold">{t("التفاصيل")}</summary><span dir="ltr" className="break-all">{err}</span></details>
+                </div>
+              </div>
+            );
+          })()}
 
           {stage === "ready" && (
             <div className="flex flex-col gap-3">

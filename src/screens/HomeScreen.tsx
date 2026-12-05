@@ -5,7 +5,8 @@ import { overallProgress } from "../utils/projectExecution";
 import { buildQuotation } from "../utils/quotation";
 import { getLastBackup } from "../utils/projectStorage";
 import { PWAInstallButton } from "../components/PWAInstallButton";
-import { APP_BUILD, Tab } from "../components/Nav";
+import { Tab } from "../components/Nav";
+import { AppUpdateCard } from "../components/AppUpdateCard";
 import { t as tr, td, dateLocale, dir } from "../i18n";
 
 interface Props {
@@ -42,23 +43,9 @@ export const HomeScreen: React.FC<Props> = ({ metadata, sheets, items, onTab, on
   const qa = buildQuotation(approvedItems, metadata.taxRate);
   const priced = live.filter((i) => i.unitPrice > 0).length;
   const value = (list: TakeoffItem[]) => list.reduce((s, i) => s + (Number(i.quantity) || 0) * (Number(i.unitPrice) || 0), 0);
-  const [refreshing, setRefreshing] = useState(false);
   const [autoMsg, setAutoMsg] = useState("");
   const [autoRunning, setAutoRunning] = useState(false);
 
-  // Drops the offline copy of the app (service worker + caches) and reloads. Saved projects are untouched.
-  const refreshApp = async () => {
-    setRefreshing(true);
-    try {
-      const regs = (await navigator.serviceWorker?.getRegistrations?.()) || [];
-      await Promise.all(regs.map((r) => r.unregister()));
-      const keys = (await caches?.keys?.()) || [];
-      await Promise.all(keys.map((k) => caches.delete(k)));
-    } catch {
-      /* reload anyway */
-    }
-    window.location.reload();
-  };
   const runAutoTakeoff = async () => {
     setAutoRunning(true);
     setAutoMsg(tr("جارٍ قراءة الأبعاد والأرقام المكتوبة في اللوحات…"));
@@ -207,11 +194,7 @@ export const HomeScreen: React.FC<Props> = ({ metadata, sheets, items, onTab, on
 
       <footer className="flex flex-wrap items-center justify-between gap-3 px-1 text-xs text-slate-500">
         <PWAInstallButton />
-        <button onClick={refreshApp} disabled={refreshing} className="flex items-center gap-1.5 font-bold text-slate-600">
-          <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`} />
-          {refreshing ? tr("جارٍ التحديث…") : tr("تحديث التطبيق")}
-        </button>
-        <span className="text-[11px] text-slate-400">{tr("الإصدار")} <span className="font-mono" dir="ltr">{APP_BUILD}</span></span>
+        <AppUpdateCard compact />
       </footer>
     </div>
   );

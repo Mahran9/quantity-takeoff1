@@ -5,6 +5,9 @@ import { t as tr, getLang, setLang } from "../i18n";
 
 declare const __APP_BUILD__: string;
 export const APP_BUILD = typeof __APP_BUILD__ === "string" ? __APP_BUILD__ : "dev";
+declare const __APP_VERSION__: string;
+/** The app's version (package.json), shown with the build and compared with the deployed one. */
+export const APP_VERSION = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "0.0.0";
 
 /** «الرئيسية» is the list of projects ("projects"); opening one shows its folder ("home") inside «الرئيسية».
  *  sheets, items, contract and phases are screens of the open project, reached from its folder on «الرئيسية».
@@ -79,7 +82,7 @@ export const SideNav: React.FC<SideProps> = ({ tab, onTab, counts, projectName, 
     </div>
     <div className="mt-auto flex items-center justify-between px-1">
       <div className="flex items-center gap-2"><ThemeToggle /><LangToggle /></div>
-      <span className="text-[10px] font-mono text-slate-400" dir="ltr">{APP_BUILD}</span>
+      <span className="text-end text-[10px] font-mono leading-4 text-slate-400" dir="ltr"><b className="text-slate-600">v{APP_VERSION}</b><br />{APP_BUILD}</span>
     </div>
   </aside>
 );

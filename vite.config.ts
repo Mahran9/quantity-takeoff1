@@ -11,15 +11,30 @@ const PDFJS_VERSION = JSON.parse(readFileSync(path.resolve(__dirname, 'node_modu
 const BUILD_ID =
   (process.env.WORKERS_CI_COMMIT_SHA || process.env.GITHUB_SHA || process.env.CF_PAGES_COMMIT_SHA || '').slice(0, 7) || 'dev';
 const BUILD_DATE = new Date().toISOString().slice(0, 10);
+const APP_VERSION = JSON.parse(readFileSync(path.resolve(__dirname, 'package.json'), 'utf8')).version as string;
+
+/**
+ * version.json next to index.html: the running app compares its own version with the deployed one and offers the
+ * update. It is a .json file, so the service worker does not keep it (globPatterns) and the check always asks the server.
+ */
+const versionFile = () => ({
+  name: 'qto-version-file',
+  apply: 'build' as const,
+  generateBundle(this: { emitFile: (f: { type: 'asset'; fileName: string; source: string }) => void }) {
+    this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ version: APP_VERSION, build: BUILD_ID, date: BUILD_DATE }) });
+  },
+});
 
 export default defineConfig(() => {
   return {
     define: {
       __APP_BUILD__: JSON.stringify(`${BUILD_DATE} · ${BUILD_ID}`),
+      __APP_VERSION__: JSON.stringify(APP_VERSION),
     },
     plugins: [
       react(),
       tailwindcss(),
+      versionFile(),
       VitePWA({
         registerType: 'autoUpdate',
         injectRegister: 'auto',

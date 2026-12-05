@@ -17,6 +17,13 @@ const VOLUME_WORK = /خرسان|صبة|نظافة|concrete|blinding/i;
  * The unit a line should be priced in, when its own unit looks wrong: the price list has this item in another unit
  * (a «جدار بلوك» measured in م.ط but priced per م²), or the kind of work is priced by area or volume. Null: unit fine.
  */
+/** The units the price list has this item in (matched by name, as pricing does); empty when it is not in the list. */
+export function listUnits(description: string, book?: PriceBook): string[] {
+  if (!book?.entries?.length) return [];
+  const core = coreName(description).toLowerCase();
+  return [...new Set(book.entries.filter((e) => coreName(e.name).toLowerCase() === core || (e.nameEn && coreName(e.nameEn).toLowerCase() === core)).map((e) => e.unit.trim()))];
+}
+
 export function unitAdvice(item: Pick<TakeoffItem, "description" | "category" | "unit" | "id">, book?: PriceBook): string | null {
   if (isLaborItem(item as TakeoffItem)) return null;
   const u = (item.unit || "").trim();
@@ -104,7 +111,7 @@ export interface SheetExportPlan {
   priced: number;
   value: number;
   /** New lines whose unit should be checked before pricing (the advice is also written on the line). */
-  unitWarnings: { item: TakeoffItem; expected: string }[];
+  unitWarnings: { item: TakeoffItem; expected: string; fromList: boolean }[];
   /** New lines that may repeat another measurement or a line already in the table (exported, with a note on the line). */
   dupWarnings: { item: TakeoffItem; reason: string }[];
 }
@@ -139,7 +146,7 @@ export function planSheetExport(sheet: BlueprintSheet, items: TakeoffItem[], at?
   plan.add = plan.add.map((i) => {
     const exp = unitAdvice(i, book);
     if (!exp) return i;
-    plan.unitWarnings.push({ item: i, expected: exp });
+    plan.unitWarnings.push({ item: i, expected: exp, fromList: listUnits(i.description, book).length > 0 });
     return { ...i, reviewFlags: [...(i.reviewFlags || []), unitNote(i.unit, exp)] };
   });
   plan.dupWarnings = plan.dupWarnings.map((d) => ({ ...d, item: plan.add.find((i) => i.id === d.item.id) || d.item }));

@@ -1496,7 +1496,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
           const rows = pins.map((pin) => {
             const item = plan?.add.find((i) => i.sourceDetails?.pinId === pin.id);
             const held = plan?.blocked.find((b) => b.pin.id === pin.id)?.reason;
-            return { pin, done: isPinExported(pin, sheet, sheetItems), why: held || pinBlockReason(pin, sheet), price: item?.unitPrice || 0, unitWarn: plan?.unitWarnings.find((w) => w.item.id === item?.id)?.expected, dupWarn: plan?.dupWarnings.find((w) => w.item.id === item?.id)?.reason };
+            return { pin, done: isPinExported(pin, sheet, sheetItems), why: held || pinBlockReason(pin, sheet), price: item?.unitPrice || 0, unitWarn: plan?.unitWarnings.find((w) => w.item.id === item?.id)?.expected, inList: !!plan?.unitWarnings.find((w) => w.item.id === item?.id)?.fromList, dupWarn: plan?.dupWarnings.find((w) => w.item.id === item?.id)?.reason };
           });
           const ready = rows.filter((r) => !r.done && !r.why).length;
           const res = exportResult?.plan;
@@ -1510,7 +1510,10 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
                 </div>
                 <div className="border-b border-slate-200 px-4 py-2 text-[12.5px] text-slate-600 space-y-0.5">
                   <div><b className="text-slate-800">{tr("اللوحة:")}</b> <span className="font-mono">{sheet.code}</span> — {td(sheet.title)}{sheet.pdfPageNumber ? ` · ${tr("صفحة {0}", [sheet.pdfPageNumber])}` : ""}</div>
-                  <div className={isCalibrated(scaleStatus(sheet)) ? "" : "font-bold text-amber-800"}><b className="text-slate-800">{tr("المقياس:")}</b> {scaleText(sheet)}</div>
+                  <div className="flex items-center gap-1.5"><b className="text-slate-800">{tr("المقياس:")}</b>
+                    <span className={`rounded-md px-1.5 py-0.5 text-[11.5px] font-bold ${isCalibrated(scaleStatus(sheet)) ? "bg-teal-600 text-white" : "bg-amber-500 text-slate-900"}`}>{isCalibrated(scaleStatus(sheet)) ? tr("معاير") : tr("غير معاير")}</span>
+                    <span>{scaleText(sheet)}</span>
+                  </div>
                 </div>
                 <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
                   {rows.length === 0 && <p className="p-3 text-[13px] text-slate-500">{tr("لا قياسات على هذه اللوحة بعد: قِس بأدوات «مسافة» و«مساحة» و«عدّ» أو أدوات الحصر الذكي ثم صدّرها.")}</p>}
@@ -1522,14 +1525,24 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
                     </div>
                   )).flatMap((el, k) => {
                     const r = rows[k];
-                    if (r.done || r.why || (!r.unitWarn && !r.price && !r.dupWarn)) return [el];
-                    return [el, <div key={`${r.pin.id}-i`} className="-mt-1 mb-1 flex flex-wrap gap-x-3 px-2 text-[11.5px]">
-                      {r.price > 0 && <span className="text-slate-500">{tr("سعر الوحدة من القائمة: {0}", [fmt2(r.price)])}</span>}
-                      {r.unitWarn && <span className="font-bold text-amber-800">{tr("راجع الوحدة: يُسعّر عادة بـ {0}", [r.unitWarn.split(" / ").map(td).join(" / ")])}</span>}
-                      {r.dupWarn && <span className="font-bold text-amber-800">{r.dupWarn}</span>}
+                    if (r.done || r.why) return [el];
+                    // Three plain checks per new line: scale, unit, price list. Teal is fine, amber needs a look.
+                    const chip = (ok: boolean | null, text: string) =>
+                      <span className={`rounded-md border px-1.5 py-0.5 font-bold ${ok === null ? "border-slate-300 text-slate-600" : ok ? "border-teal-300 text-teal-800" : "border-amber-400 bg-amber-50 text-amber-900"}`}>{text}</span>;
+                    const want = r.unitWarn?.split(" / ").map(td).join(" / ");
+                    return [el, <div key={`${r.pin.id}-i`} className="-mt-0.5 mb-1.5 flex flex-wrap gap-1.5 px-2 text-[11px]">
+                      {r.pin.type === "count" ? chip(null, tr("عدّ: لا يحتاج مقياساً")) : chip(true, tr("معاير"))}
+                      {r.unitWarn ? chip(false, tr("الوحدة {0} ← يُسعّر بـ {1}", [td(r.pin.unit), want!])) : chip(true, tr("الوحدة {0} ✓", [td(r.pin.unit)]))}
+                      {r.price > 0 ? chip(true, tr("في قائمة الأسعار: {0}", [fmt2(r.price)])) : r.inList ? chip(false, tr("القائمة تسعّره بـ {0}", [want!])) : chip(null, tr("ليس في قائمة الأسعار"))}
+                      {r.dupWarn && chip(false, tr("قد يكون مكرراً"))}
                     </div>];
                   })}
                 </div>
+                {!exportResult && plan && ready > 0 && (
+                  <p className="mx-3 mb-2 text-[12px] font-bold text-slate-600">
+                    {tr("جديد {0} · في قائمة الأسعار {1} · وحدة تحتاج مراجعة {2} · قد تكون مكررة {3} · موقوفة {4}", [ready, plan.priced, plan.unitWarnings.length, plan.dupWarnings.length, plan.blocked.length])}
+                  </p>
+                )}
                 {!exportResult && plan && (plan.unitWarnings.length > 0 || plan.dupWarnings.length > 0 || rows.some((r) => r.why)) && (
                   <p className="mx-3 mb-2 rounded-lg border border-amber-300 bg-amber-50 p-2 text-[12px] font-bold leading-5 text-amber-900" role="alert">
                     {[rows.some((r) => r.why) ? tr("القياسات الموقوفة لا تدخل الحصر حتى تُعاير اللوحة وتُعاد.") : "", plan.unitWarnings.length ? tr("{0} بند ستدخل الحصر بملاحظة «راجع الوحدة»: راجعها قبل الاعتماد والتسعير.", [plan.unitWarnings.length]) : "", plan.dupWarnings.length ? tr("{0} بند قد يكون مكرراً: سيدخل بملاحظة لتراجعه.", [plan.dupWarnings.length]) : "", plan.blocked.some((b) => b.reason === tr("مكرر: نفس القياس في نفس المكان")) ? tr("القياسات المكررة في نفس المكان لا تُصدَّر.") : ""].filter(Boolean).join(" ")}

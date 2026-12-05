@@ -1267,7 +1267,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
       )}
 
       {unscaledPage && scaleState === "none" && (
-        <div className="border-b border-amber-300 bg-amber-50 px-3 py-1.5 flex flex-wrap items-center gap-2 text-[12.5px] font-bold text-amber-900 z-10" role="alert">
+        <div className="qto-note-warn border-x-0 border-t-0 px-3 py-1.5 flex flex-wrap items-center gap-2 text-[12.5px] font-bold z-10" role="alert">
           <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
           <span className="min-w-0 flex-1">{tr("هذه الصفحة بلا مقياس واضح (منظور أو جدول): الأطوال والمساحات عليها ليست حقيقية حتى تعايرها.")}</span>
           {sib && canRatio && (
@@ -1487,7 +1487,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
         )}
 
         {note && (
-          <div className="keep-dark absolute top-14 start-2 end-2 sm:end-auto sm:max-w-md z-40 rounded-xl px-3 py-2 text-[13px] font-bold shadow-xl" style={{ background: "rgba(15, 23, 42, 0.94)", color: "#f8fafc" }} dir={dir()} role="status">{note}</div>
+          <div className="keep-dark absolute top-14 start-2 end-2 sm:end-auto sm:max-w-md z-40 rounded-xl px-3 py-2 text-[13px] font-bold shadow-xl" style={{ background: "var(--ink)", color: "var(--surface)" }} dir={dir()} role="status">{note}</div>
         )}
 
         {exportOpen && (() => {
@@ -1511,7 +1511,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
                 <div className="border-b border-slate-200 px-4 py-2 text-[12.5px] text-slate-600 space-y-0.5">
                   <div><b className="text-slate-800">{tr("اللوحة:")}</b> <span className="font-mono">{sheet.code}</span> — {td(sheet.title)}{sheet.pdfPageNumber ? ` · ${tr("صفحة {0}", [sheet.pdfPageNumber])}` : ""}</div>
                   <div className="flex items-center gap-1.5"><b className="text-slate-800">{tr("المقياس:")}</b>
-                    <span className={`rounded-md px-1.5 py-0.5 text-[11.5px] font-bold ${isCalibrated(scaleStatus(sheet)) ? "bg-teal-600 text-white" : "bg-amber-500 text-slate-900"}`}>{isCalibrated(scaleStatus(sheet)) ? tr("معاير") : tr("غير معاير")}</span>
+                    <span className={`qto-chip text-[11.5px] ${isCalibrated(scaleStatus(sheet)) ? "qto-chip-solid" : "qto-chip-solid-warn"}`}>{isCalibrated(scaleStatus(sheet)) ? tr("معاير") : tr("غير معاير")}</span>
                     <span>{scaleText(sheet)}</span>
                   </div>
                 </div>
@@ -1521,14 +1521,14 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
                     <div key={pin.id} className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-[13px]">
                       <span className="min-w-0 flex-1 truncate font-bold text-slate-800">{td(pin.label)}</span>
                       <span className="shrink-0 font-mono text-slate-700" dir="ltr">{fmt2(pin.calculatedValue)} {td(pin.unit)}</span>
-                      <span className={`shrink-0 rounded px-1.5 text-[11px] font-bold ${done ? "border border-teal-300 text-teal-800" : why ? "border border-amber-400 text-amber-800" : "bg-teal-600 text-white"}`}>{done ? tr("في الجدول") : why || tr("جديد")}</span>
+                      <span className={`qto-chip shrink-0 text-[11px] ${done ? "qto-chip-ok" : why ? "qto-chip-warn" : "qto-chip-solid"}`}>{done ? tr("في الجدول") : why || tr("جديد")}</span>
                     </div>
                   )).flatMap((el, k) => {
                     const r = rows[k];
                     if (r.done || r.why) return [el];
                     // Three plain checks per new line: scale, unit, price list. Teal is fine, amber needs a look.
                     const chip = (ok: boolean | null, text: string) =>
-                      <span className={`rounded-md border px-1.5 py-0.5 font-bold ${ok === null ? "border-slate-300 text-slate-600" : ok ? "border-teal-300 text-teal-800" : "border-amber-400 bg-amber-50 text-amber-900"}`}>{text}</span>;
+                      <span className={`qto-chip ${ok === null ? "" : ok ? "qto-chip-ok" : "qto-chip-warn"}`}>{text}</span>;
                     const want = r.unitWarn?.split(" / ").map(td).join(" / ");
                     return [el, <div key={`${r.pin.id}-i`} className="-mt-0.5 mb-1.5 flex flex-wrap gap-1.5 px-2 text-[11px]">
                       {r.pin.type === "count" ? chip(null, tr("عدّ: لا يحتاج مقياساً")) : chip(true, tr("معاير"))}
@@ -1544,12 +1544,12 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
                   </p>
                 )}
                 {!exportResult && plan && (plan.unitWarnings.length > 0 || plan.dupWarnings.length > 0 || rows.some((r) => r.why)) && (
-                  <p className="mx-3 mb-2 rounded-lg border border-amber-300 bg-amber-50 p-2 text-[12px] font-bold leading-5 text-amber-900" role="alert">
+                  <p className="qto-note-warn mx-3 mb-2 rounded-lg p-2 text-[12px] font-bold leading-5" role="alert">
                     {[rows.some((r) => r.why) ? tr("القياسات الموقوفة لا تدخل الحصر حتى تُعاير اللوحة وتُعاد.") : "", plan.unitWarnings.length ? tr("{0} بند ستدخل الحصر بملاحظة «راجع الوحدة»: راجعها قبل الاعتماد والتسعير.", [plan.unitWarnings.length]) : "", plan.dupWarnings.length ? tr("{0} بند قد يكون مكرراً: سيدخل بملاحظة لتراجعه.", [plan.dupWarnings.length]) : "", plan.blocked.some((b) => b.reason === tr("مكرر: نفس القياس في نفس المكان")) ? tr("القياسات المكررة في نفس المكان لا تُصدَّر.") : ""].filter(Boolean).join(" ")}
                   </p>
                 )}
                 {exportResult && (
-                  <div className="mx-3 mb-2 rounded-xl border border-teal-300 bg-teal-50 p-3 text-teal-900" role="status">
+                  <div className="qto-note-ok mx-3 mb-2 rounded-xl p-3" role="status">
                     <div className="text-[13.5px] font-extrabold">{res && res.add.length ? tr("تم التصدير إلى جدول الحصر") : tr("لم يُضف شيء")}</div>
                     {res ? (
                       <div className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1 text-[12.5px]">
@@ -1650,7 +1650,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
                     <div className="text-end text-[12px] font-bold text-slate-500">{tr("المحيط {0} م", [fmt2(polygonPerimeter(draft.points, metersPerPixel))])}</div>
                   )}
                   {blocked && (
-                    <button onClick={() => { setDraft(null); setActivePoints([]); setToolMode("calibrate"); }} className="mt-1.5 w-full rounded-lg border border-amber-400 bg-amber-50 p-2 text-start text-[12.5px] font-bold leading-5 text-amber-900">
+                    <button onClick={() => { setDraft(null); setActivePoints([]); setToolMode("calibrate"); }} className="qto-note-warn mt-1.5 w-full rounded-lg p-2 text-start text-[12.5px] font-bold leading-5">
                       {tr("المقياس غير معاير: لا يُضاف طول أو مساحة للجدول قبل المعايرة حتى لا تدخل كمية خاطئة. اضغط هنا للمعايرة.")}
                     </button>
                   )}

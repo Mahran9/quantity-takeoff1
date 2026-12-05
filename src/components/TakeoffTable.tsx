@@ -42,11 +42,11 @@ const DrawingChips: React.FC<{ item: TakeoffItem }> = ({ item }) => {
   const legacy = d?.pinId && d.calibrated === undefined && item.dimensionType !== "count" ? /[:：]s*([^:：]+)$/.exec(item.notes || "")?.[1]?.trim() : undefined;
   return (
     <>
-      {legacy && <span className="px-1.5 rounded border border-teal-300 text-teal-800 font-bold">{t("معاير — {0}", [td(legacy)])}</span>}
-      {d?.calibrated === true && <span className="px-1.5 rounded border border-teal-300 text-teal-800 font-bold">{t("معاير — {0}", [d.scale || ""])}</span>}
-      {d?.calibrated === false && <span className="px-1.5 rounded border border-amber-400 text-amber-800 font-bold">{t("غير معاير")}</span>}
-      {d?.calibrated === undefined && item.dimensionType === "count" && d?.pinId && <span className="px-1.5 rounded border border-slate-300 text-slate-600">{t("عدّ من المخطط")}</span>}
-      {flags.map((f) => <span key={f} className="px-1.5 rounded border border-amber-400 bg-amber-50 text-amber-900 font-bold" title={td(f)}>⚠ {td(f).slice(0, 70)}</span>)}
+      {legacy && <span className="qto-chip qto-chip-ok">{t("معاير — {0}", [td(legacy)])}</span>}
+      {d?.calibrated === true && <span className="qto-chip qto-chip-ok">{t("معاير — {0}", [d.scale || ""])}</span>}
+      {d?.calibrated === false && <span className="qto-chip qto-chip-warn">{t("غير معاير")}</span>}
+      {d?.calibrated === undefined && item.dimensionType === "count" && d?.pinId && <span className="qto-chip">{t("عدّ من المخطط")}</span>}
+      {flags.map((f) => <span key={f} className="qto-chip qto-chip-warn" title={td(f)}>⚠ {td(f).slice(0, 70)}</span>)}
     </>
   );
 };
@@ -122,12 +122,12 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
   const money2 = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   const STATUS_META: Record<ReviewStatus, { label: string; cls: string }> = {
-    draft: { label: t("مسودة"), cls: "bg-slate-100 text-slate-700 border-slate-300" },
-    extracted: { label: t("مستخرج"), cls: "bg-cyan-50 text-cyan-800 border-cyan-300" },
-    needs_review: { label: t("يحتاج مراجعة"), cls: "bg-amber-50 text-amber-800 border-amber-300" },
-    reviewed: { label: t("تمت مراجعته"), cls: "bg-blue-50 text-blue-800 border-blue-300" },
-    approved: { label: t("معتمد ✓"), cls: "bg-emerald-50 text-emerald-800 border-emerald-300" },
-    rejected: { label: t("مرفوض"), cls: "bg-rose-50 text-rose-700 border-rose-300" },
+    draft: { label: t("مسودة"), cls: "qto-chip" },
+    extracted: { label: t("مستخرج"), cls: "qto-chip" },
+    needs_review: { label: t("يحتاج مراجعة"), cls: "qto-chip qto-chip-warn" },
+    reviewed: { label: t("تمت مراجعته"), cls: "qto-chip qto-chip-ok" },
+    approved: { label: t("معتمد ✓"), cls: "qto-chip qto-chip-solid" },
+    rejected: { label: t("مرفوض"), cls: "qto-chip qto-chip-bad" },
   };
 
   const getEffectiveStatus = (item: TakeoffItem): ReviewStatus => {

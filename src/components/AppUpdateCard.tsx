@@ -79,7 +79,7 @@ export const AppUpdateCard: React.FC<{ compact?: boolean }> = ({ compact }) => {
     );
   }
   return (
-    <section className={`rounded-2xl border p-3.5 ${state === "newer" ? "border-amber-400 bg-amber-50" : "border-slate-200"}`} aria-label={t("إصدار التطبيق")}>
+    <section className={`rounded-2xl border p-3.5 ${state === "newer" ? "qto-note-warn" : "border-slate-200"}`} aria-label={t("إصدار التطبيق")}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="text-[15px] font-extrabold text-slate-900">{t("الإصدار")} <span className="font-mono" dir="ltr">{APP_VERSION}</span></div>

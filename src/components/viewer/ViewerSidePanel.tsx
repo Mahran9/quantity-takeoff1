@@ -121,7 +121,7 @@ export const ViewerSidePanel: React.FC<Props> = (p) => {
               </div>
               <p className={`mt-1.5 text-[11.5px] font-bold ${ok ? "text-slate-500" : "text-amber-800"}`}>{t("المقياس: {0}", [scaleText(sheet)])}</p>
               {looksUnscaled(sheet) && (
-                <p className="mt-1 rounded-lg border border-amber-300 bg-amber-50 p-2 text-[11.5px] font-bold leading-5 text-amber-900">
+                <p className="qto-note-warn mt-1 rounded-lg p-2 text-[11.5px] font-bold leading-5">
                   {t("هذه الصفحة بلا مقياس واضح (منظور أو جدول): الأطوال والمساحات عليها ليست حقيقية. عايرها بنقطتين أو بمقياس 1:N قبل القياس.")}
                 </p>
               )}

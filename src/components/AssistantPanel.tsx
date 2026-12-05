@@ -157,7 +157,7 @@ export const AssistantPanel: React.FC<Props> = ({ project, openSheetId, book, on
       </button>}
       {open && (
         <BottomSheet label={t("المساعد الخاص")} onClose={() => setOpen(false)} wide>
-          <p className="mb-3 flex items-start gap-2 rounded-xl bg-teal-50 p-3 text-[13px] font-semibold text-teal-900">
+          <p className="qto-note-ok mb-3 flex items-start gap-2 rounded-xl p-3 text-[13px] font-semibold">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             {t("يعمل على جهازك فقط: لا يُرسل سؤالك ولا مشروعك لأي جهة، بلا رسوم ولا حساب. يقرأ المخطط المفتوح والحصر ويقترح، ولا يغيّر شيئاً إلا بزر تضغطه أنت.")}
           </p>
@@ -186,7 +186,7 @@ export const AssistantPanel: React.FC<Props> = ({ project, openSheetId, book, on
           {stage === "checking" && <p className="text-sm text-slate-600">{t("جارٍ فحص الجهاز…")}</p>}
 
           {stage === "unsupported" && (
-            <p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm font-semibold text-amber-900">
+            <p className="qto-note-warn rounded-xl p-3 text-sm font-semibold">
               {t("هذا المتصفح لا يدعم تشغيل النموذج على معالج الرسوميات (WebGPU). افتح التطبيق في Chrome أو Edge حديث على الكمبيوتر أو على جوال أندرويد حديث.")}
             </p>
           )}
@@ -211,8 +211,8 @@ export const AssistantPanel: React.FC<Props> = ({ project, openSheetId, book, on
           {stage === "error" && (() => {
             const e = agentErrorText(err);
             return (
-              <div className="rounded-xl border border-amber-400 bg-amber-50 p-3" role="alert">
-                <p className="text-sm font-extrabold text-amber-900">{e.title}</p>
+              <div className="qto-note-warn rounded-xl p-3" role="alert">
+                <p className="text-sm font-extrabold">{e.title}</p>
                 <p className="mt-1 text-[12.5px] leading-5 text-amber-900">{e.hint}</p>
                 <p className="mt-1 text-[12.5px] font-bold leading-5 text-teal-800">{t("أدوات المراجعة أعلاه تعمل الآن بدون النموذج.")}</p>
                 <div className="mt-2 flex items-center gap-3">
@@ -277,7 +277,7 @@ const Bubble: React.FC<{ m: Msg; onConfirm: () => void; canAct: boolean; pending
           ? <button onClick={() => setAsking(true)} className="mt-2 flex h-10 w-full items-center justify-center rounded-xl border border-teal-600 text-[13px] font-bold text-teal-800">
               {m.action.kind === "export" ? t("ترحيل {0} بند إلى جدول الحصر", [m.action.count]) : m.action.kind === "price" ? t("تسعير {0} بند من قائمة الأسعار", [m.action.count]) : t("اعتماد {0} بند", [m.action.count])}…
             </button>
-          : <div className="mt-2 rounded-xl border border-amber-400 bg-amber-50 p-2.5" role="alertdialog" aria-label={t("تأكيد التغيير")}>
+          : <div className="qto-note-warn mt-2 rounded-xl p-2.5" role="alertdialog" aria-label={t("تأكيد التغيير")}>
               <p className="text-[12.5px] font-bold leading-5 text-amber-900">{changeText(m.action)} {t("يمكن التراجع بزر التراجع. هل تؤكد؟")}</p>
               <div className="mt-2 grid grid-cols-[1fr_auto] gap-2">
                 <button onClick={() => { setAsking(false); onConfirm(); }} className="qto-cta h-10 rounded-xl text-[13px]">{t("نعم، نفّذ")}</button>

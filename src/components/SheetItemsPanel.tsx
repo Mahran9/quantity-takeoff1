@@ -26,9 +26,9 @@ type Filter = "all" | "review" | "approved" | "rejected";
 
 /** Status in words with its own tone, never colour alone. */
 export const StatusTag: React.FC<{ item: TakeoffItem }> = ({ item }) =>
-  isRejected(item) ? <span className="rounded border border-rose-300 bg-rose-50 px-1.5 text-[11px] font-bold text-rose-800">{t("مرفوض")}</span>
-  : isApproved(item) ? <span className="rounded border border-teal-300 bg-teal-50 px-1.5 text-[11px] font-bold text-teal-800">{t("معتمد")}</span>
-  : <span className="rounded border border-amber-300 bg-amber-50 px-1.5 text-[11px] font-bold text-amber-800">{t("قيد المراجعة")}</span>;
+  isRejected(item) ? <span className="qto-chip qto-chip-bad text-[11px]">{t("مرفوض")}</span>
+  : isApproved(item) ? <span className="qto-chip qto-chip-ok text-[11px]">{t("معتمد")}</span>
+  : <span className="qto-chip qto-chip-warn text-[11px]">{t("قيد المراجعة")}</span>;
 
 /** «المصدر: اللوحة S-02، صفحة 4» */
 export const sourceLine = (i: TakeoffItem) =>

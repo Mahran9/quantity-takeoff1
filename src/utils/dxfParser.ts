@@ -2200,7 +2200,7 @@ export function renderDxfToCanvas(
 }
 
 /** Model-space background of the dark (CAD) view. */
-export const DXF_DARK_BG = "#1b1f24";
+export const DXF_DARK_BG = "#1c1c1b";
 
 /** A layer's colour: the file's own on the dark model space (black lines turn white), darkened on paper. */
 export function getLayerColor(layerName: string, layers: DxfLayerInfo[], dark = false): string {

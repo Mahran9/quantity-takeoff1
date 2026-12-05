@@ -3,6 +3,10 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { readFileSync } from 'fs';
+
+/** The PDF.js worker keeps one name per PDF.js version (not a content hash), as a .js file every server sends as JavaScript. */
+const PDFJS_VERSION = JSON.parse(readFileSync(path.resolve(__dirname, 'node_modules/pdfjs-dist/package.json'), 'utf8')).version as string;
 
 const BUILD_ID =
   (process.env.WORKERS_CI_COMMIT_SHA || process.env.GITHUB_SHA || process.env.CF_PAGES_COMMIT_SHA || '').slice(0, 7) || 'dev';
@@ -77,7 +81,11 @@ export default defineConfig(() => {
     // The assistant engine in its own chunk, named so the service worker can leave it out of the precache.
     build: {
       rollupOptions: {
-        output: { manualChunks: (id: string) => (id.includes("@mlc-ai/web-llm") ? "webllm" : undefined) },
+        output: {
+          manualChunks: (id: string) => (id.includes("@mlc-ai/web-llm") ? "webllm" : undefined),
+          assetFileNames: (info: { name?: string; names?: string[] }) =>
+            /pdf\.worker/.test(info.names?.[0] || info.name || '') ? `assets/pdf.worker-${PDFJS_VERSION}.js` : 'assets/[name]-[hash][extname]',
+        },
       },
     },
     resolve: {

@@ -9,8 +9,39 @@ import { buildPageGeometry, pageGeometryKey, saveGeometry } from "./sheetGeometr
 import { analyzePdfPaths, calibrateScale, extractTextScale, parseDimensionNumbers, placedNumbers, summarizePdfPage } from "./pdfPlan";
 import { readStrokePageInBrowser } from "./strokeOcr";
 
-// Bundle the matching PDF.js worker locally.
+// Bundle the matching PDF.js worker locally (named by pdf.js version as a .js file: see vite.config.ts).
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+
+/**
+ * Makes sure PDF.js can start its worker before a document is opened. PDF.js loads the worker file itself, and when that
+ * fails it says only «Setting up fake worker failed: Failed to fetch dynamically imported module …» — and it remembers
+ * the failure for the rest of the session. So the file is checked first:
+ * - served as JavaScript: PDF.js uses it in a background worker (the normal case);
+ * - missing (404) or answered with the app page instead (an old page or offline cache from an earlier deployment):
+ *   the offline cache is cleared and the page reloaded once, which loads the current version and its worker;
+ * - still not loadable (wrong file type from the server, no network for it): the same worker code, bundled with the
+ *   app as an ordinary chunk, runs on the page itself — slower on large files, but the PDF opens.
+ */
+let workerReady: Promise<void> | null = null;
+export function ensurePdfWorker(): Promise<void> {
+  if (typeof window === "undefined" || typeof fetch === "undefined") return Promise.resolve(); // scripts and tests set their own
+  if (!workerReady) workerReady = (async () => {
+    let ok = false, stale = false;
+    try {
+      const r = await fetch(pdfWorkerUrl, { cache: "no-cache" });
+      const type = r.headers.get("content-type") || "";
+      ok = r.ok && /javascript|ecmascript/i.test(type);
+      stale = r.status === 404 || /text\/html/i.test(type);
+    } catch {
+      /* offline and not cached, or a file:// page */
+    }
+    if (ok) return;
+    if (stale && (await recoverStaleBuild())) return new Promise<void>(() => undefined); // reloading
+    const worker = await importWithRecovery(() => import("pdfjs-dist/build/pdf.worker.min.mjs"));
+    (globalThis as unknown as { pdfjsWorker?: unknown }).pdfjsWorker = worker;
+  })();
+  return workerReady;
+}
 
 export interface PdfPageRenderResult {
   pageNumber: number;
@@ -32,6 +63,7 @@ export interface PdfPageRenderResult {
  */
 import { computeSafeRenderScale, flipArabicNumbers, unmirrorArabicNumbers } from "./pdfText";
 import { t as tr } from "../i18n";
+import { importWithRecovery, recoverStaleBuild } from "./lazyImport";
 export { computeSafeRenderScale };
 
 export async function renderPdfPage(
@@ -39,6 +71,7 @@ export async function renderPdfPage(
   pageNumber: number = 1,
   scale: number = 2.0
 ): Promise<PdfPageRenderResult> {
+  await ensurePdfWorker();
   const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(fileData.slice(0)) });
   const pdfDoc = await loadingTask.promise;
   try {
@@ -238,6 +271,7 @@ export { parsePdfEngineeringText } from "./pdfText";
 
 export async function getPdfPageCount(fileData: ArrayBuffer): Promise<number> {
   try {
+    await ensurePdfWorker();
     const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(fileData.slice(0)) });
     const pdfDoc = await loadingTask.promise;
     const n = pdfDoc.numPages;

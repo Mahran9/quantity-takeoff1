@@ -118,7 +118,26 @@ assert.equal(routeQuestion("review the quantities", st)?.tool, "review");
 console.log("pricing on export, unit checks and review tools ok");
 
 // Two equal walls measured now are two items: the old-pin match is only for measurements without a link
-const twin = sheet({ measurementPins: [pin("t1", "length", 4, "م.ط", { label: "جدار", linkedItemId: pinItemId({ id: "t1" }) }), pin("t2", "length", 4, "م.ط", { label: "جدار", linkedItemId: pinItemId({ id: "t2" }) })] });
+const twin = sheet({ measurementPins: [pin("t1", "length", 4, "م.ط", { label: "جدار", linkedItemId: pinItemId({ id: "t1" }) }), pin("t2", "length", 4, "م.ط", { label: "جدار", linkedItemId: pinItemId({ id: "t2" }), points: [{ x: 0.5, y: 0.6 }, { x: 0.6, y: 0.6 }] })] });
 const first = planSheetExport(twin, []).add.slice(0, 1);
 assert.equal(planSheetExport(twin, first).add.length, 1, "the second wall is still new");
 console.log("equal measurements stay separate ok");
+
+// 8.93: duplicates and the scale state on exported lines
+const P2 = [{ x: 0.1, y: 0.1 }, { x: 0.3, y: 0.1 }];
+const dupSheet = sheet({ measurementPins: [
+  pin("d1", "length", 6, "م.ط", { label: "ميدة", points: P2, linkedItemId: pinItemId({ id: "d1" }) }),
+  pin("d2", "length", 6, "م.ط", { label: "ميدة", points: P2.map((p) => ({ x: p.x + 0.001, y: p.y })), linkedItemId: pinItemId({ id: "d2" }) }),
+  pin("d3", "length", 6, "م.ط", { label: "ميدة", points: [{ x: 0.5, y: 0.5 }, { x: 0.7, y: 0.5 }], linkedItemId: pinItemId({ id: "d3" }) }),
+] });
+const dp = planSheetExport(dupSheet, []);
+assert.deepEqual(dp.add.map((i) => i.sourceDetails?.pinId), ["d1", "d3"], "the same measurement in the same place is held back");
+assert.equal(dp.blocked[0].pin.id, "d2");
+assert.equal(dp.dupWarnings.length, 1, "same name and value elsewhere: exported with a note");
+assert.ok(dp.add[1].reviewFlags?.length);
+assert.equal(dp.add[0].sourceDetails?.calibrated, true);
+assert.equal(dp.add[0].sourceDetails?.scale, "1:100");
+// a line of the same name and quantity from the auto takeoff is pointed out
+const auto: TakeoffItem = { ...dp.add[0], id: "auto-1", itemCode: "A-7", extractionSource: "pdf_vector", sourceDetails: {} };
+assert.ok(planSheetExport(dupSheet, [auto]).dupWarnings.some((d) => d.reason.includes("A-7")));
+console.log("duplicates and scale state on export ok");

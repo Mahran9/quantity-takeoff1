@@ -99,6 +99,9 @@ export interface TakeoffItem {
     marks?: string[];
     /** The measurement drawn in the viewer this item was made from (one item per measurement). */
     pinId?: string;
+    /** For a measured length or area: whether the sheet had a real scale, and that scale in words (shown on the line). */
+    calibrated?: boolean;
+    scale?: string;
   };
 }
 

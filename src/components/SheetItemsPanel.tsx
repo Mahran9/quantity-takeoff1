@@ -32,7 +32,8 @@ export const StatusTag: React.FC<{ item: TakeoffItem }> = ({ item }) =>
 
 /** «المصدر: اللوحة S-02، صفحة 4» */
 export const sourceLine = (i: TakeoffItem) =>
-  t("المصدر: اللوحة {0}{1}{2}", [i.sheetCode || "—", i.sourceDetails?.pageNumber ? t("، صفحة {0}", [i.sourceDetails.pageNumber]) : "", i.sourceDetails?.layer ? t("، الطبقة {0}", [i.sourceDetails.layer]) : ""]);
+  t("المصدر: اللوحة {0}{1}{2}", [i.sheetCode || "—", i.sourceDetails?.pageNumber ? t("، صفحة {0}", [i.sourceDetails.pageNumber]) : "", i.sourceDetails?.layer ? t("، الطبقة {0}", [i.sourceDetails.layer]) : ""]) +
+  (i.sourceDetails?.calibrated === true ? t("، معاير {0}", [i.sourceDetails.scale || ""]) : i.sourceDetails?.calibrated === false ? t("، غير معاير") : "");
 
 /** Sheets and their items beside the drawing: pick an item to see where it was measured, approve or reject it in place. */
 export const SheetItemsPanel: React.FC<Props> = ({ sheets, activeSheetId, onSelectSheet, allItems, focusedId, onSelect, onSetStatus, onDetails, className = "" }) => {

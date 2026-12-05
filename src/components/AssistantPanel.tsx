@@ -227,19 +227,34 @@ export const AssistantPanel: React.FC<Props> = ({ project, openSheetId, book, on
   );
 };
 
-/** One chat line; an assistant line may carry the export button, pressed once. */
-const Bubble: React.FC<{ m: Msg; onConfirm: () => void; canAct: boolean; pending?: boolean }> = ({ m, onConfirm, canAct, pending }) => (
+/** What a proposed change will do, in one sentence (shown before the second, confirming press). */
+function changeText(a: NonNullable<Msg["action"]>): string {
+  if (a.kind === "export") return t("سيُضاف {0} بند إلى جدول الحصر من اللوحة المفتوحة، مسعّرة من قائمة الأسعار حيث وُجد السعر.", [a.count]);
+  if (a.kind === "price") return t("سيُكتب سعر الوحدة لـ {0} بند بلا سعر من قائمة الأسعار. البنود المسعّرة لا تتغير.", [a.count]);
+  return t("ستتغير حالة {0} بند إلى «معتمد».", [a.count]);
+}
+
+/** One chat line; a proposed change takes two presses: the first shows exactly what changes, the second does it. */
+const Bubble: React.FC<{ m: Msg; onConfirm: () => void; canAct: boolean; pending?: boolean }> = ({ m, onConfirm, canAct, pending }) => {
+  const [asking, setAsking] = useState(false);
+  return (
   <div className={`whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm ${m.role === "user" ? "ms-8 bg-teal-600 text-white" : "me-8 bg-slate-100 text-slate-900"}`}>
     {m.text || (pending ? "…" : "")}
     {m.action && canAct && (
       m.done
         ? <div className="mt-2 flex items-center gap-1 text-[12.5px] font-bold text-teal-800"><CheckCircle2 className="h-4 w-4" />{t("تم")}</div>
-        : <div className="mt-2">
-            <p className="mb-1.5 text-[12px] font-bold text-amber-800">{t("هذا يغيّر بيانات المشروع (يمكن التراجع). اضغط للتأكيد:")}</p>
-            <button onClick={onConfirm} className="qto-cta flex h-10 w-full items-center justify-center rounded-xl text-[13px]">
-              {m.action.kind === "export" ? t("ترحيل {0} بند إلى جدول الحصر", [m.action.count]) : m.action.kind === "price" ? t("تسعير {0} بند من قائمة الأسعار", [m.action.count]) : t("اعتماد {0} بند", [m.action.count])}
+        : !asking
+          ? <button onClick={() => setAsking(true)} className="mt-2 flex h-10 w-full items-center justify-center rounded-xl border border-teal-600 text-[13px] font-bold text-teal-800">
+              {m.action.kind === "export" ? t("ترحيل {0} بند إلى جدول الحصر", [m.action.count]) : m.action.kind === "price" ? t("تسعير {0} بند من قائمة الأسعار", [m.action.count]) : t("اعتماد {0} بند", [m.action.count])}…
             </button>
-          </div>
+          : <div className="mt-2 rounded-xl border border-amber-400 bg-amber-50 p-2.5" role="alertdialog" aria-label={t("تأكيد التغيير")}>
+              <p className="text-[12.5px] font-bold leading-5 text-amber-900">{changeText(m.action)} {t("يمكن التراجع بزر التراجع. هل تؤكد؟")}</p>
+              <div className="mt-2 grid grid-cols-[1fr_auto] gap-2">
+                <button onClick={() => { setAsking(false); onConfirm(); }} className="qto-cta h-10 rounded-xl text-[13px]">{t("نعم، نفّذ")}</button>
+                <button onClick={() => setAsking(false)} className="h-10 rounded-xl border border-slate-300 px-4 text-[13px] font-bold text-slate-700">{t("إلغاء")}</button>
+              </div>
+            </div>
     )}
   </div>
-);
+  );
+};

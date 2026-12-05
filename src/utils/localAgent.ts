@@ -188,7 +188,7 @@ export async function askAgent(messages: ChatCompletionMessageParam[], onText: (
       await sub.remove();
     }
   }
-  const chunks = await e.chat.completions.create({ messages, stream: true, temperature: 0.2, top_p: 0.9, max_tokens: 700 });
+  const chunks = await e.chat.completions.create({ messages, stream: true, temperature: 0.2, top_p: 0.9, max_tokens: 400 });
   let out = "";
   for await (const c of chunks) {
     out += c.choices[0]?.delta?.content || "";

@@ -40,6 +40,8 @@ export interface ToolResult {
 }
 
 const n2 = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: 2 });
+/** Lists stay short: the first `n` lines, then how many more (the full list is in the viewer or the table). */
+const cap = (lines: string[], n: number) => (lines.length > n ? [...lines.slice(0, n), t("… و{0} أخرى", [lines.length - n])] : lines);
 const isDwg = (s: BlueprintSheet) => /\.dwg$/i.test(s.fileName || "");
 
 export function openSheet(st: AgentState): BlueprintSheet | undefined {
@@ -85,7 +87,7 @@ export function measuresTool(st: AgentState): ToolResult {
   for (const p of pins) byUnit.set(p.unit, (byUnit.get(p.unit) || 0) + (p.calculatedValue || 0));
   const lines = [
     t("قياسات اللوحة {0} ({1}) — المقياس: {2}", [s.code, pins.length, scaleText(s)]),
-    ...pins.slice(0, 40).map((p) => `• ${td(p.label)}: ${n2(p.calculatedValue)} ${td(p.unit)} — ${state(p.id)}`),
+    ...cap(pins.map((p) => `• ${td(p.label)}: ${n2(p.calculatedValue)} ${td(p.unit)} — ${state(p.id)}`), 10),
     t("المجموع حسب الوحدة: {0}", [[...byUnit].map(([u, q]) => `${n2(q)} ${td(u)}`).join("، ")]),
   ];
   return { tool: "measures", text: lines.join("\n"), ...(plan.add.length ? { action: { kind: "export" as const, sheetId: s.id, count: plan.add.length } } : {}) };
@@ -99,7 +101,7 @@ export function layersTool(st: AgentState): ToolResult {
   const top = [...L].sort((a, b) => (b.entityCount || 0) - (a.entityCount || 0)).slice(0, 25);
   return {
     tool: "layers",
-    text: [t("طبقات اللوحة {0} ({1}):", [s.code, L.length]), ...top.map((l) => `• ${l.name}: ${t("{0} عنصر", [l.entityCount])}${l.lineLength ? t("، أطوال {0}", [n2(l.lineLength)]) : ""}`), ...(L.length > 25 ? ["…"] : [])].join("\n"),
+    text: [t("طبقات اللوحة {0} ({1}):", [s.code, L.length]), ...top.slice(0, 15).map((l) => `• ${l.name}: ${t("{0} عنصر", [l.entityCount])}${l.lineLength ? t("، أطوال {0}", [n2(l.lineLength)]) : ""}`), ...(L.length > 25 ? ["…"] : [])].join("\n"),
   };
 }
 
@@ -116,7 +118,7 @@ export function checkTool(st: AgentState): ToolResult {
     const plan = planSheetExport(s, st.project.items, undefined, st.book);
     waiting += plan.add.length;
     held += plan.blocked.length;
-    for (const b of plan.blocked.slice(0, 5)) heldNames.push(`${s.code}: ${td(b.pin.label)} (${b.reason})`);
+    for (const b of plan.blocked.slice(0, 3)) heldNames.push(`${s.code}: ${td(b.pin.label)} (${b.reason})`);
   }
   if (waiting) out.push(t("قياسات لم تُرحّل إلى الحصر بعد: {0}. اضغط «تصدير الكميات من المخطط».", [waiting]));
   if (held) out.push(t("قياسات موقوفة لا تدخل الحصر ({0}): {1}", [held, heldNames.join("؛ ")]));
@@ -139,7 +141,8 @@ export function exportTool(st: AgentState): ToolResult {
   lines.push(plan.add.length ? t("جاهز للترحيل: {0} بند ({1}).", [plan.add.length, plan.byUnit.map((u) => `${n2(u.quantity)} ${td(u.unit)}`).join("، ")]) : t("لا قياسات جديدة للترحيل."));
   if (plan.already.length) lines.push(t("{0} في الجدول من قبل.", [plan.already.length]));
   if (plan.add.length && st.book) lines.push(t("مسعّر من قائمة الأسعار: {0} من {1}.", [plan.priced, plan.add.length]));
-  for (const w of plan.unitWarnings.slice(0, 8)) lines.push(`⚠ ${td(w.item.description)}: ${t("الوحدة {0}، يُسعّر عادة بـ {1}", [td(w.item.unit), w.expected.split(" / ").map(td).join(" / ")])}`);
+  if (plan.dupWarnings.length) lines.push(t("قد تكون مكررة: {0}.", [plan.dupWarnings.map((d) => td(d.item.description)).slice(0, 5).join("، ")]));
+  for (const w of plan.unitWarnings.slice(0, 5)) lines.push(`⚠ ${td(w.item.description)}: ${t("الوحدة {0}، يُسعّر عادة بـ {1}", [td(w.item.unit), w.expected.split(" / ").map(td).join(" / ")])}`);
   if (plan.blocked.length) lines.push(t("{0} موقوفة: {1}.", [plan.blocked.length, [...new Set(plan.blocked.map((b) => b.reason))].join("، ")]));
   return { tool: "export", text: lines.join("\n"), ...(plan.add.length ? { action: { kind: "export" as const, sheetId: s.id, count: plan.add.length } } : {}) };
 }
@@ -156,9 +159,9 @@ export function pricingTool(st: AgentState): ToolResult {
   const lines = [
     t("التسعير: {0} من {1} بند مسعّر، القيمة {2} {3} قبل الضريبة.", [priced.length, items.length, n2(value(priced)), cur]),
   ];
-  if (un.length) lines.push(t("بلا سعر ({0}): {1}", [un.length, un.slice(0, 12).map((i) => `[${i.itemCode}] ${td(i.description).slice(0, 40)}`).join("، ") + (un.length > 12 ? " …" : "")]));
+  if (un.length) lines.push(t("بلا سعر ({0}): {1}", [un.length, un.slice(0, 6).map((i) => `[${i.itemCode}] ${td(i.description).slice(0, 30)}`).join("، ") + (un.length > 6 ? " …" : "")]));
   const warn = items.map((i) => ({ i, exp: unitAdvice(i, st.book) })).filter((x) => x.exp);
-  for (const w of warn.slice(0, 10)) lines.push(`⚠ [${w.i.itemCode}] ${td(w.i.description).slice(0, 40)}: ${t("الوحدة {0}، يُسعّر عادة بـ {1}", [td(w.i.unit), w.exp!.split(" / ").map(td).join(" / ")])}`);
+  for (const w of warn.slice(0, 5)) lines.push(`⚠ [${w.i.itemCode}] ${td(w.i.description).slice(0, 40)}: ${t("الوحدة {0}، يُسعّر عادة بـ {1}", [td(w.i.unit), w.exp!.split(" / ").map(td).join(" / ")])}`);
   if (warn.length) lines.push(t("راجع وحدات هذه البنود قبل اعتماد أسعارها: لا أغيّرها بنفسي."));
   const fill = st.book ? applyBook(st.project.items, st.book, "empty").changed : 0;
   if (fill) lines.push(t("{0} بند بلا سعر لها سعر في قائمة الأسعار.", [fill]));
@@ -192,7 +195,7 @@ export function reviewTool(st: AgentState): ToolResult {
   }
   const pending = items.filter((i) => i.reviewStatus !== "approved" && !i.isVerified).length;
   const lines = [t("مراجعة الكميات: {0} بند لم يُعتمد بعد.", [pending])];
-  if (issues.length) lines.push(t("تحتاج نظرة قبل الاعتماد ({0}):", [issues.length]), ...issues.slice(0, 15).map((x) => `• ${x}`));
+  if (issues.length) lines.push(t("تحتاج نظرة قبل الاعتماد ({0}):", [issues.length]), ...cap(issues.map((x) => `• ${x}`), 6));
   if (safe.length) lines.push(t("{0} بند مقاس من لوحات معايرة بلا ملاحظات: يمكن اعتمادها.", [safe.length]));
   if (!issues.length && !safe.length) lines.push(t("لا ملاحظات على البنود غير المعتمدة؛ راجعها من جدول الكميات."));
   return { tool: "review", text: lines.join("\n"), ...(safe.length ? { action: { kind: "approve" as const, ids: safe, count: safe.length } } : {}) };

@@ -82,7 +82,11 @@ export function pinToItem(pin: MeasurementPin, sheet: BlueprintSheet, seq: numbe
     reviewStatus: "needs_review",
     sourceEvidence: evidence,
     notes: pin.type === "count" ? t("من العارض") : t("من العارض، المقياس: {0}", [scale]),
-    sourceDetails: { pinId: pin.id, ...(sheet.pdfPageNumber ? { pageNumber: sheet.pdfPageNumber } : {}) },
+    sourceDetails: {
+      pinId: pin.id,
+      ...(sheet.pdfPageNumber ? { pageNumber: sheet.pdfPageNumber } : {}),
+      ...(pin.type === "count" ? {} : { calibrated: isCalibrated(scaleStatus(sheet)) && pin.calibrated !== false, scale }),
+    },
     auditLog: [{ timestamp: at, action: t("ترحيل من المخطط"), newQty: pin.calculatedValue, status: "needs_review" }],
   };
 }
@@ -101,18 +105,35 @@ export interface SheetExportPlan {
   value: number;
   /** New lines whose unit should be checked before pricing (the advice is also written on the line). */
   unitWarnings: { item: TakeoffItem; expected: string }[];
+  /** New lines that may repeat another measurement or a line already in the table (exported, with a note on the line). */
+  dupWarnings: { item: TakeoffItem; reason: string }[];
 }
+
+const samePlace = (a: MeasurementPin, b: MeasurementPin) =>
+  a.type === b.type && a.points.length === b.points.length && a.points.every((p, i) => Math.abs(p.x - b.points[i].x) < 0.003 && Math.abs(p.y - b.points[i].y) < 0.003);
+const sameValue = (a: MeasurementPin, b: MeasurementPin) =>
+  a.unit === b.unit && Math.abs((a.calculatedValue || 0) - (b.calculatedValue || 0)) < 1e-6;
 
 /** What «تصدير الكميات من المخطط» would do on this sheet now. */
 export function planSheetExport(sheet: BlueprintSheet, items: TakeoffItem[], at?: string, book?: PriceBook): SheetExportPlan {
-  const plan: SheetExportPlan = { add: [], already: [], blocked: [], byUnit: [], priced: 0, value: 0, unitWarnings: [] };
+  const plan: SheetExportPlan = { add: [], already: [], blocked: [], byUnit: [], priced: 0, value: 0, unitWarnings: [], dupWarnings: [] };
   let seq = items.filter((i) => i.sheetId === sheet.id && i.extractionSource === "manual_pin").length;
-  for (const pin of sheet.measurementPins || []) {
-    if (isPinExported(pin, sheet, items)) { plan.already.push(pin); continue; }
-    const why = pinBlockReason(pin, sheet);
-    if (why) { plan.blocked.push({ pin, reason: why }); continue; }
-    plan.add.push(pinToItem(pin, sheet, ++seq, at));
-  }
+  const pins = sheet.measurementPins || [];
+  pins.forEach((pin, k) => {
+    if (isPinExported(pin, sheet, items)) { plan.already.push(pin); return; }
+    // The same measurement drawn twice in the same place is held back: it would count the quantity twice.
+    const twin = pins.slice(0, k).find((q) => samePlace(q, pin) && sameValue(q, pin));
+    const why = twin ? t("مكرر: نفس القياس في نفس المكان") : pinBlockReason(pin, sheet);
+    if (why) { plan.blocked.push({ pin, reason: why }); return; }
+    let item = pinToItem(pin, sheet, ++seq, at);
+    // Same name and value elsewhere on the sheet, or a line of the same name and quantity already in the table from
+    // another source (auto takeoff, typed): exported, with a note so the engineer checks it is not counted twice.
+    const alike = pins.slice(0, k).find((q) => q.label === pin.label && sameValue(q, pin));
+    const inTable = items.find((i) => i.sheetId === sheet.id && i.extractionSource !== "manual_pin" && i.description === pin.label && i.unit === pin.unit && Math.abs((i.quantity || 0) - pin.calculatedValue) < 1e-6);
+    const dup = alike ? t("قياس آخر في اللوحة بنفس الاسم والقيمة: تأكد أنه ليس مكرراً") : inTable ? t("في الجدول بند بنفس الاسم والكمية من مصدر آخر [{0}]: تأكد أنه ليس مكرراً", [inTable.itemCode]) : "";
+    if (dup) { item = { ...item, reviewFlags: [...(item.reviewFlags || []), dup] }; plan.dupWarnings.push({ item, reason: dup }); }
+    plan.add.push(item);
+  });
   // Price from the list the way the takeoff does (same matching), then mark lines whose unit needs a look.
   if (book && plan.add.length) plan.add = applyBook(plan.add, book, "empty").items;
   plan.add = plan.add.map((i) => {
@@ -121,6 +142,7 @@ export function planSheetExport(sheet: BlueprintSheet, items: TakeoffItem[], at?
     plan.unitWarnings.push({ item: i, expected: exp });
     return { ...i, reviewFlags: [...(i.reviewFlags || []), unitNote(i.unit, exp)] };
   });
+  plan.dupWarnings = plan.dupWarnings.map((d) => ({ ...d, item: plan.add.find((i) => i.id === d.item.id) || d.item }));
   for (const i of plan.add) if (i.unitPrice > 0) { plan.priced++; plan.value += i.totalPrice || i.unitPrice * i.quantity; }
   const m = new Map<string, { unit: string; quantity: number; count: number }>();
   for (const i of plan.add) {
@@ -145,6 +167,7 @@ export function exportMessage(plan: SheetExportPlan, sheet: BlueprintSheet): str
   }
   if (plan.add.length && plan.priced) parts.push(t("{0} منها مسعّرة من قائمة الأسعار.", [plan.priced]));
   if (plan.unitWarnings.length) parts.push(t("{0} تحتاج مراجعة الوحدة قبل التسعير.", [plan.unitWarnings.length]));
+  if (plan.dupWarnings.length) parts.push(t("{0} قد تكون مكررة: راجعها.", [plan.dupWarnings.length]));
   if (plan.already.length) parts.push(t("{0} في الجدول من قبل.", [plan.already.length]));
   if (plan.blocked.length) parts.push(t("{0} لم تُرحّل: {1}.", [plan.blocked.length, [...new Set(plan.blocked.map((b) => b.reason))].join("، ")]));
   return parts.join(" ");

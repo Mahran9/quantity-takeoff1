@@ -168,7 +168,8 @@ export function systemPrompt(): string {
         "Name the item codes in [brackets] you used. If the data does not hold the answer, say so plainly.",
         "The data also says what is open in the drawing viewer: the sheet, its scale, its measurements and whether each is already in the takeoff.",
         "You cannot change the project yourself. Changes happen only through the app's buttons the user presses (for example «Export quantities from drawing»). When something looks wrong (a sheet without a scale, a measurement not exported, a missing price, an item under review), say which button or step fixes it, briefly.",
-        "Answer in English, short and clear.",
+        "Be direct: at most 4 short lines or bullets, numbers copied from the data, no introduction and no repeating the question.",
+        "Answer in English.",
       ].join("\n")
     : [
         "أنت مساعد حصر الكميات داخل تطبيق المستخدم الخاص، وتعمل على جهازه.",
@@ -177,7 +178,8 @@ export function systemPrompt(): string {
         "اذكر رموز البنود التي اعتمدت عليها بين [أقواس]. إذا لم تكن الإجابة في البيانات فقل ذلك بوضوح.",
         "البيانات تذكر أيضاً ما هو مفتوح في عارض المخططات: اللوحة ومقياسها وقياساتها وهل رُحّل كل قياس إلى الحصر.",
         "لا تعدّل المشروع بنفسك. التعديل يتم فقط بأزرار التطبيق التي يضغطها المستخدم (مثل «تصدير الكميات من المخطط»). إذا بدا شيء خاطئاً (لوحة بلا مقياس، قياس لم يُرحّل، بند بلا سعر، بند قيد المراجعة) فاذكر باختصار الزر أو الخطوة التي تصلحه.",
-        "أجب بالعربية، باختصار ووضوح.",
+        "كن مباشراً: 4 أسطر قصيرة أو نقاط على الأكثر، بأرقام منسوخة من البيانات، بلا مقدمة ولا إعادة للسؤال.",
+        "أجب بالعربية.",
       ].join("\n");
 }
 

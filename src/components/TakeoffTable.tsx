@@ -30,6 +30,28 @@ import { importBoqFromExcel } from "../utils/boqExporter";
 import { t, td } from "../i18n";
 
 /**
+ * A line exported from the drawing viewer: its scale state (calibrated with the scale, or not) and its review notes
+ * (unit to check, possible duplicate), so they are seen in the table, not only in the viewer.
+ */
+const DrawingChips: React.FC<{ item: TakeoffItem }> = ({ item }) => {
+  if (item.extractionSource !== "manual_pin") return null;
+  const d = item.sourceDetails;
+  const flags = (item.reviewFlags || []).slice(0, 2);
+  // Lines exported by 8.91–8.92 have no stored state: those versions only exported lengths and areas of a calibrated
+  // sheet, and wrote its scale in the notes («…: 1:100»).
+  const legacy = d?.pinId && d.calibrated === undefined && item.dimensionType !== "count" ? /[:：]s*([^:：]+)$/.exec(item.notes || "")?.[1]?.trim() : undefined;
+  return (
+    <>
+      {legacy && <span className="px-1.5 rounded border border-teal-300 text-teal-800 font-bold">{t("معاير — {0}", [td(legacy)])}</span>}
+      {d?.calibrated === true && <span className="px-1.5 rounded border border-teal-300 text-teal-800 font-bold">{t("معاير — {0}", [d.scale || ""])}</span>}
+      {d?.calibrated === false && <span className="px-1.5 rounded border border-amber-400 text-amber-800 font-bold">{t("غير معاير")}</span>}
+      {d?.calibrated === undefined && item.dimensionType === "count" && d?.pinId && <span className="px-1.5 rounded border border-slate-300 text-slate-600">{t("عدّ من المخطط")}</span>}
+      {flags.map((f) => <span key={f} className="px-1.5 rounded border border-amber-400 bg-amber-50 text-amber-900 font-bold" title={td(f)}>⚠ {td(f).slice(0, 70)}</span>)}
+    </>
+  );
+};
+
+/**
  * Quantity field that commits on leaving the field (or Enter), not per keystroke, and asks for a short reason that
  * goes into the item's history. Cancelling the question puts the old value back.
  */
@@ -898,6 +920,7 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
                               {(item.formula || item.sourceEvidence) && (
                                 <p className="text-[11px] leading-5 text-slate-500">{td(item.formula || item.sourceEvidence)}</p>
                               )}
+                              {item.extractionSource === "manual_pin" && <div className="flex flex-wrap gap-1.5 text-[11px]"><DrawingChips item={item} /></div>}
                               <div className="flex items-center justify-end gap-1.5">
                                 {onInspectItemOnSheet && (
                                   <button onClick={() => onInspectItemOnSheet(item)} className="flex items-center gap-1 rounded-lg bg-cyan-50 px-3 py-2 text-xs font-bold text-cyan-800"><Eye className="w-4 h-4" />{t("على المخطط")}</button>
@@ -1015,6 +1038,7 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
                             CAD: {item.sourceDetails?.layer || "Geometry"}
                           </span>
                         )}
+                        <DrawingChips item={item} />
                         {item.notes && <span className="truncate max-w-xs">{td(item.notes)}</span>}
                       </div>
                     </td>

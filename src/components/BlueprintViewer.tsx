@@ -1495,7 +1495,8 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
           const plan = exportResult ? undefined : onPlanExport?.();
           const rows = pins.map((pin) => {
             const item = plan?.add.find((i) => i.sourceDetails?.pinId === pin.id);
-            return { pin, done: isPinExported(pin, sheet, sheetItems), why: pinBlockReason(pin, sheet), price: item?.unitPrice || 0, unitWarn: plan?.unitWarnings.find((w) => w.item.id === item?.id)?.expected };
+            const held = plan?.blocked.find((b) => b.pin.id === pin.id)?.reason;
+            return { pin, done: isPinExported(pin, sheet, sheetItems), why: held || pinBlockReason(pin, sheet), price: item?.unitPrice || 0, unitWarn: plan?.unitWarnings.find((w) => w.item.id === item?.id)?.expected, dupWarn: plan?.dupWarnings.find((w) => w.item.id === item?.id)?.reason };
           });
           const ready = rows.filter((r) => !r.done && !r.why).length;
           const res = exportResult?.plan;
@@ -1521,16 +1522,17 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
                     </div>
                   )).flatMap((el, k) => {
                     const r = rows[k];
-                    if (r.done || r.why || (!r.unitWarn && !r.price)) return [el];
+                    if (r.done || r.why || (!r.unitWarn && !r.price && !r.dupWarn)) return [el];
                     return [el, <div key={`${r.pin.id}-i`} className="-mt-1 mb-1 flex flex-wrap gap-x-3 px-2 text-[11.5px]">
                       {r.price > 0 && <span className="text-slate-500">{tr("سعر الوحدة من القائمة: {0}", [fmt2(r.price)])}</span>}
                       {r.unitWarn && <span className="font-bold text-amber-800">{tr("راجع الوحدة: يُسعّر عادة بـ {0}", [r.unitWarn.split(" / ").map(td).join(" / ")])}</span>}
+                      {r.dupWarn && <span className="font-bold text-amber-800">{r.dupWarn}</span>}
                     </div>];
                   })}
                 </div>
-                {!exportResult && plan && (plan.unitWarnings.length > 0 || rows.some((r) => r.why)) && (
+                {!exportResult && plan && (plan.unitWarnings.length > 0 || plan.dupWarnings.length > 0 || rows.some((r) => r.why)) && (
                   <p className="mx-3 mb-2 rounded-lg border border-amber-300 bg-amber-50 p-2 text-[12px] font-bold leading-5 text-amber-900" role="alert">
-                    {[rows.some((r) => r.why) ? tr("القياسات الموقوفة لا تدخل الحصر حتى تُعاير اللوحة وتُعاد.") : "", plan.unitWarnings.length ? tr("{0} بند ستدخل الحصر بملاحظة «راجع الوحدة»: راجعها قبل الاعتماد والتسعير.", [plan.unitWarnings.length]) : ""].filter(Boolean).join(" ")}
+                    {[rows.some((r) => r.why) ? tr("القياسات الموقوفة لا تدخل الحصر حتى تُعاير اللوحة وتُعاد.") : "", plan.unitWarnings.length ? tr("{0} بند ستدخل الحصر بملاحظة «راجع الوحدة»: راجعها قبل الاعتماد والتسعير.", [plan.unitWarnings.length]) : "", plan.dupWarnings.length ? tr("{0} بند قد يكون مكرراً: سيدخل بملاحظة لتراجعه.", [plan.dupWarnings.length]) : "", plan.blocked.some((b) => b.reason === tr("مكرر: نفس القياس في نفس المكان")) ? tr("القياسات المكررة في نفس المكان لا تُصدَّر.") : ""].filter(Boolean).join(" ")}
                   </p>
                 )}
                 {exportResult && (
@@ -1543,7 +1545,9 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
                         <span>{tr("بلا سعر بعد:")}</span><b className="font-mono">{res.add.length - res.priced}</b>
                         <span>{tr("تحتاج مراجعة الوحدة:")}</span><b className={`font-mono ${res.unitWarnings.length ? "text-amber-800" : ""}`}>{res.unitWarnings.length}</b>
                         <span>{tr("في الجدول من قبل:")}</span><b className="font-mono">{res.already.length}</b>
-                        <span>{tr("موقوفة (بلا مقياس):")}</span><b className={`font-mono ${res.blocked.length ? "text-amber-800" : ""}`}>{res.blocked.length}</b>
+                        <span>{tr("موقوفة (بلا مقياس أو مكررة):")}</span><b className={`font-mono ${res.blocked.length ? "text-amber-800" : ""}`}>{res.blocked.length}</b>
+                        <span>{tr("قد تكون مكررة:")}</span><b className={`font-mono ${res.dupWarnings.length ? "text-amber-800" : ""}`}>{res.dupWarnings.length}</b>
+                        <span>{tr("حالة المقياس:")}</span><b className={isCalibrated(scaleStatus(sheet)) ? "" : "text-amber-800"}>{isCalibrated(scaleStatus(sheet)) ? tr("معاير — {0}", [scaleText(sheet)]) : tr("غير معاير")}</b>
                         {res.byUnit.length > 0 && <><span>{tr("الكميات المضافة:")}</span><b className="font-mono" dir="ltr">{res.byUnit.map((u) => `${fmt2(u.quantity)} ${td(u.unit)}`).join(" · ")}</b></>}
                       </div>
                     ) : <p className="mt-1 text-[12.5px]">{exportResult.message}</p>}

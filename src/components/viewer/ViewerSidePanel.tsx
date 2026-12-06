@@ -27,6 +27,14 @@ interface Props {
   onToggleLayer: (name: string) => void;
   onIsolateLayer: (name: string) => void;
   onAllLayers: (on: boolean) => void;
+  /** Saved layer states of this sheet: names, save the current visibility under a name, restore, delete. */
+  layerStateNames?: string[];
+  onSaveLayerState?: (name: string) => void;
+  onApplyLayerState?: (name: string) => void;
+  onDeleteLayerState?: (name: string) => void;
+  /** Graphical statistics of a CAD drawing: entities by type, texts, block inserts. */
+  cadStats?: { byKind: Record<string, number>; texts: number; inserts: number } | null;
+  kindName?: (k: string) => string;
   // Measurements and annotations
   selectedId?: string | null;
   onFocus: (id: string) => void;
@@ -58,6 +66,7 @@ export const ViewerSidePanel: React.FC<Props> = (p) => {
   const ok = isCalibrated(st.scale);
   const [q, setQ] = useState("");
   const [copied, setCopied] = useState(false);
+  const [stateName, setStateName] = useState("");
   const copy = async () => {
     try { await navigator.clipboard.writeText(sheetSummaryText(sheet)); setCopied(true); window.setTimeout(() => setCopied(false), 2000); } catch { /* clipboard blocked */ }
   };
@@ -158,6 +167,25 @@ export const ViewerSidePanel: React.FC<Props> = (p) => {
                 <button onClick={() => p.onAllLayers(true)} className={btn}><Eye className="h-4 w-4" />{t("إظهار الكل")}</button>
                 <button onClick={() => p.onAllLayers(false)} className={btn}><EyeOff className="h-4 w-4" />{t("إخفاء الكل")}</button>
               </div>
+              {p.onSaveLayerState && (
+                <div className="mb-2 rounded-lg border border-slate-200 p-2">
+                  <div className="mb-1 text-[11.5px] font-extrabold text-slate-500">{t("حالات الطبقات")}</div>
+                  <form className="flex gap-1.5" onSubmit={(e) => { e.preventDefault(); if (stateName.trim()) { p.onSaveLayerState!(stateName.trim()); setStateName(""); } }}>
+                    <input value={stateName} onChange={(e) => setStateName(e.target.value)} placeholder={t("اسم الحالة (مثلاً: إنشائي فقط)")} className="h-8 min-w-0 flex-1 rounded-md border border-slate-300 bg-transparent px-2 text-xs" />
+                    <button type="submit" disabled={!stateName.trim()} className="h-8 rounded-md border border-teal-500 px-2 text-[11.5px] font-bold text-teal-800 disabled:opacity-40">{t("حفظ")}</button>
+                  </form>
+                  {(p.layerStateNames || []).length > 0 && (
+                    <ul className="mt-1.5 space-y-0.5">
+                      {(p.layerStateNames || []).map((n) => (
+                        <li key={n} className="flex items-center gap-1.5 text-[12px]">
+                          <button onClick={() => p.onApplyLayerState?.(n)} className="min-w-0 flex-1 truncate rounded-md px-1.5 py-1 text-start font-bold text-slate-800 hover:bg-slate-100" title={t("استرجاع")}>{n}</button>
+                          <button onClick={() => p.onDeleteLayerState?.(n)} aria-label={t("حذف {0}", [n])} className="grid h-7 w-7 place-items-center rounded-md text-slate-400 hover:text-rose-600"><X className="h-3.5 w-3.5" /></button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
               <div className="mb-1 text-[11px] font-bold text-slate-500">{t("الطبقات ({0}/{1})", [p.layers.filter((l) => p.layerOn(l.name)).length, p.layers.length])}</div>
               {p.layers.filter((l) => !q.trim() || l.name.toLowerCase().includes(q.trim().toLowerCase())).map((l) => {
                 const on = p.layerOn(l.name);
@@ -204,6 +232,21 @@ export const ViewerSidePanel: React.FC<Props> = (p) => {
                 </>
               )}
             </section>
+            {p.cadStats && (
+              <section>
+                <h4 className="mb-1.5 px-1 text-[12px] font-extrabold text-slate-500">{t("إحصاء الرسم: العناصر")}</h4>
+                <div className="grid grid-cols-3 gap-1.5 text-center">
+                  {[...Object.entries(p.cadStats.byKind).sort((a, b) => b[1] - a[1]).map(([k, v]) => [p.kindName ? p.kindName(k) : k, v] as [string, number]),
+                    [t("نصوص"), p.cadStats.texts] as [string, number], [t("بلوكات"), p.cadStats.inserts] as [string, number], [t("طبقات"), p.layers.length] as [string, number]]
+                    .map(([k, v]) => (
+                      <div key={k} className="rounded-xl border border-slate-200 p-1.5">
+                        <div className="font-mono text-[14px] font-extrabold text-slate-900">{v.toLocaleString("en-US")}</div>
+                        <div className="truncate text-[10.5px] font-bold text-slate-500">{k}</div>
+                      </div>
+                    ))}
+                </div>
+              </section>
+            )}
             <section>
               <h4 className="mb-1.5 px-1 text-[12px] font-extrabold text-slate-500">{t("إحصاء الرسم: البلوكات")}</h4>
               {!p.blocks?.length && <p className="px-1 text-[12px] leading-5 text-slate-500">{t("يظهر عدد كل بلوك (رمز) لملفات الأوتوكاد DWG وDXF. في PDF استعمل «عدّ المتشابه» أو «عدّ نص».")}</p>}

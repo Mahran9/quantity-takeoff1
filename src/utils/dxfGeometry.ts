@@ -13,7 +13,11 @@ export const DXF_STAGE_W = 1000, DXF_STAGE_H = 700, DXF_PADDING = 40;
 const PAGE_W = 1190, PAGE_H = (1190 * DXF_STAGE_H) / DXF_STAGE_W;
 
 type XY = { x: number; y: number };
-export interface DxfPrim { pts: XY[]; closed: boolean; filled: boolean; dashed: boolean; layer: string; color: string }
+export interface DxfPrim {
+  pts: XY[]; closed: boolean; filled: boolean; dashed: boolean; layer: string; color: string;
+  /** Entity type as in the file (LINE, LWPOLYLINE, CIRCLE, ARC, HATCH), its line weight (1/100 mm) and radius. */
+  kind?: string; lw?: number; radius?: number;
+}
 export interface DxfText {
   text: string;
   x: number;
@@ -91,7 +95,8 @@ export function explodeDxf(parsed: any, hiddenLayers: Set<string> = new Set()): 
       if (e.inPaperSpace === true) continue;
       const layer = String(e.layer && e.layer !== "0" ? e.layer : parentLayer || e.layer || "0");
       if (hiddenLayers.has(layer)) continue;
-      const base = { layer, color: colorOf(e), dashed: isDashed(e) };
+      const lwv = Number(e.lineweight ?? e.lineWeight);
+      const base = { layer, color: colorOf(e), dashed: isDashed(e), kind: String(e.type || ""), ...(lwv > 0 ? { lw: lwv } : {}) };
       const t = e.type;
       if (t === "LINE") {
         const a = e.vertices?.[0] ?? { x: e.x1, y: e.y1 }, b = e.vertices?.[1] ?? { x: e.x2, y: e.y2 };
@@ -102,13 +107,13 @@ export function explodeDxf(parsed: any, hiddenLayers: Set<string> = new Set()): 
         const closed = Boolean(e.shape || e.closed || ((e.flags || 0) & 1));
         prims.push({ ...base, pts: bulgePts(vs, closed).map((p) => apply(m, p)), closed, filled: false });
       } else if (t === "CIRCLE" && e.center) {
-        prims.push({ ...base, pts: arcPts(e.center, Number(e.radius) || 0, 0, Math.PI * 2).slice(0, -1).map((p) => apply(m, p)), closed: true, filled: false });
+        prims.push({ ...base, radius: (Number(e.radius) || 0) * (Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1), pts: arcPts(e.center, Number(e.radius) || 0, 0, Math.PI * 2).slice(0, -1).map((p) => apply(m, p)), closed: true, filled: false });
       } else if (t === "ARC" && e.center) {
         const a0 = ((Number(e.startAngle) || 0) * Math.PI) / 180, a1 = ((Number(e.endAngle) || 0) * Math.PI) / 180;
         // dxf-parser gives ARC angles in radians when they are small numbers; degrees otherwise.
         const deg = Math.abs(Number(e.endAngle) || 0) > 2 * Math.PI + 1e-6 || Math.abs(Number(e.startAngle) || 0) > 2 * Math.PI + 1e-6;
         const s = deg ? a0 : Number(e.startAngle) || 0, f = deg ? a1 : Number(e.endAngle) || 0;
-        prims.push({ ...base, pts: arcPts(e.center, Number(e.radius) || 0, s, f).map((p) => apply(m, p)), closed: false, filled: false });
+        prims.push({ ...base, radius: (Number(e.radius) || 0) * (Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1), pts: arcPts(e.center, Number(e.radius) || 0, s, f).map((p) => apply(m, p)), closed: false, filled: false });
       } else if (t === "HATCH") {
         for (const bp of e.boundaryPaths || e.boundaries || []) {
           const vs = bp?.polylineVertices || bp?.vertices || [];
@@ -162,6 +167,10 @@ export interface DxfToolData {
   primLayer: string[];
   /** Stage px → drawing coordinates (file units), for the coordinates read-out. */
   toWorld: (stageX: number, stageY: number) => { x: number; y: number };
+  /** Per drawn line: entity type, colour (ACI or RGB as in the file), line weight and radius (properties panel). */
+  primInfo: { kind: string; color: string; lw?: number; radius?: number }[];
+  /** Graphical statistics: drawn entities by type, texts and top-level block inserts. */
+  stats: { byKind: Record<string, number>; texts: number; inserts: number };
 }
 
 /**
@@ -210,7 +219,9 @@ export function buildDxfToolData(summary: { bounds: any; viewBounds?: any; parse
   const tokens = texts.filter((t) => t.depth === 0).map(toToken);
   const searchTokens = texts.map(trueBox);
   const toWorld = (sx: number, sy: number) => ({ x: minX + (sx - ox) / scale, y: minY + (DXF_STAGE_H - sy - oy) / scale });
-  return { geom, tokens, searchTokens, inserts: inserts.map((s) => ({ name: s.name, x: fx(s.x), y: fy(s.y) })), primLayer: prims.map((p) => p.layer), toWorld };
+  return { geom, tokens, searchTokens, inserts: inserts.map((s) => ({ name: s.name, x: fx(s.x), y: fy(s.y) })), primLayer: prims.map((p) => p.layer), toWorld,
+    primInfo: prims.map((p) => ({ kind: p.kind || "", color: p.color, ...(p.lw ? { lw: p.lw } : {}), ...(p.radius ? { radius: p.radius } : {}) })),
+    stats: { byKind: prims.reduce((acc, p) => { const k = p.kind || "?"; acc[k] = (acc[k] || 0) + 1; return acc; }, {} as Record<string, number>), texts: texts.length, inserts: inserts.length } };
 }
 
 /** The block insert nearest the tap (within `tolFrac` of the stage width) and every insert of the same block. */

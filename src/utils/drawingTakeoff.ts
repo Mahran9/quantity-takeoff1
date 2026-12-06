@@ -42,6 +42,8 @@ export function unitAdvice(item: Pick<TakeoffItem, "description" | "category" | 
 /** The review note written on a line whose unit needs checking before it is priced. */
 export const unitNote = (unit: string, expected: string) => t("الوحدة {0} تحتاج مراجعة: هذا النوع يُسعّر عادة بـ {1}", [td(unit), expected.split(" / ").map(td).join(" / ")]);
 
+const n2f = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: 2 });
+
 /** The item made from a measurement keeps this id, so the link holds after reloads and backups. */
 export const pinItemId = (pin: Pick<MeasurementPin, "id">) => `item-pin-${pin.id}`;
 
@@ -88,6 +90,10 @@ export function pinToItem(pin: MeasurementPin, sheet: BlueprintSheet, seq: numbe
     extractionSource: "manual_pin",
     reviewStatus: "needs_review",
     sourceEvidence: evidence,
+    ...(pin.wall ? {
+      length: pin.wall.length, height: pin.wall.height, deduction: pin.wall.openings,
+      formula: t("واجهة جدار: {0} م × {1} م − فتحات {2} م² = {3} م²", [n2f(pin.wall.length), n2f(pin.wall.height), n2f(pin.wall.openings), n2f(pin.calculatedValue)]),
+    } : {}),
     notes: pin.type === "count" ? t("من العارض") : t("من العارض، المقياس: {0}", [scale]),
     sourceDetails: {
       pinId: pin.id,

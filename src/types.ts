@@ -124,7 +124,7 @@ export interface ExtractedCadQuantity {
 }
 
 /** A markup drawn on a sheet in the viewer (revision cloud, arrow, note…), in fractions of the 1000 × 700 stage. */
-export type MarkupKind = "cloud" | "rect" | "line" | "arrow" | "ellipse" | "pen" | "text";
+export type MarkupKind = "cloud" | "rect" | "line" | "arrow" | "ellipse" | "pen" | "text" | "dim";
 export interface SheetMarkup {
   id: string;
   kind: MarkupKind;
@@ -149,6 +149,8 @@ export interface MeasurementPin {
   category?: string;
   /** Whether the sheet had a real scale when it was measured (false: a length or area that must be measured again). */
   calibrated?: boolean;
+  /** A wall face measured as a length: area = length × height − openings (the points are the wall's line, not a polygon). */
+  wall?: { length: number; height: number; openings: number };
 }
 
 export interface SheetCalibration {

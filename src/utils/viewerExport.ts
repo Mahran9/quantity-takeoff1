@@ -88,6 +88,14 @@ export function renderSheetForExport(o: ExportInput): HTMLCanvasElement | null {
     ctx.lineWidth = lw / s;
     ctx.stroke(new Path2D(markupPath(m, W, H, m.size || 14, m.size || 18)));
     ctx.restore();
+    if (m.kind === "dim" && m.text && m.points.length >= 2) {
+      // the dimension's value at its middle, above the line
+      const a = map(m.points[0]), b = map(m.points[m.points.length - 1]);
+      ctx.font = `bold ${Math.round((m.size || 14) * s)}px sans-serif`;
+      ctx.textAlign = "center";
+      ctx.fillText(m.text, (a.x + b.x) / 2, (a.y + b.y) / 2 - 6 * s);
+      ctx.textAlign = "start";
+    }
   }
   return c;
 }

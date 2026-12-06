@@ -1,12 +1,12 @@
 import React, { useState } from "react";
 import {
-  FileStack, FolderOpen, Ruler, MessageSquare, ShieldCheck, AlertTriangle, ClipboardCopy, Eraser, Trash2, X, Crosshair, Layers, Eye, EyeOff, Search, ListTree,
+  BarChart3, FileStack, FolderOpen, Ruler, MessageSquare, ShieldCheck, AlertTriangle, ClipboardCopy, Eraser, Trash2, X, Crosshair, Layers, Eye, EyeOff, Search, ListTree,
 } from "lucide-react";
 import type { BlueprintSheet, DxfLayerInfo, MeasurementPin, SheetMarkup } from "../../types";
 import { t, td } from "../../i18n";
 import { isCalibrated, looksUnscaled, markupLabel, scaleText, sheetStats, sheetSummaryText } from "../../utils/viewerSheet";
 
-export type SideTab = "sheets" | "layers" | "marks";
+export type SideTab = "sheets" | "layers" | "marks" | "stats";
 
 interface Props {
   tab: SideTab;
@@ -37,6 +37,11 @@ interface Props {
   pinState?: (pin: MeasurementPin) => "done" | "new" | "blocked";
   /** Open «تصدير الكميات من المخطط». */
   onExport?: () => void;
+  /** Statistics: measurements summed by name and unit, block counts of a CAD drawing (with a count button), length format. */
+  stats?: { rows: { label: string; unit: string; count: number; total: number }[]; byKind: Record<"length" | "area" | "count", number> };
+  blocks?: { name: string; count: number }[];
+  onCountBlock?: (name: string) => void;
+  fmtLen?: (m: number) => string;
 }
 
 const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
@@ -60,6 +65,7 @@ export const ViewerSidePanel: React.FC<Props> = (p) => {
     ["sheets", t("اللوحات"), FileStack, p.sheets.length],
     ["layers", t("الطبقات"), Layers, p.layers.length],
     ["marks", t("السجل"), ListTree, st.measurements + st.annotations],
+    ["stats", t("الإحصاء"), BarChart3, (p.stats?.rows.length || 0) + (p.blocks?.length || 0)],
   ];
   const pins: MeasurementPin[] = sheet.measurementPins || [];
   const markups: SheetMarkup[] = sheet.markups || [];
@@ -68,9 +74,9 @@ export const ViewerSidePanel: React.FC<Props> = (p) => {
     <aside className="qto-viewer-side flex h-full w-full flex-col text-start" style={{ background: "var(--surface)" }} aria-label={t("لوحة جانبية")}>
       <div className="flex h-11 shrink-0 items-stretch border-b border-slate-200" role="tablist">
         {TABS.map(([k, label, Icon, n]) => (
-          <button key={k} role="tab" aria-selected={p.tab === k} onClick={() => p.onTab(k)}
-            className={`flex min-w-0 flex-1 items-center justify-center gap-1 border-b-2 px-1 text-[12.5px] font-bold ${p.tab === k ? "border-teal-500 text-slate-900" : "border-transparent text-slate-500 hover:text-slate-800"}`}>
-            <Icon className="h-4 w-4 shrink-0" /><span className="truncate">{label}</span>{n > 0 && <span className="hidden xl:inline font-mono text-[10.5px] text-slate-400">{n}</span>}
+          <button key={k} role="tab" aria-selected={p.tab === k} onClick={() => p.onTab(k)} title={label}
+            className={`flex min-w-0 ${p.tab === k ? "flex-[2]" : "flex-1"} items-center justify-center gap-1 border-b-2 px-1 text-[12.5px] font-bold ${p.tab === k ? "border-teal-500 text-slate-900" : "border-transparent text-slate-500 hover:text-slate-800"}`}>
+            <Icon className="h-4 w-4 shrink-0" />{p.tab === k ? <span className="truncate">{label}</span> : <span className="sr-only">{label}</span>}{n > 0 && p.tab !== k && <span className="font-mono text-[10px] text-slate-400">{n}</span>}
           </button>
         ))}
         <button onClick={p.onClose} aria-label={t("طي اللوحة الجانبية")} title={t("طي اللوحة الجانبية")} className="grid w-10 shrink-0 place-items-center text-slate-600 hover:bg-slate-100"><X className="h-4 w-4" /></button>
@@ -169,6 +175,62 @@ export const ViewerSidePanel: React.FC<Props> = (p) => {
               })}
             </div>
           )
+        )}
+
+        {p.tab === "stats" && (
+          <div className="p-2.5 space-y-3">
+            <section>
+              <h4 className="mb-1.5 px-1 text-[12px] font-extrabold text-slate-500">{t("إحصاء القياسات")}</h4>
+              {!p.stats?.rows.length && <p className="px-1 text-[12px] text-slate-500">{t("لا قياسات بعد: اختر «مسافة» أو «مساحة» من شريط «قياس».")}</p>}
+              {p.stats && p.stats.rows.length > 0 && (
+                <>
+                  <div className="mb-2 grid grid-cols-3 gap-1.5 text-center">
+                    <div className="rounded-xl border border-slate-200 p-1.5"><div className="font-mono text-[13px] font-extrabold text-slate-900" dir="ltr">{p.fmtLen ? p.fmtLen(p.stats.byKind.length) : fmt(p.stats.byKind.length)}</div><div className="text-[10.5px] font-bold text-slate-500">{t("أطوال")}</div></div>
+                    <div className="rounded-xl border border-slate-200 p-1.5"><div className="font-mono text-[13px] font-extrabold text-slate-900" dir="ltr">{fmt(p.stats.byKind.area)} m²</div><div className="text-[10.5px] font-bold text-slate-500">{t("مساحات")}</div></div>
+                    <div className="rounded-xl border border-slate-200 p-1.5"><div className="font-mono text-[13px] font-extrabold text-slate-900" dir="ltr">{fmt(p.stats.byKind.count)}</div><div className="text-[10.5px] font-bold text-slate-500">{t("عدد")}</div></div>
+                  </div>
+                  <table className="w-full text-[12px]">
+                    <thead><tr className="text-slate-500"><th className="py-1 text-start font-bold">{t("الاسم")}</th><th className="py-1 text-center font-bold">{t("مرات")}</th><th className="py-1 text-end font-bold">{t("المجموع")}</th></tr></thead>
+                    <tbody>
+                      {p.stats.rows.map((r) => (
+                        <tr key={`${r.label}|${r.unit}`} className="border-t border-slate-200">
+                          <td className="py-1.5 font-bold text-slate-800">{td(r.label)}</td>
+                          <td className="py-1.5 text-center font-mono text-slate-600">{r.count}</td>
+                          <td className="py-1.5 text-end font-mono text-slate-900" dir="ltr">{fmt(r.total)} {td(r.unit)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </>
+              )}
+            </section>
+            <section>
+              <h4 className="mb-1.5 px-1 text-[12px] font-extrabold text-slate-500">{t("إحصاء الرسم: البلوكات")}</h4>
+              {!p.blocks?.length && <p className="px-1 text-[12px] leading-5 text-slate-500">{t("يظهر عدد كل بلوك (رمز) لملفات الأوتوكاد DWG وDXF. في PDF استعمل «عدّ المتشابه» أو «عدّ نص».")}</p>}
+              <ul className="space-y-0.5">
+                {(p.blocks || []).slice(0, 60).map((b) => (
+                  <li key={b.name} className="flex items-center gap-2 rounded-lg px-1 py-1 hover:bg-slate-100">
+                    <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-slate-800" dir="ltr" title={b.name}>{b.name}</span>
+                    <span className="qto-chip font-mono text-[11px]">{b.count}</span>
+                    {p.onCountBlock && <button onClick={() => p.onCountBlock!(b.name)} className="h-7 rounded-md px-2 text-[11.5px] font-bold text-teal-800 hover:bg-teal-50">{t("أضف كعدّ")}</button>}
+                  </li>
+                ))}
+              </ul>
+            </section>
+            <section>
+              <h4 className="mb-1.5 px-1 text-[12px] font-extrabold text-slate-500">{t("الطبقات الأكثر عناصر")}</h4>
+              {!p.layers.length && <p className="px-1 text-[12px] text-slate-500">{t("الطبقات تظهر لملفات الأوتوكاد (DWG / DXF). صفحات PDF والصور مسطحة بلا طبقات.")}</p>}
+              <ul className="space-y-0.5">
+                {[...p.layers].sort((a, b) => (b.entityCount || 0) - (a.entityCount || 0)).slice(0, 12).map((l) => (
+                  <li key={l.name} className="flex items-center gap-2 px-1 py-0.5 text-[12px]">
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ backgroundColor: p.layerColor(l.name) }} />
+                    <span className="min-w-0 flex-1 truncate font-mono text-slate-800" dir="ltr">{l.name}</span>
+                    <span className="font-mono text-slate-500">{l.entityCount}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </div>
         )}
 
         {p.tab === "marks" && (

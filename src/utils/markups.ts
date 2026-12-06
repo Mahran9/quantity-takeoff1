@@ -37,6 +37,13 @@ export function markupPath(m: SheetMarkup, W: number, H: number, head: number, a
   if (m.kind === "pen") return pts.map((p, i) => `${i ? "L" : "M"}${f(p)}`).join("");
   const a = pts[0], b = pts[pts.length - 1];
   if (m.kind === "line") return `M${f(a)}L${f(b)}`;
+  if (m.kind === "dim") {
+    // a dimension: the line with a short tick across each end (the value is written at the middle by the viewer)
+    const ang = Math.atan2(b.y - a.y, b.x - a.x), t = head * 0.6;
+    const nx = -Math.sin(ang) * t, ny = Math.cos(ang) * t;
+    const tick = (p: P) => `M${(p.x - nx).toFixed(2)} ${(p.y - ny).toFixed(2)}L${(p.x + nx).toFixed(2)} ${(p.y + ny).toFixed(2)}`;
+    return `M${f(a)}L${f(b)}${tick(a)}${tick(b)}`;
+  }
   if (m.kind === "arrow") {
     const ang = Math.atan2(b.y - a.y, b.x - a.x), s = 0.45;
     const l = { x: b.x - head * Math.cos(ang - s), y: b.y - head * Math.sin(ang - s) };
@@ -72,7 +79,7 @@ export function markupDistance(m: SheetMarkup, p: P, W: number, H: number): numb
     for (let i = 1; i < pts.length; i++) d = Math.min(d, segDist(p, pts[i - 1], pts[i]));
     return pts.length === 1 ? Math.hypot(a.x - p.x, a.y - p.y) : d;
   }
-  if (m.kind === "line" || m.kind === "arrow") return segDist(p, a, b);
+  if (m.kind === "line" || m.kind === "arrow" || m.kind === "dim") return segDist(p, a, b);
   if (m.kind === "ellipse") {
     const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2, rx = Math.abs(b.x - a.x) / 2 || 1e-6, ry = Math.abs(b.y - a.y) / 2 || 1e-6;
     const k = Math.hypot((p.x - cx) / rx, (p.y - cy) / ry);

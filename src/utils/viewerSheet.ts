@@ -115,9 +115,9 @@ export function scaleText(s: BlueprintSheet): string {
 /** Short name of an annotation for the list. */
 export function markupLabel(m: SheetMarkup): string {
   const names: Record<SheetMarkup["kind"], string> = {
-    cloud: t("سحابة"), rect: t("مستطيل"), ellipse: t("بيضاوي"), line: t("خط"), arrow: t("سهم"), pen: t("قلم حر"), text: t("نص"),
+    cloud: t("سحابة"), rect: t("مستطيل"), ellipse: t("بيضاوي"), line: t("خط"), arrow: t("سهم"), pen: t("قلم حر"), text: t("نص"), dim: t("بُعد"),
   };
-  return m.kind === "text" && m.text ? `${names.text}: ${m.text}` : names[m.kind];
+  return (m.kind === "text" || m.kind === "dim") && m.text ? `${names[m.kind]}: ${m.text}` : names[m.kind];
 }
 
 /** Centre of an annotation or a measurement, stage fractions. */
@@ -185,4 +185,55 @@ export function measurementsCsv(s: BlueprintSheet): string {
     rows.push([s.code, td(p.label), kind[p.type] || p.type, Number((p.calculatedValue || 0).toFixed(3)), td(p.unit), td(p.category || "")]);
   }
   return rows.map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+}
+
+/** How lengths are shown (the stored value is always metres): unit and decimal places, kept on this device. */
+export interface DimPrefs { unit: "m" | "cm" | "mm"; decimals: number }
+export const DEFAULT_DIM: DimPrefs = { unit: "m", decimals: 2 };
+export function loadDimPrefs(): DimPrefs {
+  try {
+    const v = JSON.parse(localStorage.getItem("qto-dim-prefs") || "null");
+    if (v && ["m", "cm", "mm"].includes(v.unit) && v.decimals >= 0 && v.decimals <= 4) return { unit: v.unit, decimals: Math.round(v.decimals) };
+  } catch { /* none saved */ }
+  return DEFAULT_DIM;
+}
+export function saveDimPrefs(p: DimPrefs) { try { localStorage.setItem("qto-dim-prefs", JSON.stringify(p)); } catch { /* private mode */ } }
+
+/** A length in metres as the dimension settings show it, with a Latin unit (as drawn on the sheet): "4.17 m", "417 cm". */
+export function formatLength(m: number, p: DimPrefs = DEFAULT_DIM): string {
+  const k = p.unit === "cm" ? 100 : p.unit === "mm" ? 1000 : 1;
+  const v = m * k;
+  return `${v.toLocaleString("en-US", { minimumFractionDigits: p.decimals, maximumFractionDigits: p.decimals })} ${p.unit}`;
+}
+/** An area in square metres with the chosen decimal places. */
+export const formatArea = (m2: number, p: DimPrefs = DEFAULT_DIM) => `${m2.toLocaleString("en-US", { minimumFractionDigits: p.decimals, maximumFractionDigits: p.decimals })} m²`;
+
+/** Wall face area: length × height − openings, never below zero. */
+export const wallArea = (length: number, height: number, openings: number) => Math.max(0, length * height - Math.max(0, openings));
+
+/** Measurements of a sheet summed by name and unit (the «الإحصاء» list), largest first, and by kind. */
+export function measurementStats(pins: MeasurementPin[]): { rows: { label: string; unit: string; count: number; total: number }[]; byKind: Record<"length" | "area" | "count", number> } {
+  const map = new Map<string, { label: string; unit: string; count: number; total: number }>();
+  const byKind = { length: 0, area: 0, count: 0 };
+  for (const p of pins) {
+    const k = `${p.label}|${p.unit}`;
+    const r = map.get(k) || { label: p.label, unit: p.unit, count: 0, total: 0 };
+    r.count++;
+    r.total += p.calculatedValue || 0;
+    map.set(k, r);
+    byKind[p.type] += p.calculatedValue || 0;
+  }
+  return { rows: [...map.values()].sort((a, b) => b.total - a.total), byKind };
+}
+
+/** Block inserts of a CAD drawing counted by block name (the drawing statistics), most first. */
+export function blockCounts(inserts: { name: string; x: number; y: number }[]): { name: string; count: number; points: { x: number; y: number }[] }[] {
+  const m = new Map<string, { name: string; count: number; points: { x: number; y: number }[] }>();
+  for (const i of inserts) {
+    const r = m.get(i.name) || { name: i.name, count: 0, points: [] };
+    r.count++;
+    r.points.push({ x: i.x, y: i.y });
+    m.set(i.name, r);
+  }
+  return [...m.values()].sort((a, b) => b.count - a.count);
 }

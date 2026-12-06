@@ -57,6 +57,12 @@ import {
   ListTree,
   Send,
   Save,
+  Shapes,
+  BrickWall,
+  MoveHorizontal,
+  RefreshCw,
+  BarChart3,
+  Settings2,
 } from "lucide-react";
 import {
   BlueprintSheet,
@@ -85,6 +91,7 @@ import { effectiveTheme, toggleTheme } from "../theme";
 import { ViewerStatusBar } from "./viewer/ViewerStatusBar";
 import { ViewerSidePanel, SideTab } from "./viewer/ViewerSidePanel";
 import { isPinExported, pinBlockReason, pinItemId, type SheetExportPlan } from "../utils/drawingTakeoff";
+import { blockCounts, formatArea, formatLength, loadDimPrefs, measurementStats, saveDimPrefs, wallArea, type DimPrefs } from "../utils/viewerSheet";
 import { STAGE_W, STAGE_H, measurementsCsv, polygonPerimeter, angleAt, calibrationFromRatio, centreOf, isCalibrated, looksUnscaled, parseLatinNumber, parseScaleRatio, releaseCanvas, scaleStatus, scaleText } from "../utils/viewerSheet";
 import { siblingScale } from "../utils/sheetScale";
 
@@ -125,7 +132,7 @@ interface BlueprintViewerProps {
   onOpenTakeoff?: () => void;
 }
 
-type ToolMode = "select" | "calibrate" | "count" | "length" | "area" | "angle" | "point" | "zoomwin" | "markup" | SmartMode;
+type ToolMode = "select" | "calibrate" | "count" | "length" | "area" | "angle" | "point" | "zoomwin" | "entity" | "markup" | SmartMode;
 /** Tools that place points on the drawing: they snap to it and show the magnifier under a finger. */
 const POINT_MODES: string[] = ["calibrate", "count", "length", "area", "angle", "point"];
 type Ribbon = "file" | "view" | "measure" | "layers" | "markup" | "export";
@@ -135,7 +142,7 @@ const RIBBONS: [Ribbon, string][] = [["file", tr("ملف")], ["view", tr("عرض
 const CALIB_UNITS: [string, number][] = [["م", 1], ["سم", 0.01], ["مم", 0.001]];
 const MARKUP_TOOLS: [MarkupKind | "eraser", string, React.ComponentType<{ className?: string }>][] = [
   ["cloud", tr("سحابة"), Cloud], ["rect", tr("مستطيل"), RectangleHorizontal], ["ellipse", tr("بيضاوي"), Circle], ["line", tr("خط"), Minus],
-  ["arrow", tr("سهم"), MoveUpRight], ["pen", tr("قلم حر"), Pencil], ["text", tr("نص"), Type], ["eraser", tr("ممحاة"), Eraser],
+  ["arrow", tr("سهم"), MoveUpRight], ["pen", tr("قلم حر"), Pencil], ["text", tr("نص"), Type], ["dim", tr("بُعد"), MoveHorizontal], ["eraser", tr("ممحاة"), Eraser],
 ];
 /** cos, sin of 0–3 quarter turns clockwise (screen y points down). */
 const CS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
@@ -235,7 +242,18 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
   // Aspect of the page image as drawn: tells a rotated page apart on sheets read before the rotation was kept.
   const [loadedImage, setLoadedImage] = useState<{ url?: string; aspect: number } | null>(null);
   const imageAspect = loadedImage && loadedImage.url === sheet.imageUrl ? loadedImage.aspect : undefined;
-  const [draft, setDraft] = useState<{ type: "length" | "area" | "count"; value: number; unit: string; points: { x: number; y: number }[] } | null>(null);
+  const [draft, setDraft] = useState<{ type: "length" | "area" | "count"; value: number; unit: string; points: { x: number; y: number }[]; wall?: { length: number; height: number; openings: number } } | null>(null);
+  /** Wall face on a measured length: height and openings typed in (Latin digits). */
+  const [wallH, setWallH] = useState("3.0");
+  const [wallO, setWallO] = useState("0");
+  /** «قياس عنصر»: the drawn entity under the tap, measured (stage px path, fractions for the measurement). */
+  const [entity, setEntity] = useState<{ length: number; area: number; closed: boolean; d: string; points: { x: number; y: number }[]; layer?: string } | null>(null);
+  /** Dimension settings (shown units and decimals), kept on this device. */
+  const [dim, setDim] = useState<DimPrefs>(() => loadDimPrefs());
+  const [dimOpen, setDimOpen] = useState(false);
+  useEffect(() => saveDimPrefs(dim), [dim]);
+  /** «إعادة الرسم»: bumps to redraw the CAD canvas and reload the page geometry (as Regen in CAD programs). */
+  const [regen, setRegen] = useState(0);
   const [draftName, setDraftName] = useState("");
   const [draftCat, setDraftCat] = useState("");
   const [selectedPinId, setSelectedPinId] = useState<string | null>(null);
@@ -426,7 +444,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
       });
     });
     return () => cancelAnimationFrame(id);
-  }, [sheet, dxfView, dxfLayerState, focusedItem, zoom, pan, size, cadDark, stageOx, stageOy, rot]);
+  }, [sheet, dxfView, dxfLayerState, focusedItem, zoom, pan, size, cadDark, stageOx, stageOy, rot, regen]);
 
   const setAllLayers = (on: boolean) => setDxfLayerState(Object.fromEntries((sheet.dxfLayers || []).map((l) => [l.name, on])));
   const isolateLayer = (name: string) => setDxfLayerState(Object.fromEntries((sheet.dxfLayers || []).map((l) => [l.name, l.name === name])));
@@ -645,7 +663,8 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
       let moved = 0;
       for (const q of mk.points) moved = Math.max(moved, Math.hypot((q.x - a.x) * STAGE_W, (q.y - a.y) * STAGE_H));
       if (e.type === "pointerup" && moved * zoom > 4 && b) {
-        saveMarkups([...markups, mk.kind === "pen" ? { ...mk, points: thinStroke(mk.points, 1.5 / zoom, STAGE_W, STAGE_H) } : mk]);
+        const dimText = mk.kind === "dim" ? (scaleState === "none" ? "?" : formatLength(Math.hypot((b.x - a.x) * STAGE_W, (b.y - a.y) * STAGE_H) * metersPerPixel, dim)) : undefined;
+        saveMarkups([...markups, mk.kind === "pen" ? { ...mk, points: thinStroke(mk.points, 1.5 / zoom, STAGE_W, STAGE_H) } : dimText ? { ...mk, text: dimText } : mk]);
       }
       suppressClickRef.current = true;
     }
@@ -795,6 +814,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
       unit: draft.unit,
       category: draftCat || undefined,
       calibrated: draft.type === "count" || scaleState !== "none",
+      ...(draft.wall ? { wall: draft.wall } : {}),
     };
     pin.linkedItemId = pinItemId(pin);
     onAddMeasurementPin(pin);
@@ -826,6 +846,32 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
     setPendingCalibPts(null);
     setActivePoints([]);
     setToolMode("length");
+  };
+
+  /**
+   * «قياس عنصر»: the drawn line, polyline, circle or arc under the tap (DWG/DXF entities or the PDF page's vector paths;
+   * arcs and circles are already split into short segments), with its length and, when closed, its area and perimeter.
+   */
+  const measureEntity = (sp: { x: number; y: number }) => {
+    if (!toolGeom) { setEntity(null); setNote(toolGeom === undefined ? tr("جارٍ تحميل خطوط اللوحة…") : tr("هذه الأداة تحتاج خطوط اللوحة: ارفع ملف PDF من جديد (اللوحات المرفوعة قبل الإصدار 8.63 لم تُحفظ خطوطها)")); return; }
+    const g = toolGeom;
+    const tap = dxfTool ? { x: sp.x / STAGE_W, y: sp.y / STAGE_H } : stageToFrac({ x: sp.x / STAGE_W, y: sp.y / STAGE_H });
+    const r = pickPrim(g, tap, (10 / zoom) * (g.vpW / (dxfTool ? STAGE_W : imgW)));
+    if (!r) { setEntity(null); setNote(tr("لا يوجد عنصر مرسوم هنا؛ اضغط على الخط نفسه")); return; }
+    const mPerPt = metersPerPixel * ((dxfTool ? STAGE_W : imgW) / g.vpW);
+    const toStage = (fx: number, fy: number) => (dxfTool ? { x: fx, y: fy } : fracToStage({ x: fx, y: fy }));
+    const pts: { x: number; y: number }[] = [];
+    let d = "";
+    for (let k = g.starts[r.index]; k < g.starts[r.index + 1]; k++) {
+      const q = toStage(g.coords[k * 2], g.coords[k * 2 + 1]);
+      pts.push(q);
+      d += `${d ? "L" : "M"}${(q.x * STAGE_W).toFixed(1)} ${(q.y * STAGE_H).toFixed(1)}`;
+    }
+    if (r.closed) d += "Z";
+    // a measurement keeps at most ~200 points (a circle is many short segments)
+    const step = Math.max(1, Math.ceil(pts.length / 200));
+    const kept = pts.filter((_, i) => i % step === 0);
+    setEntity({ length: r.lengthPt * mPerPt, area: r.areaPt2 * mPerPt * mPerPt, closed: r.closed, d, points: kept, layer: dxfTool?.primLayer[r.index] });
   };
 
   const pickAt = (tapStage: { x: number; y: number }) => {
@@ -871,6 +917,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
       }
       return;
     }
+    if (toolMode === "entity") { measureEntity(sp); return; }
     if (toolMode === "select") {
       if (dxfTool) pickAt({ x: sp.x / STAGE_W, y: sp.y / STAGE_H });
       return;
@@ -913,7 +960,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
 
   const pickTool = (mode: ToolMode) => {
     setToolMode(mode); setActivePoints([]); setDraft(null); setSelectedPinId(null); setSmart(null); setSmartMsg(""); setPicked(null);
-    setHover(null); setTextDraft(null);
+    setHover(null); setTextDraft(null); setEntity(null); setDimOpen(false);
   };
 
   // Snap lookup, built when a point tool is in use (a large DWG takes a fraction of a second, once).
@@ -1145,12 +1192,14 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
             rbGroup(tr("اللوحات والسجل"), <>
               <button onClick={() => openSide("sheets")} className={rbBtn(sideOpen && sideTab === "sheets")}><FileStack className="w-5 h-5" />{tr("اللوحات")}</button>
               <button onClick={() => openSide("marks")} className={rbBtn(sideOpen && sideTab === "marks")}><ListTree className="w-5 h-5" />{tr("السجل")}</button>
+              <button onClick={() => openSide("stats")} className={rbBtn(sideOpen && sideTab === "stats")}><BarChart3 className="w-5 h-5" />{tr("الإحصاء")}</button>
             </>, "lists"),
           ]}
           {ribbon === "view" && [
             rbGroup(tr("تنقل"), <>
               <button onClick={() => pickTool("select")} className={rbBtn(toolMode === "select")}><Hand className="w-5 h-5" />{tr("تحريك")}</button>
               <button onClick={() => fitView()} className={rbBtn(false)}><Expand className="w-5 h-5" />{tr("عرض الكل")}</button>
+              <button onClick={() => { setRegen((n) => n + 1); setNote(tr("أُعيد رسم اللوحة")); }} className={rbBtn(false)} title={tr("إعادة رسم اللوحة من بياناتها")}><RefreshCw className="w-5 h-5" />{tr("إعادة الرسم")}</button>
               <button onClick={() => pickTool("zoomwin")} className={rbBtn(toolMode === "zoomwin")}><ScanLine className="w-5 h-5" />{tr("نافذة تكبير")}</button>
               <button onClick={handleZoomIn} className={rbBtn(false)}><ZoomIn className="w-5 h-5" />{tr("تكبير")}</button>
               <button onClick={handleZoomOut} className={rbBtn(false)}><ZoomOut className="w-5 h-5" />{tr("تصغير")}</button>
@@ -1172,6 +1221,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
                 ["length", tr("مسافة"), Ruler],
                 ["area", tr("مساحة"), Square],
                 ["count", tr("عدّ"), Hash],
+                ["entity", tr("قياس عنصر"), Shapes],
                 ["angle", tr("زاوية"), Triangle],
                 ["point", tr("إحداثيات"), LocateFixed],
                 ["calibrate", tr("معايرة"), Crosshair],
@@ -1192,6 +1242,10 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
             onExportQuantities ? rbGroup(tr("الحصر"), <>
               <button onClick={() => { setExportResult(null); setExportOpen(true); }} className={`${rbBtn(false)} min-w-[96px] border border-teal-500`}><Send className="w-5 h-5 text-teal-600 flip-ltr" />{tr("تصدير الكميات من المخطط")}</button>
             </>, "takeoff") : null,
+            rbGroup(tr("الإحصاء والإعدادات"), <>
+              <button onClick={() => openSide("stats")} className={rbBtn(sideOpen && sideTab === "stats")}><BarChart3 className="w-5 h-5" />{tr("الإحصاء")}</button>
+              <button onClick={() => setDimOpen((v) => !v)} className={rbBtn(dimOpen)} aria-expanded={dimOpen}><Settings2 className="w-5 h-5" />{tr("إعدادات الأبعاد")}</button>
+            </>, "stats"),
             rbGroup(tr("مساعدات الرسم"), <>
               <button onClick={() => setSnapOn((v) => !v)} className={rbBtn(snapOn)} title="F3" aria-pressed={snapOn}><Magnet className="w-5 h-5" />{tr("التقاط")}</button>
               <button onClick={() => setOrthoOn((v) => !v)} className={rbBtn(orthoOn)} title="F8" aria-pressed={orthoOn}><CornerDownLeft className="w-5 h-5" />{tr("متعامد")}</button>
@@ -1303,6 +1357,18 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
               onRemovePin={(id) => { onRemoveMeasurementPin(id); if (selectedPinId === id) setSelectedPinId(null); }}
               onClearPins={onClearPins}
               onSaveMarkups={onSaveMarkups}
+              stats={measurementStats(sheet.measurementPins || [])}
+              blocks={dxfTool ? blockCounts(dxfTool.inserts) : []}
+              onCountBlock={(name) => {
+                const b = dxfTool ? blockCounts(dxfTool.inserts).find((x) => x.name === name) : undefined;
+                if (!b) return;
+                pickTool("count");
+                setDraft({ type: "count", value: b.count, unit: "عدد", points: b.points });
+                setDraftName(name);
+                setDraftCat("");
+                if (window.innerWidth < 768) setSideOpen(false);
+              }}
+              fmtLen={(m) => formatLength(m, dim)}
               pinState={(pin) => (isPinExported(pin, sheet, sheetItems) ? "done" : pinBlockReason(pin, sheet) ? "blocked" : "new")}
               onExport={onExportQuantities ? () => { setExportResult(null); setExportOpen(true); } : undefined}
             />
@@ -1379,7 +1445,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
               if (pin.points.length < 2 || pin.type === "count") return null;
               const pts = pin.points.map((q) => `${q.x * STAGE_W},${q.y * STAGE_H}`).join(" ");
               const on = pin.id === selectedPinId;
-              return pin.type === "area"
+              return pin.type === "area" && !pin.wall
                 ? <polygon key={pin.id} points={pts} fill={pin.color} fillOpacity={on ? 0.35 : 0.2} stroke={pin.color} strokeWidth={(on ? 4 : 2.5) / zoom} vectorEffect="non-scaling-stroke" />
                 : <polyline key={pin.id} points={pts} fill="none" stroke={pin.color} strokeWidth={(on ? 5 : 3.5) / zoom} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />;
             })}
@@ -1405,19 +1471,25 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
             {[...markups, ...(mkDraft ? [mkDraft] : [])].map((m) => m.kind === "text"
               ? <text key={m.id} x={m.points[0].x * STAGE_W} y={m.points[0].y * STAGE_H} fill={m.color} fontSize={m.size || 14} fontWeight={700} fontFamily="sans-serif" direction="ltr" textAnchor="start" style={{ direction: "ltr" }}>{m.text}</text>
               : <path key={m.id} d={markupPath(m, STAGE_W, STAGE_H, m.size || 14, m.size || 18)} fill="none" stroke={m.color} strokeWidth={2.5 / zoom} strokeLinejoin="round" strokeLinecap="round" />)}
+            {entity && toolMode === "entity" && <path d={entity.d} fill={entity.closed ? "#d97757" : "none"} fillOpacity={0.18} stroke="#c96442" strokeWidth={3.5 / zoom} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
+            {markups.filter((m) => m.kind === "dim" && m.text && m.points.length >= 2).map((m) => {
+              const a = m.points[0], b = m.points[m.points.length - 1];
+              return dimLabel(`dm${m.id}`, ((a.x + b.x) / 2) * STAGE_W, ((a.y + b.y) / 2) * STAGE_H - 12 / zoom, m.text!, "teal");
+            })}
             {zoomBox && <rect x={Math.min(zoomBox.a.x, zoomBox.b.x)} y={Math.min(zoomBox.a.y, zoomBox.b.y)} width={Math.abs(zoomBox.b.x - zoomBox.a.x)} height={Math.abs(zoomBox.b.y - zoomBox.a.y)} fill="#22d3ee" fillOpacity={0.1} stroke="#06b6d4" strokeWidth={1.5 / zoom} strokeDasharray={`${6 / zoom} ${4 / zoom}`} />}
             {/* Dimension labels on the drawing: saved measurements, then the one being drawn (angle, point, area with its perimeter). */}
             {sheet.measurementPins?.map((pin) => {
               if (pin.type === "count" || pin.points.length < 2) return null;
               const at = pin.type === "area" ? centreOf(pin.points)! : (() => { const i = Math.floor((pin.points.length - 1) / 2); const a = pin.points[i], b = pin.points[i + 1]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; })();
-              return dimLabel(`l${pin.id}`, at.x * STAGE_W, at.y * STAGE_H - (pin.type === "length" ? 14 / zoom : 0), `${fmt2(pin.calculatedValue)} ${cadUnit(pin.unit)}`, "teal");
+              const txt = pin.wall ? `${formatArea(pin.calculatedValue, dim)} (${formatLength(pin.wall.length, dim)} × ${pin.wall.height})` : pin.type === "length" ? formatLength(pin.calculatedValue, dim) : pin.type === "area" ? formatArea(pin.calculatedValue, dim) : `${fmt2(pin.calculatedValue)} ${cadUnit(pin.unit)}`;
+              return dimLabel(`l${pin.id}`, at.x * STAGE_W, at.y * STAGE_H - (pin.type === "length" || pin.wall ? 14 / zoom : 0), txt, "teal");
             })}
             {(toolMode === "length" || toolMode === "area") && activePoints.length >= minPoints && (() => {
               const a = activePoints[activePoints.length - 2], b = activePoints[activePoints.length - 1];
               const at = toolMode === "area" ? centreOf(activePoints)! : { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
               const txt = scaleState === "none" ? "?" : toolMode === "area"
-                ? `${fmt2(polyAreaM2(activePoints))} m²  ·  P ${fmt2(polygonPerimeter(activePoints, metersPerPixel))} m`
-                : `${fmt2(polyLengthM(activePoints))} m`;
+                ? `${formatArea(polyAreaM2(activePoints), dim)}  ·  P ${formatLength(polygonPerimeter(activePoints, metersPerPixel), dim)}`
+                : formatLength(polyLengthM(activePoints), dim);
               return dimLabel("live", at.x * STAGE_W, at.y * STAGE_H - (toolMode === "length" ? 14 / zoom : 0), txt, "teal");
             })()}
             {toolMode === "angle" && activePoints.length >= 2 && (
@@ -1581,6 +1653,30 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
           );
         })()}
 
+        {dimOpen && (
+          <div className="absolute top-2 end-2 z-40 w-[min(300px,calc(100%-16px))] rounded-2xl border border-slate-200 p-3 shadow-xl" style={{ background: "var(--surface)" }} dir={dir()} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+            <div className="mb-2 flex items-center gap-2">
+              <Settings2 className="w-4 h-4 text-teal-700" />
+              <h3 className="flex-1 text-[14px] font-extrabold text-slate-900">{tr("إعدادات الأبعاد")}</h3>
+              <button onClick={() => setDimOpen(false)} aria-label={tr("إغلاق")} className="grid h-8 w-8 place-items-center rounded-lg text-slate-600 hover:bg-slate-100"><X className="w-4 h-4" /></button>
+            </div>
+            <div className="text-[12px] font-bold text-slate-600">{tr("وحدة عرض الأطوال")}</div>
+            <div className="mt-1 grid grid-cols-3 gap-1.5">
+              {(["m", "cm", "mm"] as const).map((u) => (
+                <button key={u} onClick={() => setDim({ ...dim, unit: u })} aria-pressed={dim.unit === u} className={`h-9 rounded-lg border text-[13px] font-bold ${dim.unit === u ? "border-teal-600 bg-teal-50 text-teal-900" : "border-slate-300 text-slate-700"}`}>{td(u === "m" ? "م" : u === "cm" ? "سم" : "مم")}</button>
+              ))}
+            </div>
+            <div className="mt-2.5 text-[12px] font-bold text-slate-600">{tr("المنازل العشرية")}</div>
+            <div className="mt-1 grid grid-cols-4 gap-1.5">
+              {[0, 1, 2, 3].map((n) => (
+                <button key={n} onClick={() => setDim({ ...dim, decimals: n })} aria-pressed={dim.decimals === n} className={`h-9 rounded-lg border font-mono text-[13px] font-bold ${dim.decimals === n ? "border-teal-600 bg-teal-50 text-teal-900" : "border-slate-300 text-slate-700"}`}>{n}</button>
+              ))}
+            </div>
+            <p className="mt-2.5 font-mono text-[12px] text-slate-600" dir="ltr">{formatLength(12.3456, dim)} · {formatArea(48.765, dim)}</p>
+            <p className="mt-1 text-[11.5px] leading-5 text-slate-500">{tr("تغيّر طريقة العرض فقط؛ الكميات تُحفظ وتُصدَّر بالمتر.")}</p>
+          </div>
+        )}
+
         {/* Calibration Modal Overlay */}
         {pendingCalibPts && (
           <div
@@ -1646,7 +1742,32 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
                       ? <span className="font-mono text-2xl font-extrabold text-slate-400">—</span>
                       : <span className="font-mono text-2xl font-extrabold text-slate-900">{draft.value.toLocaleString("en-US")} <span className="text-sm text-slate-500">{td(draft.unit)}</span></span>}
                   </div>
-                  {draft.type === "area" && !blocked && draft.points.length >= 3 && (
+                  {draft.type === "length" && !blocked && !draft.wall && (
+                    <details className="mt-2 rounded-lg border border-slate-200 p-2 text-[12.5px]">
+                      <summary className="flex cursor-pointer items-center gap-1.5 font-bold text-slate-700"><BrickWall className="w-4 h-4" />{tr("حوّلها إلى مساحة واجهة جدار")}</summary>
+                      <div className="mt-2 grid grid-cols-2 gap-2">
+                        <label className="text-[11.5px] font-bold text-slate-600">{tr("الارتفاع (م)")}
+                          <input value={wallH} onChange={(e) => setWallH(e.target.value)} inputMode="decimal" dir="ltr" lang="en" className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-2 font-mono text-[14px]" style={{ background: "var(--surface)" }} />
+                        </label>
+                        <label className="text-[11.5px] font-bold text-slate-600">{tr("خصم الفتحات (م²)")}
+                          <input value={wallO} onChange={(e) => setWallO(e.target.value)} inputMode="decimal" dir="ltr" lang="en" className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-2 font-mono text-[14px]" style={{ background: "var(--surface)" }} />
+                        </label>
+                      </div>
+                      {(() => {
+                        const h = parseLatinNumber(wallH), o = parseLatinNumber(wallO) || 0;
+                        const ok = h > 0;
+                        const area = ok ? Number(wallArea(draft.value, h, o).toFixed(2)) : 0;
+                        return (
+                          <button disabled={!ok} onClick={() => { setDraft({ ...draft, type: "area", unit: "م²", value: area, wall: { length: draft.value, height: h, openings: Math.max(0, o) } }); if (!draftName) { setDraftName(tr("لياسة")); setDraftCat("أعمال البياض والتشطيبات الداخلية"); } }}
+                            className="mt-2 h-9 w-full rounded-lg border border-teal-600 text-[12.5px] font-bold text-teal-800 disabled:opacity-40">
+                            {ok ? tr("{0} م × {1} م − {2} م² = {3} م²", [fmt2(draft.value), fmt2(h), fmt2(Math.max(0, o)), fmt2(area)]) : tr("اكتب الارتفاع")}
+                          </button>
+                        );
+                      })()}
+                    </details>
+                  )}
+                  {draft.wall && <div className="text-end text-[12px] font-bold text-slate-500">{tr("واجهة جدار: {0} م × {1} م − فتحات {2} م²", [fmt2(draft.wall.length), fmt2(draft.wall.height), fmt2(draft.wall.openings)])}</div>}
+                  {draft.type === "area" && !draft.wall && !blocked && draft.points.length >= 3 && (
                     <div className="text-end text-[12px] font-bold text-slate-500">{tr("المحيط {0} م", [fmt2(polygonPerimeter(draft.points, metersPerPixel))])}</div>
                   )}
                   {blocked && (
@@ -1763,6 +1884,33 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
               );
             }
             if (toolMode === "select") return null;
+            if (toolMode === "entity") {
+              if (!entity) return (
+                <div className={`${card} flex items-center gap-2`} style={{ background: "var(--surface)" }}>
+                  <span className="flex-1 text-[13.5px] font-bold text-slate-800 leading-6">{tr("اضغط على خط أو دائرة أو قوس أو مضلع مرسوم لقياسه")}</span>
+                  <button onClick={() => pickTool("select")} className="h-10 rounded-xl border border-slate-300 px-3 text-sm font-bold text-slate-700">{tr("إنهاء")}</button>
+                </div>
+              );
+              const unscaled = scaleState === "none";
+              return (
+                <div className={card} style={{ background: "var(--surface)" }}>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 text-[12px] font-bold text-slate-500">{entity.closed ? tr("عنصر مغلق") : tr("عنصر مفتوح")}{entity.layer ? ` · ${entity.layer}` : ""}</div>
+                    <div className="text-end font-mono" dir="ltr">
+                      <div className="text-lg font-extrabold text-slate-900">{unscaled ? "—" : formatLength(entity.length, dim)}</div>
+                      {entity.closed && !unscaled && <div className="text-sm font-bold text-slate-700">{formatArea(entity.area, dim)}</div>}
+                    </div>
+                  </div>
+                  {unscaled && <p className="qto-note-warn mt-1.5 rounded-lg p-2 text-[12px] font-bold">{tr("المقياس غير معاير: عايره أولاً")}</p>}
+                  <div className="mt-2.5 grid grid-cols-2 gap-2">
+                    <button disabled={unscaled} onClick={() => { setDraft({ type: "length", value: Number(entity.length.toFixed(2)), unit: "م.ط", points: entity.points }); setDraftName(""); setDraftCat(""); }} className="qto-cta h-10 rounded-xl text-[13px] disabled:opacity-40">{entity.closed ? tr("أضف المحيط كطول") : tr("أضف كطول")}</button>
+                    {entity.closed
+                      ? <button disabled={unscaled} onClick={() => { setDraft({ type: "area", value: Number(entity.area.toFixed(2)), unit: "م²", points: entity.points }); setDraftName(""); setDraftCat(""); }} className="qto-cta h-10 rounded-xl text-[13px] disabled:opacity-40">{tr("أضف كمساحة")}</button>
+                      : <button onClick={() => setEntity(null)} className="h-10 rounded-xl border border-slate-300 text-[13px] font-bold text-slate-700">{tr("مسح")}</button>}
+                  </div>
+                </div>
+              );
+            }
             if (toolMode === "zoomwin") {
               return (
                 <div className={`${card} flex items-center gap-2`} style={{ background: "var(--surface)" }}>
@@ -1861,7 +2009,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
         scaleLabel={dxfSummary ? tr("الوحدة: {0}", [dxfUnitShort(dxfSummary)]) : scaleState === "none" ? scaleText(sheet) : scaleState === "manual" ? scaleText(sheet) : `1:${Number((pdfScaleDenominator(sheet.pdfVector) || 0).toFixed(1))}`}
         calibrated={scaleState !== "none"}
         layers={sheet.dxfLayers && sheet.dxfLayers.length > 0 ? { on: sheet.dxfLayers.filter((l) => dxfLayerState[l.name] !== false).length, total: sheet.dxfLayers.length } : undefined}
-        toolLabel={toolMode === "markup" ? tr("تعليق: {0}", [MARKUP_TOOLS.find((t) => t[0] === markupKind)?.[1]]) : ({ select: tr("تصفح"), calibrate: tr("معايرة"), count: tr("عدّ"), length: tr("مسافة"), area: tr("مساحة"), symbols: tr("عدّ المتشابه"), lines: tr("أطوال متشابهة"), shape: tr("مساحة شكل"), text: tr("عدّ نص") } as Record<string, string>)[toolMode]}
+        toolLabel={toolMode === "markup" ? tr("تعليق: {0}", [MARKUP_TOOLS.find((t) => t[0] === markupKind)?.[1]]) : ({ select: tr("تصفح"), entity: tr("قياس عنصر"), calibrate: tr("معايرة"), count: tr("عدّ"), length: tr("مسافة"), area: tr("مساحة"), symbols: tr("عدّ المتشابه"), lines: tr("أطوال متشابهة"), shape: tr("مساحة شكل"), text: tr("عدّ نص") } as Record<string, string>)[toolMode]}
       />
     </div>
   );

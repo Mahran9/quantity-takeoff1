@@ -63,6 +63,8 @@ import {
   RefreshCw,
   BarChart3,
   Settings2,
+  Columns2,
+  Rows2,
 } from "lucide-react";
 import {
   BlueprintSheet,
@@ -130,6 +132,14 @@ interface BlueprintViewerProps {
   openExportKey?: number;
   /** Go to the takeoff table after an export. */
   onOpenTakeoff?: () => void;
+  /** Split screen: this pane takes the keyboard while active; a press anywhere in it makes it active. */
+  active?: boolean;
+  onActivate?: () => void;
+  /** The split now (side by side «row», one above the other «col», or none) and the buttons that change it. */
+  split?: "row" | "col" | null;
+  onSplit?: (d: "row" | "col" | null) => void;
+  /** Start with the side panel folded (the second pane of a split). */
+  startSideClosed?: boolean;
 }
 
 type ToolMode = "select" | "calibrate" | "count" | "length" | "area" | "angle" | "point" | "zoomwin" | "entity" | "markup" | SmartMode;
@@ -227,7 +237,14 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
   onPlanExport,
   openExportKey = 0,
   onOpenTakeoff,
+  active = true,
+  onActivate,
+  split = null,
+  onSplit,
+  startSideClosed = false,
 }) => {
+  const activeRef = useRef(active);
+  activeRef.current = active;
   const containerRef = useRef<HTMLDivElement>(null);
   const dxfCanvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -270,7 +287,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
   const [exportResult, setExportResult] = useState<{ message: string; plan?: SheetExportPlan } | null>(null);
   useEffect(() => { if (openExportKey) { setExportResult(null); setExportOpen(true); } }, [openExportKey]);
   // Side panel (sheets, layers, measurements and markups): open beside the drawing on wide screens, folded on phones.
-  const [sideOpen, setSideOpen] = useState(() => { try { return window.innerWidth >= 1280 && localStorage.getItem("qto-viewer-side") !== "0"; } catch { return false; } });
+  const [sideOpen, setSideOpen] = useState(() => { if (startSideClosed) return false; try { return window.innerWidth >= 1280 && localStorage.getItem("qto-viewer-side") !== "0"; } catch { return false; } });
   const [sideTab, setSideTab] = useState<SideTab>("sheets");
   const openSide = (tab: SideTab) => { setSideTab(tab); setSideOpen(true); try { localStorage.setItem("qto-viewer-side", "1"); } catch { /* private mode */ } };
   const closeSide = () => { setSideOpen(false); try { localStorage.setItem("qto-viewer-side", "0"); } catch { /* private mode */ } };
@@ -971,6 +988,8 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
   // point, Ctrl+F finds text. Listened in the capture phase so the app's own Ctrl+Z (project undo) waits its turn.
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => undefined);
   keyRef.current = (e: KeyboardEvent) => {
+    // In a split screen only the pane in use answers the keyboard.
+    if (!activeRef.current) return;
     const t = e.target as HTMLElement | null;
     if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
     const k = e.key.toLowerCase();
@@ -1146,7 +1165,8 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
   };
 
   return (
-    <div ref={rootRef} className="flex flex-col h-full w-full overflow-hidden relative" style={{ background: "var(--surface)" }}>
+    <div ref={rootRef} onPointerDownCapture={() => { if (!active) onActivate?.(); }}
+      className={`flex flex-col h-full w-full overflow-hidden relative ${split ? (active ? "ring-2 ring-inset ring-teal-500" : "opacity-95") : ""}`} style={{ background: "var(--surface)" }}>
       {/* Ribbon (as in DWG viewers): tabs, then big labelled tools in groups. Scale and zoom stay on the tab row. */}
       <div className="shrink-0 border-b border-slate-200 z-10" dir={dir()} style={{ background: "var(--surface)" }}>
         <div className="flex items-center gap-1 border-b border-slate-200 bg-slate-50 px-1.5">
@@ -1213,6 +1233,11 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
               <button onClick={() => setSearchOpen((v) => !v)} className={rbBtn(searchOpen)}><Search className="w-5 h-5" />{tr("بحث نص")}</button>
               <button onClick={toggleFull} className={`${rbBtn(isFull)} hidden sm:flex`}>{isFull ? <Minimize2 className="w-5 h-5" /> : <Maximize2 className="w-5 h-5" />}{isFull ? tr("خروج") : tr("ملء الشاشة")}</button>
             </>, "show"),
+            onSplit ? rbGroup(tr("تقسيم الشاشة"), <>
+              <button onClick={() => onSplit(split === "row" ? null : "row")} className={rbBtn(split === "row")} aria-pressed={split === "row"}><Columns2 className="w-5 h-5" />{tr("جنباً إلى جنب")}</button>
+              <button onClick={() => onSplit(split === "col" ? null : "col")} className={rbBtn(split === "col")} aria-pressed={split === "col"}><Rows2 className="w-5 h-5" />{tr("فوق وتحت")}</button>
+              {split && <button onClick={() => onSplit(null)} className={rbBtn(false)}><X className="w-5 h-5" />{tr("إغلاق التقسيم")}</button>}
+            </>, "split") : null,
           ]}
           {ribbon === "measure" && [
             rbGroup(tr("قياس يدوي"), <>

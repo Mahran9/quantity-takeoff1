@@ -2373,4 +2373,9 @@ export const EN: Record<string, string> = {
   "أضف كعدّ": "Add as a count",
   "الطبقات الأكثر عناصر": "Layers with the most elements",
   "واجهة جدار: {0} م × {1} م − فتحات {2} م² = {3} م²": "Wall face: {0} m × {1} m − openings {2} m² = {3} m²",
+  // 8.99 split screen
+  "تقسيم الشاشة": "Split screen",
+  "جنباً إلى جنب": "Side by side",
+  "فوق وتحت": "One above the other",
+  "إغلاق التقسيم": "Close the split",
 };

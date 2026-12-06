@@ -190,6 +190,10 @@ export default function App() {
   const [assistantOpen, setAssistantOpen] = useState(false);
   /** Bumped by the top bar's «تصدير الكميات من المخطط»: the viewer opens its export review. */
   const [exportKey, setExportKey] = useState(0);
+  /** Split screen in the viewer: the second pane's sheet, the layout, and which pane is in use. */
+  const [split, setSplit] = useState<"row" | "col" | null>(null);
+  const [splitSheetId, setSplitSheetId] = useState<string | null>(null);
+  const [activePane, setActivePane] = useState<"a" | "b">("a");
   const [projectSettingsOpen, setProjectSettingsOpen] = useState(false);
   const [drawingOpen, setDrawingOpen] = useState(false);
   /** The upload was started from «العارض»: show the new drawing there once it is read. */
@@ -470,7 +474,9 @@ export default function App() {
 
   // Item handlers with Audit Trail & Undo support
   const handleAddItem = (newItem: TakeoffItem) => {
-    if (!currentSheet) return;
+    // An item names its sheet (a measurement in the second pane of a split screen); otherwise it goes on the active one.
+    const target = sheets.find((s) => s.id === newItem.sheetId) || currentSheet;
+    if (!target) return;
     pushUndoSnapshot();
     const now = new Date().toISOString();
     const initialStatus: ReviewStatus =
@@ -481,9 +487,9 @@ export default function App() {
 
     const guaranteedItem: TakeoffItem = {
       ...newItem,
-      sheetId: currentSheet.id,
-      sheetCode: currentSheet.code,
-      sheetTitle: currentSheet.title,
+      sheetId: target.id,
+      sheetCode: target.code,
+      sheetTitle: target.title,
       reviewStatus: initialStatus,
       auditLog: newItem.auditLog || [
         {
@@ -867,12 +873,12 @@ export default function App() {
     if (activeSheetId === sheetId) setActiveSheetId(remaining[0].id);
   };
 
-  const handleCalibrateSheet = (calibration: SheetCalibration) => {
-    if (!currentSheet) return;
+  const handleCalibrateSheet = (calibration: SheetCalibration, sheetId: string | undefined = currentSheet?.id) => {
+    if (!sheetId) return;
     pushUndoSnapshot();
     updateActiveProject((p) => ({
       ...p,
-      sheets: p.sheets.map((s) => (s.id === currentSheet.id ? { ...s, calibration } : s)),
+      sheets: p.sheets.map((s) => (s.id === sheetId ? { ...s, calibration } : s)),
     }));
   };
 
@@ -883,12 +889,13 @@ export default function App() {
   };
 
   const handleAddMeasurementPin = (newPin: MeasurementPin) => {
-    if (!currentSheet) return;
+    const sid = newPin.sheetId || currentSheet?.id;
+    if (!sid) return;
     pushUndoSnapshot();
     updateActiveProject((p) => ({
       ...p,
       sheets: p.sheets.map((s) =>
-        s.id === currentSheet.id
+        s.id === sid
           ? { ...s, measurementPins: [...(s.measurementPins || []), newPin] }
           : s
       ),
@@ -902,12 +909,11 @@ export default function App() {
   };
 
   const handleRemoveMeasurementPin = (pinId: string) => {
-    if (!currentSheet) return;
     pushUndoSnapshot();
     updateActiveProject((p) => ({
       ...p,
       sheets: p.sheets.map((s) =>
-        s.id === currentSheet.id
+        (s.measurementPins || []).some((pin) => pin.id === pinId)
           ? { ...s, measurementPins: (s.measurementPins || []).filter((pin) => pin.id !== pinId) }
           : s
       ),
@@ -1341,7 +1347,43 @@ export default function App() {
             />
           }
         >
-          {viewerSheet && <BlueprintViewer
+          {viewerSheet && (() => {
+            const files = sheets.filter(hasFile);
+            const sheetB = split ? files.find((x) => x.id === splitSheetId) || files.find((x) => x.id !== viewerSheet.id) || viewerSheet : null;
+            const setSplitMode = (d: "row" | "col" | null) => {
+              setSplit(d);
+              if (d && !splitSheetId) setSplitSheetId((files.find((x) => x.id !== viewerSheet.id) || viewerSheet).id);
+              if (!d) setActivePane("a");
+            };
+            const paneB = sheetB && (
+              <BlueprintViewer
+                key={`b-${sheetB.id}`}
+                sheet={sheetB}
+                siblings={files}
+                startSideClosed
+                active={activePane === "b"}
+                onActivate={() => setActivePane("b")}
+                split={split}
+                onSplit={setSplitMode}
+                onSelectSheet={(id) => setSplitSheetId(id)}
+                onClearPins={() => handleClearPins(sheetB.id)}
+                onSaveMarkups={(m) => handleSaveMarkups(sheetB.id, m)}
+                onAddMeasurementPin={handleAddMeasurementPin}
+                onRemoveMeasurementPin={handleRemoveMeasurementPin}
+                onConvertPinToItem={handleConvertPinToItem}
+                sheetItems={takeoffItems.filter((i) => i.sheetId === sheetB.id)}
+                onExportQuantities={() => handleExportSheetQuantities(sheetB.id)}
+                onPlanExport={() => planSheetExport(sheetB, takeoffItems, undefined, priceBook)}
+                onOpenTakeoff={() => setTab("items")}
+                onCalibrateSheet={(c) => handleCalibrateSheet(c, sheetB.id)}
+                onOpenVisualSearch={openVisualSearch}
+              />
+            );
+            const paneA = <BlueprintViewer
+            active={!split || activePane === "a"}
+            onActivate={() => setActivePane("a")}
+            split={split}
+            onSplit={setSplitMode}
             sheet={viewerSheet}
             siblings={sheets.filter(hasFile)}
             onSelectSheet={(id) => { setFocusedItem(null); setActiveSheetId(id); }}
@@ -1369,7 +1411,16 @@ export default function App() {
             focusedItem={focusedItem}
             onCloseFocusedItem={() => setFocusedItem(null)}
             onUpdateFocusedItemStatus={handleUpdateItemStatus}
-          />}
+          />;
+            if (!paneB) return paneA;
+            // Side by side on wide screens (one above the other on phones), or one above the other.
+            return (
+              <div className={`flex h-full w-full gap-1 ${split === "row" ? "flex-col md:flex-row" : "flex-col"}`} style={{ background: "var(--line)" }}>
+                <div className="relative min-h-0 min-w-0 flex-1">{paneA}</div>
+                <div className="relative min-h-0 min-w-0 flex-1">{paneB}</div>
+              </div>
+            );
+          })()}
         </DrawingScreen>
       )}
 

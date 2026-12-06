@@ -31,11 +31,16 @@ const meta = { projectName: "P", projectCode: "1", clientName: "", currencySymbo
 const items = [item("a", "حديد تسليح", "أعمال حديد التسليح", 2.5, "طن", 3000, "approved"), item("b", "خرسانة", "أعمال خرسانية مسلحة وعادية", 10, "م³", 300), item("c", "دهان", "أعمال الدهانات والديكورات", 50, "م²")];
 const st = { project: { metadata: meta, sheets: [] as BlueprintSheet[], items } };
 assert.ok(steelTool(st).text.includes("2.5"));
-const q = quoteTool(st).text;
-assert.ok(q.includes("10,500"), "subtotal 7500 + 3000");
-assert.ok(q.includes("1,575"), "15% tax");
-assert.ok(q.includes("12,075"), "total");
-assert.ok(q.includes("7,500"), "approved only");
+assert.ok(steelTool(st).audit, "a steel total always carries the audit card");
+// 8.104: raw (every line as stored) and verified (lines the audit lets through) side by side, never one «total».
+const qr = quoteTool(st);
+const q = qr.text;
+assert.ok(q.includes("10,500"), "raw subtotal 7500 + 3000");
+assert.ok(q.includes("12,075"), "raw with 15% tax");
+assert.ok(q.includes("7,500"), "verified: the approved, priced, sound line only");
+assert.ok(q.includes("8,625"), "verified with 15% tax");
+assert.equal(qr.audit?.raw.value, 10500);
+assert.equal(qr.audit?.verified.value, 7500);
 
 // next steps: with no drawing, open one; with a sheet and items, review what is pending
 assert.ok(nextTool(st).text.length > 0);

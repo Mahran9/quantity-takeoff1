@@ -64,7 +64,8 @@ const m = measuresTool(st);
 assert.equal(m.action?.count, 3);
 const ex = exportTool(st);
 assert.deepEqual(ex.action, { kind: "export", sheetId: "s1", count: 3 });
-const ck = checkTool(st).text;
+// 8.104: the check answers with the takeoff audit card (the findings), under a one-line verdict.
+const ck = auditCardText(checkTool(st).audit!);
 assert.ok(ck.includes("A-02"), "the sheet without a scale is named");
 assert.equal(routeQuestion("رحّل قياسات المخطط", st)?.tool, "export");
 assert.equal(routeQuestion("افحص النواقص", st)?.tool, "check");
@@ -77,6 +78,7 @@ console.log("drawing → takeoff export and assistant tools ok");
 import { unitAdvice } from "../src/utils/drawingTakeoff";
 import { pricingTool, reviewTool } from "../src/utils/agentTools";
 import type { PriceBook } from "../src/utils/priceBook";
+import { auditCardText } from "../src/utils/takeoffAudit";
 
 const book: PriceBook = { autoFill: true, entries: [
   { id: "e1", name: "أرضية", unit: "م²", price: 80, updatedAt: "", history: [] },

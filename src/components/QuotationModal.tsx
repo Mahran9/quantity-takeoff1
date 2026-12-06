@@ -7,6 +7,7 @@ import { defaultQuotationMeta, exportQuotationExcel } from "../utils/boqExporter
 import { quotationChanges, seedQuotation } from "../utils/projectQuotation";
 import "../quotation.css";
 import { t as tr, inLang, td } from "../i18n";
+import { auditTakeoff, confirmDespiteGaps, type AuditInput } from "../utils/takeoffAudit";
 
 interface Props {
   isOpen: boolean;
@@ -19,6 +20,8 @@ interface Props {
   saved?: ProjectQuotation;
   /** Keeps those changes inside the project. Only fields that differ from the defaults are stored. */
   onSave?: (q: ProjectQuotation | undefined) => void;
+  /** The project's takeoff, audited before the quotation is printed or exported (critical gaps need a go-ahead). */
+  audit?: AuditInput;
 }
 
 const fmt = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -186,7 +189,10 @@ const QuotationSheet: React.FC<SheetProps> = ({ data, metadata, company, meta, t
   );
 };
 
-export const QuotationModal: React.FC<Props> = ({ isOpen, onClose, metadata, company, items, onOpenSettings, saved, onSave }) => {
+export const QuotationModal: React.FC<Props> = ({ isOpen, onClose, metadata, company, items, onOpenSettings, saved, onSave, audit }) => {
+  // Printing or exporting the quotation is approving it: the takeoff audit is checked first.
+  const gate = () => !audit || confirmDespiteGaps(audit);
+  const auditResult = useMemo(() => (audit && isOpen ? auditTakeoff(audit) : null), [audit, isOpen]);
   const [meta, setMeta] = useState<QuotationMeta>(() => defaultQuotationMeta(metadata, company));
   const [seeded, setSeeded] = useState(false);
   const [termsText, setTermsText] = useState("");
@@ -241,6 +247,7 @@ export const QuotationModal: React.FC<Props> = ({ isOpen, onClose, metadata, com
   };
 
   const doPrint = () => {
+    if (!gate()) return;
     document.body.classList.add("printing-quotation");
     // Let the print root paint before opening the dialog.
     setTimeout(() => window.print(), 60);
@@ -283,6 +290,13 @@ export const QuotationModal: React.FC<Props> = ({ isOpen, onClose, metadata, com
                       }} />
                     {tr("تضمين البنود غير المعتمدة")}
                   </label>
+                </div>
+              )}
+              {auditResult?.critical && (
+                <div className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-rose-900 space-y-1 leading-relaxed" role="alert">
+                  <div className="flex items-center gap-1.5 font-bold"><AlertTriangle className="w-4 h-4" /> {tr("لا تعتمد هذا العرض قبل معالجة نواقص الحصر الحرجة")}</div>
+                  {auditResult.findings.filter((f) => f.level === "critical").slice(0, 4).map((f, i) => <p key={i}>• {f.text}</p>)}
+                  <p className="font-bold">{tr("الإجمالي الخام {0} مقابل المدقق القابل للاعتماد {1} {2}.", [auditResult.raw.value.toLocaleString("en-US", { maximumFractionDigits: 2 }), auditResult.verified.value.toLocaleString("en-US", { maximumFractionDigits: 2 }), auditResult.currency])}</p>
                 </div>
               )}
               {(data.zeroPriceCount > 0 || data.pendingCount > 0 || noCompany) && (
@@ -331,7 +345,7 @@ export const QuotationModal: React.FC<Props> = ({ isOpen, onClose, metadata, com
                   className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold">
                   <Printer className="w-4 h-4" /> {tr("طباعة / حفظ PDF")}
                 </button>
-                <button onClick={() => exportQuotationExcel(metadata, company, scoped, meta)}
+                <button onClick={() => gate() && exportQuotationExcel(metadata, company, scoped, meta)}
                   className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold">
                   <FileSpreadsheet className="w-4 h-4" /> {tr("تصدير Excel")}
                 </button>
@@ -352,7 +366,7 @@ export const QuotationModal: React.FC<Props> = ({ isOpen, onClose, metadata, com
             <button onClick={doPrint} className="flex items-center justify-center gap-2 py-3 rounded-xl bg-amber-500 text-slate-950 font-bold text-sm">
               <Printer className="w-4 h-4" /> {tr("طباعة / PDF")}
             </button>
-            <button onClick={() => exportQuotationExcel(metadata, company, scoped, meta)} className="flex items-center justify-center gap-2 py-3 rounded-xl bg-emerald-700 text-white font-bold text-sm">
+            <button onClick={() => gate() && exportQuotationExcel(metadata, company, scoped, meta)} className="flex items-center justify-center gap-2 py-3 rounded-xl bg-emerald-700 text-white font-bold text-sm">
               <FileSpreadsheet className="w-4 h-4" /> Excel
             </button>
           </div>

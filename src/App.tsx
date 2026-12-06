@@ -62,6 +62,7 @@ import { readMarks } from "./engine/marks";
 import { readOpeningSets } from "./engine/openingSets";
 import { ocrLanguageFor, readPrintedLabels, sheetTexts } from "./utils/ocrLabels";
 import { AssistantPanel } from "./components/AssistantPanel";
+import { confirmDespiteGaps } from "./utils/takeoffAudit";
 import { importWithRecovery } from "./utils/lazyImport";
 import { reconcile } from "./engine/reconcile";
 import { Candidate, candidatesToTakeoff, mergeRepeatedMarks } from "./engine/candidate";
@@ -1049,6 +1050,8 @@ export default function App() {
       window.alert(tr("لا توجد بنود حصر لتصديرها. أضف الكميات أو اقرأ اللوحات أولاً، ثم أعد تصدير Excel."));
       return;
     }
+    // The takeoff audit first: with critical gaps the table goes out only on the person's explicit go-ahead.
+    if (!confirmDespiteGaps({ items: p.takeoffItems, sheets: p.sheets, taxRate: p.metadata.taxRate, currency: p.metadata.currencySymbol, book: priceBook })) return;
     // The quotation sheets are the pricing as it is shown (الجدول الأساسي with its missing items); the detail sheet keeps every takeoff line.
     const priced = pricingLines(items, priceBook, usesStandardTable(p.metadata, p.takeoffItems));
     let bytes: Uint8Array;
@@ -1542,6 +1545,7 @@ export default function App() {
         metadata={metadata}
         company={company}
         items={pricingLines(takeoffItems, priceBook, usesStandardTable(metadata, takeoffItems))}
+        audit={{ items: takeoffItems, sheets, taxRate: metadata.taxRate, currency: metadata.currencySymbol, book: priceBook }}
         saved={activeProject.quotation}
         onSave={(q) => setProjects((prev) => prev.map((p) => (p.id === activeProject.id ? { ...p, quotation: q } : p)))}
         onOpenSettings={() => {

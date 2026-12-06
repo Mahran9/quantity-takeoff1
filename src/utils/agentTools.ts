@@ -12,6 +12,7 @@ import { hasFile, isCalibrated, looksUnscaled, scaleStatus, scaleText, sheetStat
 import { planSheetExport, unitAdvice } from "./drawingTakeoff";
 import { applyBook, isLaborItem, type PriceBook } from "./priceBook";
 import { staleScale } from "./sheetScale";
+import { auditTakeoff, type AuditFocus, type TakeoffAudit } from "./takeoffAudit";
 
 export interface AgentState {
   project: AssistantProject;
@@ -39,7 +40,14 @@ export interface ToolResult {
   text: string;
   /** A change the person can confirm with one press. */
   action?: AgentAction;
+  /** The takeoff audit card shown under any answer that states a total (raw vs verified, blockers, top lines). */
+  audit?: TakeoffAudit;
+  auditFocus?: AuditFocus;
 }
+
+/** The deterministic audit of the open project (the same one every total is checked against). */
+export const auditOf = (st: AgentState): TakeoffAudit =>
+  auditTakeoff({ items: st.project.items, sheets: st.project.sheets, taxRate: st.project.metadata.taxRate, currency: st.project.metadata.currencySymbol, book: st.book, openSheetId: st.openSheetId });
 
 const n2 = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: 2 });
 /** Lists stay short: the first `n` lines, then how many more (the full list is in the viewer or the table). */
@@ -107,31 +115,16 @@ export function layersTool(st: AgentState): ToolResult {
   };
 }
 
-/** Loose ends across the project: sheets without a scale, measurements held back or not exported, unpriced or unreviewed items. */
+/**
+ * The takeoff audit (source and links, units, blockers, repeats, forgotten work, number gaps, top lines), as a card.
+ * Every «check» goes through it, so a total is never shown without what stands behind it.
+ */
 export function checkTool(st: AgentState): ToolResult {
-  const sheets = st.project.sheets.filter(hasFile);
-  const live = st.project.items.filter((i) => i.reviewStatus !== "rejected");
-  const out: string[] = [];
-  const unscaled = sheets.filter((s) => !isCalibrated(scaleStatus(s)));
-  if (unscaled.length) out.push(t("لوحات بلا مقياس معتمد ({0}): {1}", [unscaled.length, unscaled.map((s) => `${s.code}${looksUnscaled(s) ? t(" (منظور أو جدول)") : staleScale(s.pdfVector) ? t(" (مقياس قديم)") : ""}`).join("، ")]));
-  let waiting = 0, held = 0;
-  const heldNames: string[] = [];
-  for (const s of sheets) {
-    const plan = planSheetExport(s, st.project.items, undefined, st.book);
-    waiting += plan.add.length;
-    held += plan.blocked.length;
-    for (const b of plan.blocked.slice(0, 3)) heldNames.push(`${s.code}: ${td(b.pin.label)} (${b.reason})`);
-  }
-  if (waiting) out.push(t("قياسات لم تُرحّل إلى الحصر بعد: {0}. اضغط «تصدير الكميات من المخطط».", [waiting]));
-  if (held) out.push(t("قياسات موقوفة لا تدخل الحصر ({0}): {1}", [held, heldNames.join("؛ ")]));
-  const unpriced = live.filter((i) => !(i.unitPrice > 0));
-  if (unpriced.length) out.push(t("بنود بلا سعر: {0} من {1}.", [unpriced.length, live.length]));
-  const pending = live.filter((i) => i.reviewStatus !== "approved" && !i.isVerified);
-  if (pending.length) out.push(t("بنود لم تُعتمد بعد: {0} من {1}.", [pending.length, live.length]));
-  const zero = live.filter((i) => !(i.quantity > 0));
-  if (zero.length) out.push(t("بنود كميتها صفر: {0}.", [zero.map((i) => i.itemCode).slice(0, 15).join("، ")]));
-  if (!sheets.length) out.push(t("لا مخططات في المشروع بعد."));
-  return { tool: "check", text: out.length ? [t("نتيجة الفحص:"), ...out.map((x) => `• ${x}`)].join("\n") : t("لا نواقص: كل اللوحات معايرة، والقياسات مرحّلة، والبنود مسعّرة ومعتمدة.") };
+  const a = auditOf(st);
+  const head = a.critical
+    ? t("لا يمكن اعتماد الإجمالي بعد: توجد عوائق حرجة. الإجمالي المدقق يستبعد البنود المعلّمة.")
+    : a.findings.some((x) => x.level === "warning") ? t("لا عوائق حرجة، مع تنبيهات تستحق المراجعة قبل الاعتماد.") : t("التدقيق سليم: لا عوائق ولا تنبيهات.");
+  return { tool: "check", text: head, audit: a, auditFocus: "all" };
 }
 
 /** What the export would do on the open sheet; the action button runs it. */
@@ -158,8 +151,9 @@ export function pricingTool(st: AgentState): ToolResult {
   if (!items.length) return { tool: "pricing", text: t("لا بنود في الحصر بعد.") };
   const cur = td(st.project.metadata.currencySymbol);
   const priced = items.filter((i) => i.unitPrice > 0), un = items.filter((i) => !(i.unitPrice > 0));
+  const a = auditOf(st);
   const lines = [
-    t("التسعير: {0} من {1} بند مسعّر، القيمة {2} {3} قبل الضريبة.", [priced.length, items.length, n2(value(priced)), cur]),
+    t("التسعير: {0} من {1} بند مسعّر. القيمة الخام {2} {3} قبل الضريبة، والمدققة القابلة للاعتماد {4} {3}.", [priced.length, items.length, n2(value(priced)), cur, n2(a.verified.value)]),
   ];
   if (un.length) lines.push(t("بلا سعر ({0}): {1}", [un.length, un.slice(0, 6).map((i) => `[${i.itemCode}] ${td(i.description).slice(0, 30)}`).join("، ") + (un.length > 6 ? " …" : "")]));
   const warn = items.map((i) => ({ i, exp: unitAdvice(i, st.book) })).filter((x) => x.exp);
@@ -168,7 +162,7 @@ export function pricingTool(st: AgentState): ToolResult {
   const fill = st.book ? applyBook(st.project.items, st.book, "empty").changed : 0;
   if (fill) lines.push(t("{0} بند بلا سعر لها سعر في قائمة الأسعار.", [fill]));
   else if (un.length) lines.push(t("البنود التي بلا سعر ليس لها سعر في قائمة الأسعار: أضفه من «قائمة الأسعار» أو اكتبه في الجدول."));
-  return { tool: "pricing", text: lines.join("\n"), ...(fill ? { action: { kind: "price" as const, count: fill } } : {}) };
+  return { tool: "pricing", text: lines.join("\n"), audit: a, auditFocus: "value", ...(fill ? { action: { kind: "price" as const, count: fill } } : {}) };
 }
 
 /**
@@ -195,12 +189,16 @@ export function reviewTool(st: AgentState): ToolResult {
     if (why.length) issues.push(`[${i.itemCode}] ${td(i.description).slice(0, 40)}: ${why.join("، ")}`);
     else if (i.extractionSource === "manual_pin") safe.push(i.id);
   }
+  // A line the audit holds back (unit in doubt, measured without a scale, steel not in tons…) is never proposed for approval.
+  const audit = auditOf(st);
+  const held = new Set(audit.criticalIds);
+  for (let k = safe.length - 1; k >= 0; k--) if (held.has(safe[k])) safe.splice(k, 1);
   const pending = items.filter((i) => i.reviewStatus !== "approved" && !i.isVerified).length;
   const lines = [t("مراجعة الكميات: {0} بند لم يُعتمد بعد.", [pending])];
   if (issues.length) lines.push(t("تحتاج نظرة قبل الاعتماد ({0}):", [issues.length]), ...cap(issues.map((x) => `• ${x}`), 6));
   if (safe.length) lines.push(t("{0} بند مقاس من لوحات معايرة بلا ملاحظات: يمكن اعتمادها.", [safe.length]));
   if (!issues.length && !safe.length) lines.push(t("لا ملاحظات على البنود غير المعتمدة؛ راجعها من جدول الكميات."));
-  return { tool: "review", text: lines.join("\n"), ...(safe.length ? { action: { kind: "approve" as const, ids: safe, count: safe.length } } : {}) };
+  return { tool: "review", text: lines.join("\n"), audit, auditFocus: "all", ...(safe.length ? { action: { kind: "approve" as const, ids: safe, count: safe.length } } : {}) };
 }
 
 export const TOOLS: { id: ToolId; label: () => string; run: (st: AgentState) => ToolResult }[] = [

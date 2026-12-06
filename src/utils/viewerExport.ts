@@ -42,7 +42,7 @@ export function renderSheetForExport(o: ExportInput): HTMLCanvasElement | null {
     const ctx = c.getContext("2d")!;
     ctx.fillStyle = o.dark ? DXF_DARK_BG : "#ffffff";
     ctx.fillRect(0, 0, c.width, c.height);
-    if (o.dark) ctx.filter = "invert(0.9) hue-rotate(180deg)";
+    if (o.dark) ctx.filter = "invert(1) hue-rotate(180deg)";
     ctx.drawImage(o.img, 0, 0);
     ctx.filter = "none";
     map = (p) => ({ x: ((p.x * W - b.ox) / b.w) * c.width, y: ((p.y * H - b.oy) / b.h) * c.height });

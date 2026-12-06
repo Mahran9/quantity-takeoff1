@@ -56,7 +56,7 @@ export const MiniMap: React.FC<Props> = ({ dxf, imageUrl, layerState, dark, view
         {dxf
           ? <canvas ref={canvasRef} style={{ width: W, height: H }} className="pointer-events-none" />
           : imageUrl
-            ? <img src={imageUrl} alt="" className="pointer-events-none h-full w-full object-contain" style={{ filter: dark ? "invert(0.9) hue-rotate(180deg)" : undefined }} />
+            ? <img src={imageUrl} alt="" className="pointer-events-none h-full w-full object-contain" style={{ filter: dark ? "invert(1) hue-rotate(180deg)" : undefined }} />
             : null}
         {!whole && x1 > x0 && y1 > y0 && (
           <div className="pointer-events-none absolute border-2 border-teal-500" style={{ left: x0, top: y0, width: x1 - x0, height: y1 - y0, background: "color-mix(in srgb, var(--accent) 15%, transparent)" }} />

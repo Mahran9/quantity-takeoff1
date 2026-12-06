@@ -2455,4 +2455,12 @@ export const EN: Record<string, string> = {
   "نصوص": "Texts",
   "بلوكات": "Blocks",
   "طبقات": "Layers",
+  // 8.102 local Ollama engine, blocked model server, black drawings
+  "المتصفح يمنع الوصول إلى huggingface.co": "The browser blocks huggingface.co",
+  "هذا المتصفح (مثل متصفح داخل تطبيق آخر) أو مانع إعلانات يحجب خادم النماذج. افتح التطبيق في Chrome أو Edge عادي، أو أوقف مانع الإعلانات لهذا الموقع، أو اربط Ollama الذي على جهازك (أدناه).": "This browser (such as one inside another app) or an ad blocker is blocking the model server. Open the app in a regular Chrome or Edge, turn off the ad blocker for this site, or connect the Ollama on your computer (below).",
+  "يعمل على Ollama في جهازك بنموذج:": "Running on Ollama on your computer with the model:",
+  "عندك Ollama على جهازك؟ اربطه بالمساعد (أقوى وبلا تنزيل)": "Have Ollama on your computer? Connect it to the assistant (stronger, no download)",
+  "شغّل Ollama، ثم نفّذ هذا الأمر مرة واحدة في PowerShell وأعد تشغيل Ollama، ثم اضغط «إعادة الفحص». يبقى كل شيء على جهازك.": "Start Ollama, run this command once in PowerShell, restart Ollama, then press «Check again». Everything stays on your computer.",
+  "إعادة الفحص": "Check again",
+  "إجابة من {0} على جهازك: راجع الأرقام مع البنود قبل الاعتماد عليها.": "Answer from {0} on your computer: check the numbers against the items before relying on them.",
 };

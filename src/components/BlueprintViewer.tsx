@@ -258,8 +258,13 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
   const [sameDir, setSameDir] = useState(true);
   const lastTapRef = useRef<{ x: number; y: number } | null>(null);
   // CAD look: black model space by default (as in DWG programs); the choice is kept on this device.
-  const [cadDark, setCadDark] = useState(() => { try { return localStorage.getItem("qto-cad-dark") !== "0"; } catch { return true; } });
-  useEffect(() => { try { localStorage.setItem("qto-cad-dark", cadDark ? "1" : "0"); } catch { /* private mode */ } }, [cadDark]);
+  // Black drawing background by default (as DWG viewers), whatever the app theme; «ورق أبيض» switches the drawing only.
+  // A new key: the old one followed the app theme, so a light app had left drawings on white.
+  const [cadDark, setCadDark] = useState(() => { try { return localStorage.getItem("qto-cad-bg") !== "white"; } catch { return true; } });
+  useEffect(() => { try { localStorage.setItem("qto-cad-bg", cadDark ? "black" : "white"); } catch { /* private mode */ } }, [cadDark]);
+  /** The app's own theme (the status bar's dark/light switch), apart from the drawing background. */
+  const [appDark, setAppDark] = useState(() => effectiveTheme() === "dark");
+  useEffect(() => { const on = () => setAppDark(effectiveTheme() === "dark"); window.addEventListener("qto-theme", on); return () => window.removeEventListener("qto-theme", on); }, []);
   const [layerQuery, setLayerQuery] = useState("");
   /** A drawn line picked in «تصفح» (DXF): its layer and size, like a CAD properties panel. */
   const [picked, setPicked] = useState<{ layer: string; length: number; area: number; closed: boolean; d: string; props?: EntityProps } | null>(null);
@@ -389,12 +394,8 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
     setPendingCalibPts(null);
     setToolMode("length");
   };
-  /** Display mode: the drawing and the app together, dark (the default, as in CAD programs) or light. */
-  const toggleMode = () => {
-    const next = !cadDark;
-    setCadDark(next);
-    if ((effectiveTheme() === "dark") !== next) toggleTheme();
-  };
+  /** The app's day / night switch (the drawing keeps its own black or white background). */
+  const toggleMode = () => toggleTheme();
 
   // The stage is centred in the viewport; overlays live in a stage-sized layer at this offset.
   useEffect(() => {
@@ -1086,7 +1087,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
       ctx.translate(p.x, p.y);
       ctx.scale(z, z);
       ctx.transform(cs, sn, -sn, cs, 0, 0);
-      if (cadDark) ctx.filter = "invert(0.9) hue-rotate(180deg)";
+      if (cadDark) ctx.filter = "invert(1) hue-rotate(180deg)";
       ctx.drawImage(imgRef.current, stageOx + imgOx, stageOy + imgOy, imgW, imgH);
       ctx.filter = "none";
     }
@@ -1321,7 +1322,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
               src={sheet.imageUrl}
               alt={sheet.title}
               className="max-w-none max-h-none shrink-0 pointer-events-none"
-              style={{ width: `${STAGE_W}px`, height: `${STAGE_H}px`, objectFit: "contain", filter: cadDark ? "invert(0.9) hue-rotate(180deg)" : undefined }}
+              style={{ width: `${STAGE_W}px`, height: `${STAGE_H}px`, objectFit: "contain", filter: cadDark ? "invert(1) hue-rotate(180deg)" : undefined }}
               onLoad={(e) => { const im = e.currentTarget; if (im.naturalWidth && im.naturalHeight) setLoadedImage({ url: sheet.imageUrl, aspect: im.naturalWidth / im.naturalHeight }); }}
             />
           ) : sheet.fileType === "dxf" && sheet.dxfRawSummary ? (
@@ -1329,7 +1330,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
           ) : (
             <div
               className="w-[1000px] h-[700px]"
-              style={{ filter: cadDark ? "invert(0.9) hue-rotate(180deg)" : undefined }}
+              style={{ filter: cadDark ? "invert(1) hue-rotate(180deg)" : undefined }}
               dangerouslySetInnerHTML={{ __html: svgContent }}
             />
           )}
@@ -1941,7 +1942,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
         sheetCount={Math.max(siblings.length, 1)}
         measurements={(sheet.measurementPins || []).length}
         annotations={markups.length}
-        dark={cadDark}
+        dark={appDark}
         onToggleDark={toggleMode}
         snapOn={snapOn}
         onSnap={() => setSnapOn((v) => !v)}

@@ -8,6 +8,7 @@ import { AGENTS, AGENT_TOOLS, agentById, agentToolFor, rebarKgPerM, routeAgent, 
 import { REBAR_DIAMETERS } from "../utils/steelCatalog";
 import { parseLatinNumber } from "../utils/viewerSheet";
 import type { PriceBook } from "../utils/priceBook";
+import { askOllama, huggingFaceReachable, ollamaModels, ollamaOriginsCommand, pickOllamaModel, saveOllamaModel, stopOllama, type OllamaModel } from "../utils/ollamaAgent";
 import { agentSupport, askAgent, deleteAgentModel, isModelDownloaded, loadAgent, stopAgent, modelDownloadMb, type AgentSupport } from "../utils/localAgent";
 
 /**
@@ -16,6 +17,8 @@ import { agentSupport, askAgent, deleteAgentModel, isModelDownloaded, loadAgent,
  */
 export function agentErrorText(raw: string): { title: string; hint: string } {
   const e = raw.toLowerCase();
+  if (/huggingface blocked/.test(e))
+    return { title: t("المتصفح يمنع الوصول إلى huggingface.co"), hint: t("هذا المتصفح (مثل متصفح داخل تطبيق آخر) أو مانع إعلانات يحجب خادم النماذج. افتح التطبيق في Chrome أو Edge عادي، أو أوقف مانع الإعلانات لهذا الموقع، أو اربط Ollama الذي على جهازك (أدناه).") };
   if (/failed to fetch|networkerror|network|load failed|err_|stall|offline|timed? ?out|fetch/.test(e))
     return { title: t("تعذّر تنزيل ملفات النموذج"), hint: t("انقطع الاتصال بخادم ملفات النماذج (Hugging Face) أو حُجب. ما نُزّل يُكمَل من حيث توقف عند إعادة المحاولة؛ يُفضَّل واي فاي.") };
   if (/quota|storage|space|full/.test(e))
@@ -55,6 +58,10 @@ export const AssistantPanel: React.FC<Props> = ({ project, openSheetId, book, on
   // steel agent's calculator (Latin digits)
   const [stL, setStL] = useState("12"), [stN, setStN] = useState("10"), [stD, setStD] = useState("16"), [stKg, setStKg] = useState(""), [stW, setStW] = useState("5");
   const [stage, setStage] = useState<Stage>("checking");
+  /** The engine: the person's local Ollama (preferred when it answers) or the model in the browser. */
+  const [engine, setEngine] = useState<"ollama" | "web">("web");
+  const [olModels, setOlModels] = useState<OllamaModel[]>([]);
+  const [olModel, setOlModel] = useState("");
   const [sup, setSup] = useState<AgentSupport | null>(null);
   const [progress, setProgress] = useState<{ f: number; text: string }>({ f: 0, text: "" });
   const [msgs, setMsgs] = useState<Msg[]>([]);
@@ -66,6 +73,15 @@ export const AssistantPanel: React.FC<Props> = ({ project, openSheetId, book, on
   useEffect(() => {
     if (!open || stage !== "checking") return;
     (async () => {
+      // The local Ollama first: stronger models already on the computer, nothing to download, nothing leaves it.
+      const ol = await ollamaModels();
+      if (ol && ol.length) {
+        setOlModels(ol);
+        setOlModel(pickOllamaModel(ol));
+        setEngine("ollama");
+        return setStage("ready");
+      }
+      setEngine("web");
       const s = await agentSupport();
       setSup(s);
       if (!s.ok) return setStage("unsupported");
@@ -86,6 +102,8 @@ export const AssistantPanel: React.FC<Props> = ({ project, openSheetId, book, on
     setStage("loading");
     setErr("");
     try {
+      // A browser or blocker that stops huggingface.co makes every part fail: say so plainly instead of retrying.
+      if (!(await huggingFaceReachable())) throw new Error("huggingface blocked: the browser cannot reach huggingface.co");
       await loadAgent(sup.model, (f, text) => setProgress({ f, text }));
       setStage("ready");
     } catch (e) {
@@ -121,14 +139,16 @@ export const AssistantPanel: React.FC<Props> = ({ project, openSheetId, book, on
     setMsgs((m) => [...m, { role: "user", text: question }, { role: "assistant", text: "", agent: label }]);
     setBusy(true);
     try {
-      await askAgent(
-        [
-          { role: "system", content: `${systemPrompt()}\n${agentById(who).instruction()}\n\n${contextFor(question, project, 6200, viewerFacts(agent))}` },
-          ...history.map((m) => ({ role: m.role, content: m.text })),
-          { role: "user", content: question },
-        ],
-        (soFar) => setMsgs((m) => [...m.slice(0, -1), { role: "assistant", text: soFar, agent: label }]),
-      );
+      // Each agent answers from its own tools' exact results (its task), then the project facts.
+      const own = agentById(who).tools.map((id) => AGENT_TOOLS[id].run(agent).text);
+      const messages = [
+        { role: "system" as const, content: `${systemPrompt()}\n${agentById(who).instruction()}\n\n${contextFor(question, project, engine === "ollama" ? 12000 : 6200, [...viewerFacts(agent), "", ...own])}` },
+        ...history.map((m) => ({ role: m.role, content: m.text })),
+        { role: "user" as const, content: question },
+      ];
+      const onText = (soFar: string) => setMsgs((m) => [...m.slice(0, -1), { role: "assistant", text: soFar, agent: label }]);
+      if (engine === "ollama") await askOllama(olModel, messages, onText);
+      else await askAgent(messages, onText);
     } catch (e) {
       setMsgs((m) => [...m.slice(0, -1), { role: "assistant", text: t("تعذّر الحصول على إجابة: {0}", [String((e as Error)?.message || e).slice(0, 200)]) }]);
     } finally {
@@ -242,6 +262,24 @@ export const AssistantPanel: React.FC<Props> = ({ project, openSheetId, book, on
 
           {stage === "checking" && <p className="text-sm text-slate-600">{t("جارٍ فحص الجهاز…")}</p>}
 
+          {stage === "ready" && engine === "ollama" && (
+            <div className="qto-note-ok mb-3 flex flex-wrap items-center gap-2 rounded-xl p-2.5 text-[12.5px] font-bold">
+              <span>{t("يعمل على Ollama في جهازك بنموذج:")}</span>
+              <select value={olModel} onChange={(e) => { setOlModel(e.target.value); saveOllamaModel(e.target.value); }} className="h-8 rounded-lg border border-slate-300 px-2 font-mono text-[12.5px]" style={{ background: "var(--surface)" }} dir="ltr">
+                {olModels.map((m) => <option key={m.name} value={m.name}>{m.name}{m.params ? ` (${m.params})` : ""}</option>)}
+              </select>
+            </div>
+          )}
+
+          {stage !== "checking" && engine !== "ollama" && (
+            <details className="mb-3 rounded-xl border border-slate-200 p-2.5 text-[12.5px]">
+              <summary className="cursor-pointer font-bold text-slate-700">{t("عندك Ollama على جهازك؟ اربطه بالمساعد (أقوى وبلا تنزيل)")}</summary>
+              <p className="mt-1.5 leading-6 text-slate-600">{t("شغّل Ollama، ثم نفّذ هذا الأمر مرة واحدة في PowerShell وأعد تشغيل Ollama، ثم اضغط «إعادة الفحص». يبقى كل شيء على جهازك.")}</p>
+              <code className="mt-1.5 block select-all break-all rounded-lg border border-slate-200 p-2 font-mono text-[11.5px]" dir="ltr">{ollamaOriginsCommand(location.origin)}</code>
+              <button onClick={() => setStage("checking")} className="mt-2 h-9 rounded-lg border border-teal-600 px-3 text-[12.5px] font-bold text-teal-800">{t("إعادة الفحص")}</button>
+            </details>
+          )}
+
           {stage === "unsupported" && (
             <p className="qto-note-warn rounded-xl p-3 text-sm font-semibold">
               {t("هذا المتصفح لا يدعم تشغيل النموذج على معالج الرسوميات (WebGPU). افتح التطبيق في Chrome أو Edge حديث على الكمبيوتر أو على جوال أندرويد حديث.")}
@@ -293,19 +331,19 @@ export const AssistantPanel: React.FC<Props> = ({ project, openSheetId, book, on
                 {msgs.map((m, i) => <Bubble key={i} m={m} onConfirm={() => confirm(i)} canAct={!!onAction} pending={busy && i === msgs.length - 1} />)}
                 <div ref={endRef} />
               </div>
-              {msgs.length > 0 && <p className="text-[11px] text-slate-500">{t("إجابة من نموذج صغير على جهازك: راجع الأرقام مع البنود قبل الاعتماد عليها.")}</p>}
+              {msgs.length > 0 && <p className="text-[11px] text-slate-500">{engine === "ollama" ? t("إجابة من {0} على جهازك: راجع الأرقام مع البنود قبل الاعتماد عليها.", [olModel]) : t("إجابة من نموذج صغير على جهازك: راجع الأرقام مع البنود قبل الاعتماد عليها.")}</p>}
               <form onSubmit={(e) => { e.preventDefault(); ask(input); }} className="flex items-center gap-2">
                 <input value={input} onChange={(e) => setInput(e.target.value)} placeholder={t("اسأل عن البنود والكميات والأسعار…")}
                   className="min-w-0 flex-1 rounded-xl border border-slate-300 px-3 py-2.5 text-sm" aria-label={t("سؤالك")} />
                 {busy ? (
-                  <button type="button" onClick={stopAgent} aria-label={t("إيقاف")} className="grid h-11 w-11 place-items-center rounded-xl bg-slate-800 text-white"><Square className="h-4 w-4" /></button>
+                  <button type="button" onClick={() => (engine === "ollama" ? stopOllama() : stopAgent())} aria-label={t("إيقاف")} className="grid h-11 w-11 place-items-center rounded-xl bg-slate-800 text-white"><Square className="h-4 w-4" /></button>
                 ) : (
                   <button type="submit" aria-label={t("إرسال")} className="grid h-11 w-11 place-items-center rounded-xl bg-teal-600 text-white"><Send className="h-4 w-4 rtl:-scale-x-100" /></button>
                 )}
               </form>
-              <button onClick={remove} className="flex items-center gap-1 self-start text-[12px] font-bold text-slate-500">
+              {engine !== "ollama" && <button onClick={remove} className="flex items-center gap-1 self-start text-[12px] font-bold text-slate-500">
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> {t("حذف النموذج من الجهاز")}
-              </button>
+              </button>}
             </div>
           )}
         </BottomSheet>

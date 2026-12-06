@@ -58,7 +58,7 @@ export function renderSheetForExport(o: ExportInput): HTMLCanvasElement | null {
   for (const pin of o.pins) {
     const pts = pin.points.map(map);
     if (!pts.length) continue;
-    ctx.strokeStyle = ctx.fillStyle = pin.color || "#c96442";
+    ctx.strokeStyle = ctx.fillStyle = pin.color || "#0d9488";
     if (pin.type === "count") {
       for (const p of pts) { ctx.beginPath(); ctx.arc(p.x, p.y, 4 * k, 0, Math.PI * 2); ctx.fill(); }
       continue;

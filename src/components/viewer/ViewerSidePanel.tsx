@@ -240,7 +240,7 @@ export const ViewerSidePanel: React.FC<Props> = (p) => {
             <ul className="space-y-0.5">
               {pins.map((m) => (
                 <li key={m.id} className={`flex items-center gap-1.5 rounded-lg px-1 ${p.selectedId === m.id ? "bg-teal-50 ring-1 ring-teal-500" : "hover:bg-slate-100"}`}>
-                  <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: m.color || "#c96442" }} />
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: m.color || "#0d9488" }} />
                   <button onClick={() => p.onFocus(m.id)} className="flex min-w-0 flex-1 items-center gap-1.5 py-1.5 text-start text-[12.5px]" title={t("إظهار على اللوحة")}>
                     <span className="min-w-0 flex-1 truncate font-bold text-slate-800">{td(m.label)}</span>
                     <span className="shrink-0 font-mono text-slate-700" dir="ltr">{fmt(m.calculatedValue)} {td(m.unit)}</span>

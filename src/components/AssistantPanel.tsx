@@ -1,9 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Sparkles, Send, Square, Trash2, Download, ShieldCheck, Wrench, CheckCircle2 } from "lucide-react";
+import { Sparkles, Send, Square, Trash2, Download, ShieldCheck, Wrench, CheckCircle2, Bot } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
 import { t } from "../i18n";
 import { contextFor, directAnswer, systemPrompt, type AssistantProject } from "../utils/assistantContext";
-import { routeQuestion, TOOLS, viewerFacts, type AgentAction, type AgentState, type ToolResult } from "../utils/agentTools";
+import { routeQuestion, viewerFacts, type AgentAction, type AgentState, type ToolResult } from "../utils/agentTools";
+import { AGENTS, AGENT_TOOLS, agentById, agentToolFor, rebarKgPerM, routeAgent, steelWeight, type AgentId, type AnyToolId } from "../utils/agents";
+import { REBAR_DIAMETERS } from "../utils/steelCatalog";
+import { parseLatinNumber } from "../utils/viewerSheet";
 import type { PriceBook } from "../utils/priceBook";
 import { agentSupport, askAgent, deleteAgentModel, isModelDownloaded, loadAgent, stopAgent, modelDownloadMb, type AgentSupport } from "../utils/localAgent";
 
@@ -22,7 +25,7 @@ export function agentErrorText(raw: string): { title: string; hint: string } {
   return { title: t("تعذّر تشغيل المساعد على هذا الجهاز"), hint: t("أعد المحاولة بعد قليل.") };
 }
 
-type Msg = { role: "user" | "assistant"; text: string; action?: ToolResult["action"]; done?: boolean };
+type Msg = { role: "user" | "assistant"; text: string; action?: ToolResult["action"]; done?: boolean; agent?: string };
 
 interface Props {
   project: AssistantProject;
@@ -47,6 +50,10 @@ export const AssistantPanel: React.FC<Props> = ({ project, openSheetId, book, on
   const open = openProp ?? openOwn;
   const setOpen = (v: boolean) => { setOpenOwn(v); onOpenChange?.(v); };
   const agent: AgentState = { project, openSheetId, book };
+  /** The agent in charge: «auto» lets the coordinator send each question to the right specialist. */
+  const [agentSel, setAgentSel] = useState<"auto" | AgentId>("auto");
+  // steel agent's calculator (Latin digits)
+  const [stL, setStL] = useState("12"), [stN, setStN] = useState("10"), [stD, setStD] = useState("16"), [stKg, setStKg] = useState(""), [stW, setStW] = useState("5");
   const [stage, setStage] = useState<Stage>("checking");
   const [sup, setSup] = useState<AgentSupport | null>(null);
   const [progress, setProgress] = useState<{ f: number; text: string }>({ f: 0, text: "" });
@@ -97,10 +104,13 @@ export const AssistantPanel: React.FC<Props> = ({ project, openSheetId, book, on
       setMsgs((m) => [...m, { role: "user", text: question }, { role: "assistant", text: exact }]);
       return;
     }
-    // The viewer and takeoff tools answer their questions exactly, with or without the model.
-    const tool = routeQuestion(question, agent);
+    // The coordinator picks the specialist (or the person did); its tools answer exactly, with or without the model.
+    const who = agentSel === "auto" ? routeAgent(question) : agentSel;
+    const label = agentById(who).name();
+    const toolId = agentToolFor(question, who);
+    const tool = toolId ? AGENT_TOOLS[toolId].run(agent) : routeQuestion(question, agent);
     if (tool) {
-      setMsgs((m) => [...m, { role: "user", text: question }, { role: "assistant", text: tool.text, action: tool.action }]);
+      setMsgs((m) => [...m, { role: "user", text: question }, { role: "assistant", text: tool.text, action: tool.action, agent: label }]);
       return;
     }
     if (stage !== "ready") {
@@ -108,16 +118,16 @@ export const AssistantPanel: React.FC<Props> = ({ project, openSheetId, book, on
       return;
     }
     const history = msgs.slice(-4);
-    setMsgs((m) => [...m, { role: "user", text: question }, { role: "assistant", text: "" }]);
+    setMsgs((m) => [...m, { role: "user", text: question }, { role: "assistant", text: "", agent: label }]);
     setBusy(true);
     try {
       await askAgent(
         [
-          { role: "system", content: `${systemPrompt()}\n\n${contextFor(question, project, 6200, viewerFacts(agent))}` },
+          { role: "system", content: `${systemPrompt()}\n${agentById(who).instruction()}\n\n${contextFor(question, project, 6200, viewerFacts(agent))}` },
           ...history.map((m) => ({ role: m.role, content: m.text })),
           { role: "user", content: question },
         ],
-        (soFar) => setMsgs((m) => [...m.slice(0, -1), { role: "assistant", text: soFar }]),
+        (soFar) => setMsgs((m) => [...m.slice(0, -1), { role: "assistant", text: soFar, agent: label }]),
       );
     } catch (e) {
       setMsgs((m) => [...m.slice(0, -1), { role: "assistant", text: t("تعذّر الحصول على إجابة: {0}", [String((e as Error)?.message || e).slice(0, 200)]) }]);
@@ -126,11 +136,19 @@ export const AssistantPanel: React.FC<Props> = ({ project, openSheetId, book, on
     }
   };
 
-  const runTool = (i: number) => {
-    const tool = TOOLS[i];
+  const runTool = (id: AnyToolId) => {
+    const tool = AGENT_TOOLS[id];
     const r = tool.run(agent);
-    setMsgs((m) => [...m, { role: "user", text: tool.label() }, { role: "assistant", text: r.text, action: r.action }]);
+    const owner = agentSel !== "auto" ? agentSel : (AGENTS.find((a) => a.id !== "coordinator" && a.tools.includes(id))?.id || "coordinator");
+    setMsgs((m) => [...m, { role: "user", text: tool.label() }, { role: "assistant", text: r.text, action: r.action, agent: agentById(owner).name() }]);
   };
+  /** Tool buttons: the chosen agent's own, or (auto) the coordinator's guide and each specialist's main tool. */
+  const toolIds: AnyToolId[] = agentSel === "auto" ? ["next", "measures", "export", "review", "pricing", "steel", "quote"] : agentById(agentSel).tools;
+  const steelCalc = (() => {
+    const kg = stKg.trim() ? parseLatinNumber(stKg) : rebarKgPerM(Number(stD));
+    const r = steelWeight({ length: parseLatinNumber(stL) || 0, count: parseLatinNumber(stN) || 0, kgPerM: kg || 0, wastePct: parseLatinNumber(stW) || 0 });
+    return { ...r, kg };
+  })();
   /** The changes the assistant proposes run only on this press, one undo step each. */
   const confirm = (k: number) => {
     const m = msgs[k];
@@ -163,13 +181,52 @@ export const AssistantPanel: React.FC<Props> = ({ project, openSheetId, book, on
           </p>
 
           <div className="mb-3">
+            <div className="mb-1.5 flex items-center gap-1.5 text-[12px] font-extrabold text-slate-500"><Bot className="h-3.5 w-3.5" />{t("الوكلاء")}</div>
+            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t("الوكلاء")}>
+              {([["auto", t("تلقائي (المنسق يوجّه)")], ...AGENTS.filter((a) => a.id !== "coordinator").map((a) => [a.id, a.name()])] as [string, string][]).map(([id, name]) => (
+                <button key={id} role="radio" aria-checked={agentSel === id} onClick={() => setAgentSel(id as "auto" | AgentId)}
+                  className={`rounded-full border px-3 py-1.5 text-[12.5px] font-bold ${agentSel === id ? "border-teal-600 bg-teal-500 text-slate-900" : "border-slate-300 text-slate-700"}`}>{name}</button>
+              ))}
+            </div>
+            <p className="mt-1.5 text-[12px] leading-5 text-slate-500">{agentSel === "auto" ? agentById("coordinator").task() : agentById(agentSel).task()}</p>
+          </div>
+
+          <div className="mb-3">
             <div className="mb-1.5 flex items-center gap-1.5 text-[12px] font-extrabold text-slate-500"><Wrench className="h-3.5 w-3.5" />{t("أدوات العارض والحصر (تعمل بدون النموذج)")}</div>
             <div className="flex flex-wrap gap-1.5">
-              {TOOLS.map((x, i) => (
-                <button key={x.id} onClick={() => runTool(i)} className="rounded-full border border-teal-500 px-3 py-1.5 text-[13px] font-bold text-teal-800">{x.label()}</button>
+              {toolIds.map((id) => (
+                <button key={id} onClick={() => runTool(id)} className={`rounded-full border px-3 py-1.5 text-[13px] font-bold ${id === "next" ? "border-teal-600 bg-teal-50 text-teal-900" : "border-teal-500 text-teal-800"}`}>{AGENT_TOOLS[id].label()}</button>
               ))}
             </div>
           </div>
+
+          {agentSel === "steel" && (
+            <div className="mb-3 rounded-xl border border-slate-200 p-3">
+              <div className="mb-2 text-[12.5px] font-extrabold text-slate-700">{t("حاسبة وزن الحديد")}</div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                {([[t("الطول (م)"), stL, setStL], [t("العدد"), stN, setStN], [t("كجم/م (اختياري)"), stKg, setStKg], [t("الهدر %"), stW, setStW]] as [string, string, (v: string) => void][]).map(([lb, v, set]) => (
+                  <label key={lb} className="text-[11.5px] font-bold text-slate-600">{lb}
+                    <input value={v} onChange={(e) => set(e.target.value)} inputMode="decimal" dir="ltr" lang="en" className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-2 font-mono text-[14px]" />
+                  </label>
+                ))}
+                <label className="text-[11.5px] font-bold text-slate-600">{t("القطر (مم)")}
+                  <select value={stD} onChange={(e) => setStD(e.target.value)} disabled={!!stKg.trim()} className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-2 font-mono text-[14px] disabled:opacity-50">
+                    {REBAR_DIAMETERS.map((d) => <option key={d} value={d}>Ø{d}</option>)}
+                  </select>
+                </label>
+              </div>
+              <p className="mt-2 font-mono text-[12.5px] text-slate-700" dir="ltr">
+                {steelCalc.kg ? `${steelCalc.kg.toFixed(3)} kg/m · net ${steelCalc.netKg.toFixed(1)} kg · +waste ${steelCalc.grossKg.toFixed(1)} kg = ${steelCalc.grossTon.toFixed(3)} t` : "—"}
+              </p>
+              <button disabled={!(steelCalc.grossTon > 0) || !onAction}
+                onClick={() => {
+                  const desc = stKg.trim() ? t("حديد {0} كجم/م", [stKg.trim()]) : t("حديد تسليح قطر {0} مم", [stD]);
+                  const formula = t("{0} م × {1} × {2} كجم/م + هدر {3}% = {4} طن", [stL, stN, steelCalc.kg.toFixed(3), stW || "0", steelCalc.grossTon.toFixed(3)]);
+                  setMsgs((m) => [...m, { role: "assistant", agent: agentById("steel").name(), text: `${desc}\n${formula}`, action: { kind: "steel", description: desc, tons: Number(steelCalc.grossTon.toFixed(3)), formula, count: 1 } }]);
+                }}
+                className="qto-cta mt-2 h-10 w-full rounded-xl text-[13px] disabled:opacity-40">{t("اقترح إضافته للحصر")}</button>
+            </div>
+          )}
           {stage !== "ready" && msgs.length > 0 && (
             <div className="mb-3 max-h-[40dvh] space-y-2 overflow-y-auto" aria-live="polite">
               {msgs.map((m, i) => <Bubble key={i} m={m} onConfirm={() => confirm(i)} canAct={!!onAction} />)}
@@ -261,6 +318,7 @@ export const AssistantPanel: React.FC<Props> = ({ project, openSheetId, book, on
 function changeText(a: NonNullable<Msg["action"]>): string {
   if (a.kind === "export") return t("سيُضاف {0} بند إلى جدول الحصر من اللوحة المفتوحة، مسعّرة من قائمة الأسعار حيث وُجد السعر.", [a.count]);
   if (a.kind === "price") return t("سيُكتب سعر الوحدة لـ {0} بند بلا سعر من قائمة الأسعار. البنود المسعّرة لا تتغير.", [a.count]);
+  if (a.kind === "steel") return t("سيُضاف بند «{0}» بكمية {1} طن إلى جدول الحصر في اللوحة المفتوحة.", [a.description, a.tons]);
   return t("ستتغير حالة {0} بند إلى «معتمد».", [a.count]);
 }
 
@@ -269,13 +327,14 @@ const Bubble: React.FC<{ m: Msg; onConfirm: () => void; canAct: boolean; pending
   const [asking, setAsking] = useState(false);
   return (
   <div className={`whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm ${m.role === "user" ? "ms-8 bg-teal-600 text-white" : "me-8 bg-slate-100 text-slate-900"}`}>
+    {m.role === "assistant" && m.agent && <div className="mb-1 flex items-center gap-1 text-[11px] font-extrabold text-teal-700"><Bot className="h-3 w-3" />{m.agent}</div>}
     {m.text || (pending ? "…" : "")}
     {m.action && canAct && (
       m.done
         ? <div className="mt-2 flex items-center gap-1 text-[12.5px] font-bold text-teal-800"><CheckCircle2 className="h-4 w-4" />{t("تم")}</div>
         : !asking
           ? <button onClick={() => setAsking(true)} className="mt-2 flex h-10 w-full items-center justify-center rounded-xl border border-teal-600 text-[13px] font-bold text-teal-800">
-              {m.action.kind === "export" ? t("ترحيل {0} بند إلى جدول الحصر", [m.action.count]) : m.action.kind === "price" ? t("تسعير {0} بند من قائمة الأسعار", [m.action.count]) : t("اعتماد {0} بند", [m.action.count])}…
+              {m.action.kind === "export" ? t("ترحيل {0} بند إلى جدول الحصر", [m.action.count]) : m.action.kind === "price" ? t("تسعير {0} بند من قائمة الأسعار", [m.action.count]) : m.action.kind === "steel" ? t("أضف {0} طن إلى الحصر", [m.action.tons]) : t("اعتماد {0} بند", [m.action.count])}…
             </button>
           : <div className="qto-note-warn mt-2 rounded-xl p-2.5" role="alertdialog" aria-label={t("تأكيد التغيير")}>
               <p className="text-[12.5px] font-bold leading-5 text-amber-900">{changeText(m.action)} {t("يمكن التراجع بزر التراجع. هل تؤكد؟")}</p>

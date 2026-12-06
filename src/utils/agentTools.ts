@@ -30,7 +30,9 @@ export type ToolId = "viewer" | "measures" | "layers" | "check" | "export" | "pr
 export type AgentAction =
   | { kind: "export"; sheetId: string; count: number }
   | { kind: "price"; count: number }
-  | { kind: "approve"; ids: string[]; count: number };
+  | { kind: "approve"; ids: string[]; count: number }
+  /** A steel weight from the steel agent's calculator, added as a takeoff line in tons. */
+  | { kind: "steel"; description: string; tons: number; formula: string; count: 1 };
 
 export interface ToolResult {
   tool: ToolId;

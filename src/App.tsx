@@ -974,6 +974,18 @@ export default function App() {
       updateActiveProject((p) => ({ ...p, takeoffItems: applyBook(p.takeoffItems, priceBook, "empty").items }));
       return tr("سُعّر {0} بند من قائمة الأسعار. يمكنك التراجع من زر التراجع.", [r.changed]);
     }
+    if (a.kind === "steel") {
+      const sheet = viewerSheet || currentSheet;
+      if (!sheet) return tr("لا توجد لوحة مفتوحة");
+      handleAddItem({
+        id: `item-steel-${Date.now()}`, sheetId: sheet.id, sheetCode: sheet.code, sheetTitle: sheet.title,
+        itemCode: `STL-${String(takeoffItems.filter((i) => i.id.startsWith("item-steel-")).length + 1).padStart(2, "0")}`,
+        description: a.description, category: "أعمال حديد التسليح", dimensionType: "count", location: sheet.title, count: 1,
+        quantity: a.tons, unit: "طن", unitPrice: 0, totalPrice: 0, formula: a.formula,
+        extractionSource: "manual_input", reviewStatus: "needs_review", sourceEvidence: tr("من حاسبة وكيل الحديد"),
+      });
+      return tr("أُضيف «{0}» بكمية {1} طن إلى الحصر. يمكنك التراجع من زر التراجع.", [a.description, a.tons]);
+    }
     const n = handleApproveMany(a.ids, tr("اعتماد من المساعد بعد المراجعة"));
     return n ? tr("اعتُمد {0} بند. يمكنك التراجع من زر التراجع.", [n]) : tr("لا بنود تغيّرت.");
   };

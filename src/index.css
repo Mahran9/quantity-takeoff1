@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme {
-  /* Every Tailwind hue reads one of five token scales (neutral, accent, green, warning, danger), set per theme below. */
+  /* Every Tailwind hue reads one of five token scales (grey, turquoise accent, green, warning, danger), set per theme below. */
   --color-slate-50: var(--n-50);
   --color-slate-100: var(--n-100);
   --color-slate-200: var(--n-200);
@@ -253,54 +253,54 @@
 /* ------------------------------------------------------------------ */
 :root, :root[data-theme="dark"] .qt-paper {
   color-scheme: light;
-  /* Claude-style light: ivory page, white cards, near-black warm text, clay accent */
-  --paper: #faf9f5;
+  /* light: cool neutral greys, white cards, light turquoise buttons with dark text */
+  --paper: #f6f7f8;
   --surface: #ffffff;
-  --surface-2: #f5f4ed;
-  --raised: #f0eee6;
-  --line-soft: #f0eee6;
-  --line: #e8e6dc;
-  --line-strong: #d1cfc5;
-  --ink: #141413;
-  --ink-2: #3d3d3a;
-  --muted: #73726c;
-  --accent: #c96442;
-  --accent-hover: #b5573a;
-  --on-accent: #ffffff;
-  --accent-deep: #b5573a;
-  --accent-soft: #f6e9e2;
-  --accent-text: #a0492d;
+  --surface-2: #f0f1f3;
+  --raised: #e9ebee;
+  --line-soft: #eceef1;
+  --line: #e1e4e8;
+  --line-strong: #c9cdd3;
+  --ink: #17191c;
+  --ink-2: #3a3f45;
+  --muted: #6e747c;
+  --accent: #2dd4bf;
+  --accent-hover: #5eead4;
+  --on-accent: #062b27;
+  --accent-deep: #0d9488;
+  --accent-soft: #ddf6f1;
+  --accent-text: #0f766e;
   --ok-bg: #eef4ea; --ok-line: #b9d6ab; --ok-text: #335a28;
   --warn-bg: #fbf3e0; --warn-line: #e5c27a; --warn-text: #6a4a0e;
   --bad-bg: #fbeceb; --bad-line: #e8a9a2; --bad-text: #83302a;
-  --info-bg: #f5f4ed; --info-line: #dedcd1; --info-text: #3d3d3a;
+  --info-bg: #f0f1f3; --info-line: #d5d9de; --info-text: #3a3f45;
   --danger: #bd4b41;
   --qto-gold: var(--accent);
   --qto-gold-strong: var(--accent-deep);
   --qto-surface: var(--paper);
-  --shadow-color: 20 20 19;
-  --n-50: #f5f4ed;
-  --n-100: #f0eee6;
-  --n-200: #e8e6dc;
-  --n-300: #d1cfc5;
-  --n-400: #b0aea5;
-  --n-500: #87867f;
-  --n-600: #5e5d59;
-  --n-700: #3d3d3a;
-  --n-800: #2b2b29;
-  --n-900: #141413;
-  --n-950: #0b0b0a;
-  --a-50: #fbf1ec;
-  --a-100: #f6e0d6;
-  --a-200: #edc1ad;
-  --a-300: #e19c80;
-  --a-400: #d97757;
-  --a-500: #c96442;
-  --a-600: #b5573a;
-  --a-700: #9a4930;
-  --a-800: #7c3b27;
-  --a-900: #612f20;
-  --a-950: #3b1c13;
+  --shadow-color: 23 25 28;
+  --n-50: #f6f7f8;
+  --n-100: #eef0f2;
+  --n-200: #e1e4e8;
+  --n-300: #c9cdd3;
+  --n-400: #9aa0a8;
+  --n-500: #6e747c;
+  --n-600: #50565e;
+  --n-700: #3a3f45;
+  --n-800: #26292d;
+  --n-900: #17191c;
+  --n-950: #0c0d0f;
+  --a-50: #effcf9;
+  --a-100: #d2f6ef;
+  --a-200: #a7ede0;
+  --a-300: #6ddccb;
+  --a-400: #2dd4bf;
+  --a-500: #14b8a6;
+  --a-600: #0d9488;
+  --a-700: #0f766e;
+  --a-800: #115e59;
+  --a-900: #134e4a;
+  --a-950: #042f2e;
   --g-50: #eff5ec;
   --g-100: #dcebd5;
   --g-200: #b9d6ab;
@@ -340,51 +340,51 @@
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  /* Claude-style dark: warm charcoal page, lifted cards, ivory text, the same clay accent */
-  --paper: #262624;
-  --surface: #30302e;
-  --surface-2: #2b2b29;
-  --raised: #3a3936;
-  --line-soft: #34332f;
-  --line: #3e3e38;
-  --line-strong: #52514b;
-  --ink: #faf9f5;
-  --ink-2: #c2c0b6;
-  --muted: #9c9a92;
-  --accent: #c96442;
-  --accent-hover: #d97757;
-  --on-accent: #ffffff;
-  --accent-deep: #d97757;
-  --accent-soft: #46302a;
-  --accent-text: #e8a68e;
+  /* dark: neutral charcoal greys, lifted cards, light text, the same light turquoise buttons */
+  --paper: #1e1f21;
+  --surface: #27282b;
+  --surface-2: #232427;
+  --raised: #303236;
+  --line-soft: #2d2f32;
+  --line: #383a3e;
+  --line-strong: #4b4e53;
+  --ink: #eceef0;
+  --ink-2: #c4c7cc;
+  --muted: #9a9ea5;
+  --accent: #2dd4bf;
+  --accent-hover: #5eead4;
+  --on-accent: #062b27;
+  --accent-deep: #5eead4;
+  --accent-soft: #12332f;
+  --accent-text: #5eead4;
   --ok-bg: #26301f; --ok-line: #4f6b43; --ok-text: #b8d4ad;
   --warn-bg: #352c18; --warn-line: #7d6324; --warn-text: #efcf85;
   --bad-bg: #3a221f; --bad-line: #813f38; --bad-text: #f2aca3;
-  --info-bg: #2b2b29; --info-line: #52514b; --info-text: #c2c0b6;
+  --info-bg: #2a2c2f; --info-line: #4b4e53; --info-text: #c4c7cc;
   --danger: #db7a6f;
   --shadow-color: 0 0 0;
-  --n-50: #1f1e1d;
-  --n-100: #30302e;
-  --n-200: #3e3e38;
-  --n-300: #52514b;
-  --n-400: #6e6d66;
-  --n-500: #9c9a92;
-  --n-600: #b7b5ac;
-  --n-700: #c2c0b6;
-  --n-800: #dedcd1;
-  --n-900: #f0eee6;
-  --n-950: #faf9f5;
-  --a-50: #3a2620;
-  --a-100: #4a2d23;
-  --a-200: #643a2b;
-  --a-300: #8a4c36;
-  --a-400: #c96442;
-  --a-500: #d97757;
-  --a-600: #e08c6f;
-  --a-700: #e8a68e;
-  --a-800: #efc2b0;
-  --a-900: #f6dccf;
-  --a-950: #fbeee7;
+  --n-50: #1b1c1e;
+  --n-100: #2a2c2f;
+  --n-200: #383a3e;
+  --n-300: #4b4e53;
+  --n-400: #6b6f76;
+  --n-500: #9a9ea5;
+  --n-600: #b3b7bd;
+  --n-700: #c4c7cc;
+  --n-800: #dcdee2;
+  --n-900: #eceef0;
+  --n-950: #f8f9fa;
+  --a-50: #0f2b28;
+  --a-100: #123733;
+  --a-200: #164a44;
+  --a-300: #1d665d;
+  --a-400: #22a394;
+  --a-500: #2dd4bf;
+  --a-600: #5eead4;
+  --a-700: #8ff0de;
+  --a-800: #b4f5e8;
+  --a-900: #d5f9f2;
+  --a-950: #ecfdf9;
   --g-50: #212b1d;
   --g-100: #2a3824;
   --g-200: #3a4e31;
@@ -628,16 +628,16 @@ html.theme-fade, html.theme-fade * { transition: background-color 0.4s ease, col
 :root[data-theme="dark"] :is(.bg-slate-900, .bg-slate-800, .bg-slate-950):not(.keep-dark) { background-color: var(--raised); color: var(--ink); }
 :root[data-theme="dark"] :is(.bg-slate-900, .bg-slate-800, .bg-slate-950):not(.keep-dark) :is(.text-white, .text-slate-900, .text-slate-800) { color: var(--ink); }
 /* solid fills that carry white text keep a deep tone in night mode */
-:root[data-theme="dark"] :is(.bg-teal-600, .bg-cyan-600, .bg-sky-600) { background-color: #c96442; }
+:root[data-theme="dark"] :is(.bg-teal-600, .bg-cyan-600, .bg-sky-600) { background-color: #0f8f82; }
 :root[data-theme="dark"] :is(.bg-emerald-600, .bg-green-600, .bg-lime-600) { background-color: #4f7a42; }
-:root[data-theme="dark"] :is(.bg-teal-700, .bg-cyan-700, .bg-sky-700) { background-color: #b5573a; }
+:root[data-theme="dark"] :is(.bg-teal-700, .bg-cyan-700, .bg-sky-700) { background-color: #0d7a6f; }
 :root[data-theme="dark"] :is(.bg-emerald-700, .bg-green-700, .bg-lime-700) { background-color: #43683a; }
-:root[data-theme="dark"] :is(.bg-teal-800, .bg-cyan-800, .bg-sky-800) { background-color: #9a4930; }
+:root[data-theme="dark"] :is(.bg-teal-800, .bg-cyan-800, .bg-sky-800) { background-color: #0b655c; }
 :root[data-theme="dark"] :is(.bg-emerald-800, .bg-green-800, .bg-lime-800) { background-color: #385730; }
 :root[data-theme="dark"] :is(.bg-rose-600, .bg-red-600, .bg-rose-700, .bg-red-700) { background-color: #b4473d; }
-/* the clay accent fill carries white text in both themes (as in the Claude interface) */
-.app-shell :is(.bg-teal-400, .bg-teal-500, .bg-cyan-500, .bg-sky-500) { color: #ffffff; }
-:root[data-theme="dark"] :is(.bg-teal-400, .bg-teal-500, .bg-cyan-500, .bg-sky-500) { color: #ffffff; }
+/* the light turquoise fill carries dark text in both themes (white on light turquoise is unreadable) */
+.app-shell :is(.bg-teal-400, .bg-teal-500, .bg-cyan-500, .bg-sky-500) { color: var(--on-accent); }
+:root[data-theme="dark"] :is(.bg-teal-400, .bg-teal-500, .bg-cyan-500, .bg-sky-500) { color: var(--on-accent); }
 .app-shell :is(.bg-teal-400, .bg-teal-500, .bg-cyan-500, .bg-sky-500) :is(svg, span) { color: inherit; }
 :root[data-theme="dark"] .qto-cta { color: var(--on-accent); }
 .qto-cta:disabled { background: var(--line); color: var(--muted); }

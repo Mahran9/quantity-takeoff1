@@ -2029,7 +2029,7 @@ export function renderDxfToCanvas(
     if (!c) { c = getLayerColor(layer, parsedDxf.layers, dark); colourMap.set(layer, c); }
     return c;
   };
-  const hlColour = dark ? "#5eead4" : "#0b8a7e";
+  const hlColour = dark ? "#f0b49c" : "#b5573a";
 
   const allEntities = (parsedDxf.parsedData?.entities || []).filter(
     (e: any) => e.inPaperSpace !== true
@@ -2200,7 +2200,7 @@ export function renderDxfToCanvas(
 }
 
 /** Model-space background of the dark (CAD) view. */
-export const DXF_DARK_BG = "#1c1c1b";
+export const DXF_DARK_BG = "#1f1e1d";
 
 /** A layer's colour: the file's own on the dark model space (black lines turn white), darkened on paper. */
 export function getLayerColor(layerName: string, layers: DxfLayerInfo[], dark = false): string {

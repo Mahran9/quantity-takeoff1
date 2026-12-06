@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme {
-  /* Every Tailwind hue reads one of four token scales (neutral, accent, warning, danger), set per theme below. */
+  /* Every Tailwind hue reads one of five token scales (neutral, accent, green, warning, danger), set per theme below. */
   --color-slate-50: var(--n-50);
   --color-slate-100: var(--n-100);
   --color-slate-200: var(--n-200);
@@ -112,28 +112,28 @@
   --color-teal-800: var(--a-800);
   --color-teal-900: var(--a-900);
   --color-teal-950: var(--a-950);
-  --color-emerald-50: var(--a-50);
-  --color-emerald-100: var(--a-100);
-  --color-emerald-200: var(--a-200);
-  --color-emerald-300: var(--a-300);
-  --color-emerald-400: var(--a-400);
-  --color-emerald-500: var(--a-500);
-  --color-emerald-600: var(--a-600);
-  --color-emerald-700: var(--a-700);
-  --color-emerald-800: var(--a-800);
-  --color-emerald-900: var(--a-900);
-  --color-emerald-950: var(--a-950);
-  --color-green-50: var(--a-50);
-  --color-green-100: var(--a-100);
-  --color-green-200: var(--a-200);
-  --color-green-300: var(--a-300);
-  --color-green-400: var(--a-400);
-  --color-green-500: var(--a-500);
-  --color-green-600: var(--a-600);
-  --color-green-700: var(--a-700);
-  --color-green-800: var(--a-800);
-  --color-green-900: var(--a-900);
-  --color-green-950: var(--a-950);
+  --color-emerald-50: var(--g-50);
+  --color-emerald-100: var(--g-100);
+  --color-emerald-200: var(--g-200);
+  --color-emerald-300: var(--g-300);
+  --color-emerald-400: var(--g-400);
+  --color-emerald-500: var(--g-500);
+  --color-emerald-600: var(--g-600);
+  --color-emerald-700: var(--g-700);
+  --color-emerald-800: var(--g-800);
+  --color-emerald-900: var(--g-900);
+  --color-emerald-950: var(--g-950);
+  --color-green-50: var(--g-50);
+  --color-green-100: var(--g-100);
+  --color-green-200: var(--g-200);
+  --color-green-300: var(--g-300);
+  --color-green-400: var(--g-400);
+  --color-green-500: var(--g-500);
+  --color-green-600: var(--g-600);
+  --color-green-700: var(--g-700);
+  --color-green-800: var(--g-800);
+  --color-green-900: var(--g-900);
+  --color-green-950: var(--g-950);
   --color-sky-50: var(--a-50);
   --color-sky-100: var(--a-100);
   --color-sky-200: var(--a-200);
@@ -156,17 +156,17 @@
   --color-cyan-800: var(--a-800);
   --color-cyan-900: var(--a-900);
   --color-cyan-950: var(--a-950);
-  --color-lime-50: var(--a-50);
-  --color-lime-100: var(--a-100);
-  --color-lime-200: var(--a-200);
-  --color-lime-300: var(--a-300);
-  --color-lime-400: var(--a-400);
-  --color-lime-500: var(--a-500);
-  --color-lime-600: var(--a-600);
-  --color-lime-700: var(--a-700);
-  --color-lime-800: var(--a-800);
-  --color-lime-900: var(--a-900);
-  --color-lime-950: var(--a-950);
+  --color-lime-50: var(--g-50);
+  --color-lime-100: var(--g-100);
+  --color-lime-200: var(--g-200);
+  --color-lime-300: var(--g-300);
+  --color-lime-400: var(--g-400);
+  --color-lime-500: var(--g-500);
+  --color-lime-600: var(--g-600);
+  --color-lime-700: var(--g-700);
+  --color-lime-800: var(--g-800);
+  --color-lime-900: var(--g-900);
+  --color-lime-950: var(--g-950);
   --color-amber-50: var(--w-50);
   --color-amber-100: var(--w-100);
   --color-amber-200: var(--w-200);
@@ -253,78 +253,86 @@
 /* ------------------------------------------------------------------ */
 :root, :root[data-theme="dark"] .qt-paper {
   color-scheme: light;
-  /* surfaces: warm paper page, white cards */
-  --paper: #f8f7f4;
+  /* Claude-style light: ivory page, white cards, near-black warm text, clay accent */
+  --paper: #faf9f5;
   --surface: #ffffff;
-  --surface-2: #f2f0eb;      /* bars, hover, quiet blocks */
-  --raised: #ebe8e1;         /* "dark band" blocks become a soft raised block */
-  --line-soft: #ecebe6;
-  --line: #e0ddd6;
-  --line-strong: #c9c6bd;
-  /* text */
-  --ink: #1d1c19;
-  --ink-2: #45433d;
-  --muted: #75726a;
-  /* accent: a calm deep teal (main actions, selection) */
-  --accent: #1b7a6c;
-  --accent-hover: #17665a;
+  --surface-2: #f5f4ed;
+  --raised: #f0eee6;
+  --line-soft: #f0eee6;
+  --line: #e8e6dc;
+  --line-strong: #d1cfc5;
+  --ink: #141413;
+  --ink-2: #3d3d3a;
+  --muted: #73726c;
+  --accent: #c96442;
+  --accent-hover: #b5573a;
   --on-accent: #ffffff;
-  --accent-deep: #17665a;
-  --accent-soft: #e3f2ee;
-  --accent-text: #17665a;
-  /* status: background, border, text (badges and notes use these, never a raw hue) */
-  --ok-bg: #e9f5f1; --ok-line: #a9dcd3; --ok-text: #14524a;
-  --warn-bg: #fdf3df; --warn-line: #e8c47a; --warn-text: #6b430c;
-  --bad-bg: #fbeceb; --bad-line: #e8a9a2; --bad-text: #84302a;
-  --info-bg: #f2f0eb; --info-line: #d6d3cb; --info-text: #45433d;
-  --danger: #bf4a40;
+  --accent-deep: #b5573a;
+  --accent-soft: #f6e9e2;
+  --accent-text: #a0492d;
+  --ok-bg: #eef4ea; --ok-line: #b9d6ab; --ok-text: #335a28;
+  --warn-bg: #fbf3e0; --warn-line: #e5c27a; --warn-text: #6a4a0e;
+  --bad-bg: #fbeceb; --bad-line: #e8a9a2; --bad-text: #83302a;
+  --info-bg: #f5f4ed; --info-line: #dedcd1; --info-text: #3d3d3a;
+  --danger: #bd4b41;
   --qto-gold: var(--accent);
   --qto-gold-strong: var(--accent-deep);
   --qto-surface: var(--paper);
-  --shadow-color: 28 27 25;
-  --n-50: #f7f6f3;
-  --n-100: #efede8;
-  --n-200: #e2dfd8;
-  --n-300: #cbc7be;
-  --n-400: #a3a097;
-  --n-500: #78756d;
-  --n-600: #58554e;
-  --n-700: #423f39;
-  --n-800: #2d2b27;
-  --n-900: #1d1c19;
-  --n-950: #121110;
-  --a-50: #edf7f5;
-  --a-100: #d4eee9;
-  --a-200: #a9dcd3;
-  --a-300: #74c3b6;
-  --a-400: #3fa797;
-  --a-500: #23907f;
-  --a-600: #1b7a6c;
-  --a-700: #17665a;
-  --a-800: #14524a;
-  --a-900: #11433d;
-  --a-950: #0a2b27;
-  --w-50: #fdf6e7;
-  --w-100: #faebc8;
-  --w-200: #f3d58f;
-  --w-300: #e8b956;
-  --w-400: #d99a2b;
-  --w-500: #b97d14;
-  --w-600: #96620c;
-  --w-700: #7a4f0d;
-  --w-800: #633f0f;
-  --w-900: #4f3210;
-  --w-950: #2e1c07;
-  --d-50: #fcf0ef;
-  --d-100: #f8dcd9;
-  --d-200: #f0b8b3;
-  --d-300: #e48f87;
-  --d-400: #d4665c;
-  --d-500: #bf4a40;
-  --d-600: #a23a31;
-  --d-700: #84302a;
-  --d-800: #6b2924;
-  --d-900: #56221f;
+  --shadow-color: 20 20 19;
+  --n-50: #f5f4ed;
+  --n-100: #f0eee6;
+  --n-200: #e8e6dc;
+  --n-300: #d1cfc5;
+  --n-400: #b0aea5;
+  --n-500: #87867f;
+  --n-600: #5e5d59;
+  --n-700: #3d3d3a;
+  --n-800: #2b2b29;
+  --n-900: #141413;
+  --n-950: #0b0b0a;
+  --a-50: #fbf1ec;
+  --a-100: #f6e0d6;
+  --a-200: #edc1ad;
+  --a-300: #e19c80;
+  --a-400: #d97757;
+  --a-500: #c96442;
+  --a-600: #b5573a;
+  --a-700: #9a4930;
+  --a-800: #7c3b27;
+  --a-900: #612f20;
+  --a-950: #3b1c13;
+  --g-50: #eff5ec;
+  --g-100: #dcebd5;
+  --g-200: #b9d6ab;
+  --g-300: #8fbb7c;
+  --g-400: #68a052;
+  --g-500: #4f8a3c;
+  --g-600: #3f7130;
+  --g-700: #335a28;
+  --g-800: #2a4922;
+  --g-900: #223b1c;
+  --g-950: #14240f;
+  --w-50: #fcf6e6;
+  --w-100: #f8eac3;
+  --w-200: #f0d488;
+  --w-300: #e5b94f;
+  --w-400: #d49d2a;
+  --w-500: #b58216;
+  --w-600: #93670f;
+  --w-700: #764f0f;
+  --w-800: #5f3f10;
+  --w-900: #4b3210;
+  --w-950: #2b1c07;
+  --d-50: #fcefee;
+  --d-100: #f7dbd8;
+  --d-200: #efb7b1;
+  --d-300: #e38f86;
+  --d-400: #d3665c;
+  --d-500: #bd4b41;
+  --d-600: #a03b32;
+  --d-700: #83302a;
+  --d-800: #6a2924;
+  --d-900: #55221f;
   --d-950: #321210;
   --qto-ease: cubic-bezier(0.22, 0.9, 0.3, 1);
   --qto-ease-spring: cubic-bezier(0.34, 1.4, 0.5, 1);
@@ -332,72 +340,83 @@
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  /* surfaces: warm charcoal, not navy */
-  --paper: #1a1a19;
-  --surface: #242422;
-  --surface-2: #2c2c29;
-  --raised: #33332f;
-  --line-soft: #2e2e2b;
-  --line: #3a3a36;
-  --line-strong: #4d4c47;
-  --ink: #ecebe6;
-  --ink-2: #c9c7c0;
-  --muted: #9c9991;
-  --accent: #46a998;
-  --accent-hover: #5bbcab;
-  --on-accent: #0e1f1c;
-  --accent-deep: #6cc7b7;
-  --accent-soft: #1d3a35;
-  --accent-text: #8fd6c9;
-  --ok-bg: #18302b; --ok-line: #2f6f63; --ok-text: #9fdccf;
-  --warn-bg: #33291a; --warn-line: #7a6026; --warn-text: #efcd85;
-  --bad-bg: #36201d; --bad-line: #82433b; --bad-text: #f2aca3;
-  --info-bg: #2c2c29; --info-line: #4d4c47; --info-text: #c9c7c0;
-  --danger: #e07b70;
+  /* Claude-style dark: warm charcoal page, lifted cards, ivory text, the same clay accent */
+  --paper: #262624;
+  --surface: #30302e;
+  --surface-2: #2b2b29;
+  --raised: #3a3936;
+  --line-soft: #34332f;
+  --line: #3e3e38;
+  --line-strong: #52514b;
+  --ink: #faf9f5;
+  --ink-2: #c2c0b6;
+  --muted: #9c9a92;
+  --accent: #c96442;
+  --accent-hover: #d97757;
+  --on-accent: #ffffff;
+  --accent-deep: #d97757;
+  --accent-soft: #46302a;
+  --accent-text: #e8a68e;
+  --ok-bg: #26301f; --ok-line: #4f6b43; --ok-text: #b8d4ad;
+  --warn-bg: #352c18; --warn-line: #7d6324; --warn-text: #efcf85;
+  --bad-bg: #3a221f; --bad-line: #813f38; --bad-text: #f2aca3;
+  --info-bg: #2b2b29; --info-line: #52514b; --info-text: #c2c0b6;
+  --danger: #db7a6f;
   --shadow-color: 0 0 0;
-  --n-50: #1e1e1c;
-  --n-100: #2a2a27;
-  --n-200: #363633;
-  --n-300: #464541;
-  --n-400: #6b6964;
-  --n-500: #8f8c85;
-  --n-600: #b0ada6;
-  --n-700: #cfccc5;
-  --n-800: #e2e0d9;
-  --n-900: #efede7;
-  --n-950: #fbfaf6;
-  --a-50: #15302b;
-  --a-100: #1a3d37;
-  --a-200: #20524a;
-  --a-300: #2b6e63;
-  --a-400: #3b9686;
-  --a-500: #4fb3a2;
-  --a-600: #6cc7b7;
-  --a-700: #8fd6c9;
-  --a-800: #b2e4db;
-  --a-900: #d2f0ea;
-  --a-950: #ecf9f6;
-  --w-50: #2d2414;
-  --w-100: #3a2f17;
-  --w-200: #55431c;
-  --w-300: #7a5f22;
-  --w-400: #b58a33;
-  --w-500: #d4a443;
-  --w-600: #e2b960;
-  --w-700: #ebc97f;
-  --w-800: #f2d9a0;
-  --w-900: #f8e8c4;
-  --w-950: #fcf4e2;
-  --d-50: #2f1b19;
-  --d-100: #3d221f;
-  --d-200: #5a2f2a;
-  --d-300: #7e3e37;
-  --d-400: #c0645a;
-  --d-500: #d9786d;
-  --d-600: #e59186;
-  --d-700: #eda9a0;
-  --d-800: #f4c4bd;
-  --d-900: #f9dcd8;
+  --n-50: #1f1e1d;
+  --n-100: #30302e;
+  --n-200: #3e3e38;
+  --n-300: #52514b;
+  --n-400: #6e6d66;
+  --n-500: #9c9a92;
+  --n-600: #b7b5ac;
+  --n-700: #c2c0b6;
+  --n-800: #dedcd1;
+  --n-900: #f0eee6;
+  --n-950: #faf9f5;
+  --a-50: #3a2620;
+  --a-100: #4a2d23;
+  --a-200: #643a2b;
+  --a-300: #8a4c36;
+  --a-400: #c96442;
+  --a-500: #d97757;
+  --a-600: #e08c6f;
+  --a-700: #e8a68e;
+  --a-800: #efc2b0;
+  --a-900: #f6dccf;
+  --a-950: #fbeee7;
+  --g-50: #212b1d;
+  --g-100: #2a3824;
+  --g-200: #3a4e31;
+  --g-300: #4f6b43;
+  --g-400: #6f9660;
+  --g-500: #8db47e;
+  --g-600: #a3c596;
+  --g-700: #b8d4ad;
+  --g-800: #cfe3c7;
+  --g-900: #e3efdd;
+  --g-950: #f2f8ef;
+  --w-50: #2f2714;
+  --w-100: #3c3117;
+  --w-200: #58471d;
+  --w-300: #7d6324;
+  --w-400: #b88f35;
+  --w-500: #d4a845;
+  --w-600: #e0bb64;
+  --w-700: #e9ca82;
+  --w-800: #f1daa3;
+  --w-900: #f7e9c6;
+  --w-950: #fcf5e3;
+  --d-50: #311c1a;
+  --d-100: #3f2320;
+  --d-200: #5c302b;
+  --d-300: #813f38;
+  --d-400: #c4665b;
+  --d-500: #db7a6f;
+  --d-600: #e69388;
+  --d-700: #edaaa1;
+  --d-800: #f4c5be;
+  --d-900: #f9ddd9;
   --d-950: #fdf0ee;
 }
 /* the quotation document is paper: it never goes dark */
@@ -609,13 +628,17 @@ html.theme-fade, html.theme-fade * { transition: background-color 0.4s ease, col
 :root[data-theme="dark"] :is(.bg-slate-900, .bg-slate-800, .bg-slate-950):not(.keep-dark) { background-color: var(--raised); color: var(--ink); }
 :root[data-theme="dark"] :is(.bg-slate-900, .bg-slate-800, .bg-slate-950):not(.keep-dark) :is(.text-white, .text-slate-900, .text-slate-800) { color: var(--ink); }
 /* solid fills that carry white text keep a deep tone in night mode */
-:root[data-theme="dark"] :is(.bg-teal-600, .bg-emerald-600, .bg-green-600, .bg-cyan-600, .bg-sky-600, .bg-lime-600) { background-color: #23877a; }
-:root[data-theme="dark"] :is(.bg-teal-700, .bg-emerald-700, .bg-green-700, .bg-cyan-700, .bg-sky-700, .bg-lime-700) { background-color: #1d7368; }
-:root[data-theme="dark"] :is(.bg-teal-800, .bg-emerald-800, .bg-green-800, .bg-cyan-800, .bg-sky-800, .bg-lime-800) { background-color: #185f56; }
+:root[data-theme="dark"] :is(.bg-teal-600, .bg-cyan-600, .bg-sky-600) { background-color: #c96442; }
+:root[data-theme="dark"] :is(.bg-emerald-600, .bg-green-600, .bg-lime-600) { background-color: #4f7a42; }
+:root[data-theme="dark"] :is(.bg-teal-700, .bg-cyan-700, .bg-sky-700) { background-color: #b5573a; }
+:root[data-theme="dark"] :is(.bg-emerald-700, .bg-green-700, .bg-lime-700) { background-color: #43683a; }
+:root[data-theme="dark"] :is(.bg-teal-800, .bg-cyan-800, .bg-sky-800) { background-color: #9a4930; }
+:root[data-theme="dark"] :is(.bg-emerald-800, .bg-green-800, .bg-lime-800) { background-color: #385730; }
 :root[data-theme="dark"] :is(.bg-rose-600, .bg-red-600, .bg-rose-700, .bg-red-700) { background-color: #b4473d; }
-/* a light accent fill takes dark text in night mode (light text on mint is unreadable) */
-:root[data-theme="dark"] :is(.bg-teal-400, .bg-teal-500, .bg-emerald-500, .bg-cyan-500, .bg-sky-500) { color: var(--on-accent); }
-:root[data-theme="dark"] :is(.bg-teal-400, .bg-teal-500, .bg-emerald-500, .bg-cyan-500, .bg-sky-500) :is(svg, span) { color: inherit; }
+/* the clay accent fill carries white text in both themes (as in the Claude interface) */
+.app-shell :is(.bg-teal-400, .bg-teal-500, .bg-cyan-500, .bg-sky-500) { color: #ffffff; }
+:root[data-theme="dark"] :is(.bg-teal-400, .bg-teal-500, .bg-cyan-500, .bg-sky-500) { color: #ffffff; }
+.app-shell :is(.bg-teal-400, .bg-teal-500, .bg-cyan-500, .bg-sky-500) :is(svg, span) { color: inherit; }
 :root[data-theme="dark"] .qto-cta { color: var(--on-accent); }
 .qto-cta:disabled { background: var(--line); color: var(--muted); }
 

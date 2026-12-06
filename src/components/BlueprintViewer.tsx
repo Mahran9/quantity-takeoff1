@@ -789,7 +789,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
       sheetId: sheet.id,
       type: draft.type,
       label: name,
-      color: draft.type === "length" ? "#0d9488" : draft.type === "area" ? "#0f766e" : "#d97706",
+      color: draft.type === "length" ? "#c96442" : draft.type === "area" ? "#b5573a" : "#b58216",
       points: draft.points,
       calculatedValue: draft.value,
       unit: draft.unit,
@@ -1066,7 +1066,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
   /** A dimension label on the drawing: upright whatever the view's turn, with a halo that reads on black or white. */
   const dimLabel = (key: string, x: number, y: number, text: string, tone: "teal" | "violet" | "amber") => (
     <text key={key} x={x} y={y} transform={`rotate(${-rot * 90} ${x} ${y})`} fontSize={14 / zoom} fontWeight={800}
-      fill={(cadDark ? { teal: "#5eead4", violet: "#e9d5ff", amber: "#fde68a" } : { teal: "#115e59", violet: "#6b21a8", amber: "#92400e" })[tone]}
+      fill={(cadDark ? { teal: "#f0b49c", violet: "#e9d5ff", amber: "#f1daa3" } : { teal: "#9a4930", violet: "#6b21a8", amber: "#764f0f" })[tone]}
       stroke={cadDark ? "#000000" : "#ffffff"} strokeWidth={4.5 / zoom} paintOrder="stroke" strokeLinejoin="round" textAnchor="middle" dominantBaseline="middle"
       fontFamily="system-ui, sans-serif" direction="ltr" style={{ direction: "ltr" }}>{text}</text>
   );
@@ -1384,9 +1384,9 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
                 : <polyline key={pin.id} points={pts} fill="none" stroke={pin.color} strokeWidth={(on ? 5 : 3.5) / zoom} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />;
             })}
             {activePoints.length >= 2 && (toolMode === "area"
-              ? <polygon points={activePoints.map((q) => `${q.x * STAGE_W},${q.y * STAGE_H}`).join(" ")} fill="#14b8a6" fillOpacity={0.18} stroke="#0d9488" strokeWidth={(3) / zoom} strokeDasharray={`${8 / zoom} ${5 / zoom}`} vectorEffect="non-scaling-stroke" />
+              ? <polygon points={activePoints.map((q) => `${q.x * STAGE_W},${q.y * STAGE_H}`).join(" ")} fill="#d97757" fillOpacity={0.18} stroke="#c96442" strokeWidth={(3) / zoom} strokeDasharray={`${8 / zoom} ${5 / zoom}`} vectorEffect="non-scaling-stroke" />
               : toolMode === "length"
-                ? <polyline points={activePoints.map((q) => `${q.x * STAGE_W},${q.y * STAGE_H}`).join(" ")} fill="none" stroke="#0d9488" strokeWidth={(3.5) / zoom} strokeDasharray={`${8 / zoom} ${5 / zoom}`} vectorEffect="non-scaling-stroke" />
+                ? <polyline points={activePoints.map((q) => `${q.x * STAGE_W},${q.y * STAGE_H}`).join(" ")} fill="none" stroke="#c96442" strokeWidth={(3.5) / zoom} strokeDasharray={`${8 / zoom} ${5 / zoom}`} vectorEffect="non-scaling-stroke" />
                 : null)}
             {picked && toolMode === "select" && <path d={picked.d} fill={picked.closed ? "#22d3ee" : "none"} fillOpacity={0.15} stroke="#22d3ee" strokeWidth={(3.5) / zoom} vectorEffect="non-scaling-stroke" />}
             {smart?.segs && <path d={smart.segs} fill="none" stroke="#f59e0b" strokeWidth={(3) / zoom} strokeOpacity={0.85} vectorEffect="non-scaling-stroke" />}
@@ -1396,7 +1396,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
             ))}
             {focusHits.map((t, i) => {
               const b = tokBox(t), pad = 4 / zoom;
-              return <rect key={`f${i}`} x={b.x - pad} y={b.y - pad} width={b.w + 2 * pad} height={b.h + 2 * pad} rx={3 / zoom} fill="#14b8a6" fillOpacity={0.22} stroke="#0d9488" strokeWidth={2 / zoom} />;
+              return <rect key={`f${i}`} x={b.x - pad} y={b.y - pad} width={b.w + 2 * pad} height={b.h + 2 * pad} rx={3 / zoom} fill="#d97757" fillOpacity={0.22} stroke="#c96442" strokeWidth={2 / zoom} />;
             })}
             {searchOpen && searchHits.map((t, i) => {
               const b = tokBox(t), on = i === searchIdx, pad = 3 / zoom;
@@ -1436,8 +1436,8 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
               const w = 1.5 / zoom, r = 7 / zoom, { x, y } = h.p;
               return (
                 <g>
-                  {last && toolMode !== "count" && <line x1={last.x * STAGE_W} y1={last.y * STAGE_H} x2={x} y2={y} stroke="#14b8a6" strokeWidth={2 / zoom} strokeDasharray={`${6 / zoom} ${4 / zoom}`} />}
-                  {first && toolMode === "area" && activePoints.length >= 2 && <line x1={first.x * STAGE_W} y1={first.y * STAGE_H} x2={x} y2={y} stroke="#14b8a6" strokeOpacity={0.5} strokeWidth={1.5 / zoom} strokeDasharray={`${6 / zoom} ${4 / zoom}`} />}
+                  {last && toolMode !== "count" && <line x1={last.x * STAGE_W} y1={last.y * STAGE_H} x2={x} y2={y} stroke="#d97757" strokeWidth={2 / zoom} strokeDasharray={`${6 / zoom} ${4 / zoom}`} />}
+                  {first && toolMode === "area" && activePoints.length >= 2 && <line x1={first.x * STAGE_W} y1={first.y * STAGE_H} x2={x} y2={y} stroke="#d97757" strokeOpacity={0.5} strokeWidth={1.5 / zoom} strokeDasharray={`${6 / zoom} ${4 / zoom}`} />}
                   {h.kind === "end" && <rect x={x - r} y={y - r} width={2 * r} height={2 * r} fill="none" stroke="#22c55e" strokeWidth={2 * w} />}
                   {h.kind === "mid" && <path d={`M${x} ${y - r * 1.2}L${x + r * 1.1} ${y + r * 0.8}L${x - r * 1.1} ${y + r * 0.8}Z`} fill="none" stroke="#22c55e" strokeWidth={2 * w} />}
                   {h.kind === "near" && <path d={`M${x - r} ${y - r}L${x + r} ${y + r}L${x - r} ${y + r}L${x + r} ${y - r}Z`} fill="none" stroke="#22c55e" strokeWidth={2 * w} />}
@@ -1459,7 +1459,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
                 key={`${pin.id}-${i}`}
                 onClick={(e) => { e.stopPropagation(); setToolMode("select"); setActivePoints([]); setSelectedPinId(pin.id === selectedPinId ? null : pin.id); }}
                 className={`absolute z-20 grid place-items-center rounded-full text-white shadow-lg ring-2 pointer-events-auto ${pin.id === selectedPinId ? "ring-teal-300 w-7 h-7" : "ring-white/80 w-5 h-5"}`}
-                style={{ left: q.x * STAGE_W, top: q.y * STAGE_H, transform: `translate(-50%, -50%) rotate(${-rot * 90}deg) scale(${1 / zoom})`, backgroundColor: pin.color || "#0d9488", minHeight: 0 }}
+                style={{ left: q.x * STAGE_W, top: q.y * STAGE_H, transform: `translate(-50%, -50%) rotate(${-rot * 90}deg) scale(${1 / zoom})`, backgroundColor: pin.color || "#c96442", minHeight: 0 }}
                 aria-label={pin.label}
               >
                 <MapPin className="w-3 h-3" />

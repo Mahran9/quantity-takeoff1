@@ -14,7 +14,7 @@ export function applyTheme(animate = false) {
   const root = document.documentElement;
   if (animate) { root.classList.add("theme-fade"); window.setTimeout(() => root.classList.remove("theme-fade"), 450); }
   root.setAttribute("data-theme", t);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", t === "dark" ? "#1a1a19" : "#f8f7f4");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", t === "dark" ? "#262624" : "#faf9f5");
   document.querySelector('meta[name="color-scheme"]')?.setAttribute("content", t);
   window.dispatchEvent(new Event("qto-theme"));
 }

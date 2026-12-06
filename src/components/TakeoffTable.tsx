@@ -126,7 +126,7 @@ export const TakeoffTable: React.FC<TakeoffTableProps> = ({
     extracted: { label: t("مستخرج"), cls: "qto-chip" },
     needs_review: { label: t("يحتاج مراجعة"), cls: "qto-chip qto-chip-warn" },
     reviewed: { label: t("تمت مراجعته"), cls: "qto-chip qto-chip-ok" },
-    approved: { label: t("معتمد ✓"), cls: "qto-chip qto-chip-solid" },
+    approved: { label: t("معتمد ✓"), cls: "qto-chip qto-chip-ok" },
     rejected: { label: t("مرفوض"), cls: "qto-chip qto-chip-bad" },
   };
 

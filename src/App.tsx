@@ -7,6 +7,7 @@ import { BlueprintViewer } from "./components/BlueprintViewer";
 import { TakeoffTable } from "./components/TakeoffTable";
 import { BOQView } from "./components/BOQView";
 import { BottomNav, SideNav, Tab } from "./components/Nav";
+import { useScrollReveal } from "./hooks/useScrollReveal";
 import { HomeScreen } from "./screens/HomeScreen";
 import { ProjectsScreen } from "./screens/ProjectsScreen";
 import { ContractScreen } from "./screens/ContractScreen";
@@ -227,6 +228,9 @@ export default function App() {
   const [highlightLabel, setHighlightLabel] = useState<string>("");
   const [focusedItem, setFocusedItem] = useState<TakeoffItem | null>(null);
   const viewerSectionRef = useRef<HTMLDivElement>(null);
+  // Screen cards rise into view as they scroll in (Metals Calculator style motion).
+  const mainRef = useRef<HTMLElement>(null);
+  useScrollReveal(mainRef, tab);
 
   // Keep a valid active sheet (e.g. after deleting one) without disturbing highlights.
   useEffect(() => {
@@ -1168,7 +1172,7 @@ export default function App() {
         onSettings={() => setIsSettingsOpen(true)}
       />
 
-      <main key={tab} className="flex-1 w-full md:ps-64 pt-4 pb-28 md:pb-10 qto-view-in print:p-0">
+      <main key={tab} ref={mainRef} className="flex-1 w-full md:ps-64 pt-4 pb-28 md:pb-10 qto-view-in print:p-0">
         <div className={`mx-auto w-full px-4 md:px-8 md:pt-4 ${tab === "home" || tab === "sheets" || tab === "contract" || tab === "phases" ? "max-w-3xl" : tab === "projects" ? "max-w-4xl" : "max-w-3xl md:max-w-6xl"}`}>
           {tab === "projects" && (
             <ProjectsScreen

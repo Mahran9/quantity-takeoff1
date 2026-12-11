@@ -1,7 +1,7 @@
 {
   "name": "quantity-takeoff",
   "private": true,
-  "version": "8.105.0",
+  "version": "8.105.1",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
@@ -17,7 +17,8 @@
     "model:excel": "tsx scripts/model-to-excel.ts",
     "verify:schedules": "tsx scripts/verify-schedules.ts",
     "android:sync": "npm run build && npx cap sync android",
-    "android:open": "npx cap open android"
+    "android:open": "npx cap open android",
+    "bench": "tsx scripts/bench.ts"
   },
   "dependencies": {
     "@mlc-ai/web-llm": "0.2.89",

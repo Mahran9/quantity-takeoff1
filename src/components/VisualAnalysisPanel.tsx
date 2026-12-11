@@ -44,7 +44,7 @@ export const VisualAnalysisPanel: React.FC<{ sheet: BlueprintSheet }> = ({ sheet
       <div className="flex items-center gap-2 text-cyan-300 font-bold"><ScanSearch className="w-5 h-5"/> {t("محرك التحليل البصري المحلي")}</div>
       <p className="text-xs text-slate-300 mt-2 leading-6">{t("يفحص صورة اللوحة ويحدد الخطوط الأفقية والرأسية الطويلة، ثم يتيح معايرة المقياس وقياس الأطوال. لا يستخدم AI ولا يرفع الملفات للإنترنت.")}</p>
       <div className="flex flex-wrap gap-2 mt-3">
-        <button onClick={runAnalysis} disabled={busy} className="rounded-lg bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 px-4 py-2 text-sm font-bold text-white flex items-center gap-2"><Activity className="w-4 h-4"/>{busy ? t("جارٍ فحص الصورة...") : t("تحليل الصورة الآن")}</button>
+        <button onClick={runAnalysis} disabled={busy} className="qto-cta qto-cta-compact rounded-lg px-4 py-2 text-sm flex items-center gap-2"><Activity className="w-4 h-4"/>{busy ? t("جارٍ فحص الصورة...") : t("تحليل الصورة الآن")}</button>
         {result && <button onClick={() => { setResult(null); setPoints([]); }} className="rounded-lg bg-slate-700 px-3 py-2 text-sm text-white">{t("إعادة ضبط")}</button>}
       </div>
       {error && <p className="text-sm text-red-300 mt-3">{error}</p>}

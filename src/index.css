@@ -810,3 +810,8 @@ html.theme-fade, html.theme-fade * { transition: background-color 0.4s ease, col
 :root:not([data-theme="dark"]) .app-shell .bg-white:not(.qt-paper):not(.qt-paper *) { background-color: var(--surface); }
 .qt-paper { --paper: #f6f7f8; --surface: #ffffff; --surface-2: #f0f1f3; --line-soft: #eceef1; --line: #e1e4e8; --line-strong: #c9cdd3; --n-50: #f6f7f8; --n-100: #eef0f2; }
 @media print { .app-shell { background: #fff !important; } .qto-cta { box-shadow: none !important; } }
+/* 8.112: every solid blue button wears the main-button look (sky gradient, glow, shine sweep, lift).
+   Small buttons keep their own size; the floating assistant button stays fixed and round. */
+.qto-cta.qto-cta-compact { min-height: 0; border-radius: 10px; }
+.qto-cta.fixed { position: fixed; }
+.qto-cta.rounded-full { border-radius: 9999px; }

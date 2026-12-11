@@ -197,7 +197,7 @@ export const AssistantPanel: React.FC<Props> = ({ project, openSheetId, book, on
   return (
     <>
       {launcher && <button onClick={() => setOpen(true)} aria-label={t("المساعد")} title={t("المساعد")}
-        className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] end-4 z-40 flex items-center gap-2 rounded-full bg-teal-600 px-4 py-3 text-sm font-extrabold text-white shadow-lg lg:bottom-6 lg:end-6">
+        className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] end-4 z-40 flex items-center gap-2 qto-cta rounded-full px-4 py-3 text-sm font-extrabold lg:bottom-6 lg:end-6">
         <Sparkles className="h-5 w-5" aria-hidden="true" />
         <span>{t("المساعد")}</span>
       </button>}
@@ -224,7 +224,7 @@ export const AssistantPanel: React.FC<Props> = ({ project, openSheetId, book, on
               {busy ? (
                 <button type="button" onClick={() => (engine === "ollama" ? stopOllama() : stopAgent())} aria-label={t("إيقاف")} className="grid h-11 w-11 place-items-center rounded-xl bg-slate-800 text-white"><Square className="h-4 w-4" /></button>
               ) : (
-                <button type="submit" aria-label={t("إرسال")} className="grid h-11 w-11 place-items-center rounded-xl bg-teal-600 text-white"><Send className="h-4 w-4 rtl:-scale-x-100" /></button>
+                <button type="submit" aria-label={t("إرسال")} className="qto-cta qto-cta-compact grid h-11 w-11 place-items-center rounded-xl"><Send className="h-4 w-4 rtl:-scale-x-100" /></button>
               )}
             </form>
 

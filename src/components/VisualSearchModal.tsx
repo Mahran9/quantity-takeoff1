@@ -184,7 +184,7 @@ export const VisualSearchModal: React.FC<VisualSearchModalProps> = ({
               <>
                 <button
                   onClick={() => handleLocateOnBlueprint(searchResults, query.trim())}
-                  className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold"
+                  className="flex items-center gap-1.5 px-3.5 py-2.5 qto-cta qto-cta-compact rounded-xl text-xs"
                 >
                   <Eye className="w-4 h-4" />
                   <span>{t("تحديد ({0})", [searchResults.length])}</span>

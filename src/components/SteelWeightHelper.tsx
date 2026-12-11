@@ -86,7 +86,7 @@ export const SteelWeightHelper: React.FC<{ unit: string; onUse: (r: SteelWeightR
       </div>
       <div className="mt-2 flex items-center gap-3">
         <span className="font-mono font-bold text-slate-900">{ready ? `${qty.toLocaleString("en-US", { maximumFractionDigits: out === "طن" ? 3 : 1 })} ${out}` : "—"}</span>
-        <button type="button" onClick={use} disabled={!ready} className="px-3 py-1.5 rounded-lg bg-teal-600 text-white font-bold disabled:opacity-40">
+        <button type="button" onClick={use} disabled={!ready} className="qto-cta qto-cta-compact px-3 py-1.5 rounded-lg">
           {tr("استخدم هذه الكمية في البند")}
         </button>
       </div>

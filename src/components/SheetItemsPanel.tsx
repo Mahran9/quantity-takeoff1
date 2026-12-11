@@ -105,7 +105,7 @@ export const SheetItemsPanel: React.FC<Props> = ({ sheets, activeSheetId, onSele
                 </button>
                 <span className="flex-1" />
                 <button onClick={() => onSetStatus(i, approved ? "reviewed" : "approved")} aria-pressed={approved}
-                  className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-[12px] font-bold ${approved ? "border-teal-600 bg-teal-600 text-white" : "border-slate-300 text-slate-700 hover:border-teal-500"}`}>
+                  className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-[12px] font-bold ${approved ? "qto-cta qto-cta-compact border-transparent" : "border-slate-300 text-slate-700 hover:border-teal-500"}`}>
                   <Check className="h-3.5 w-3.5" /> {approved ? t("معتمد") : t("اعتماد")}
                 </button>
                 <button onClick={() => onSetStatus(i, rejected ? "needs_review" : "rejected")} aria-pressed={rejected}

@@ -2022,6 +2022,7 @@ export const EN: Record<string, string> = {
   "{0} للوحة {1} المرسومة على نفس شبكة المحاور (هنا بحجم {2}٪ منها)": "{0} of sheet {1}, drawn on the same grid (here at {2}% of its size)",
   "{0} {1} — {2} م.ط بمقطع {3}×{4} م": "{0} {1} — {2} m run, section {3}×{4} m",
   "{0} {1} — {2} م.ط، المقطع مفترض {3}×{4} م": "{0} {1} — {2} m run, section assumed {3}×{4} m",
+  "، منها {0} فتحة بلا علامة على امتداد نفس الخط بين القواعد": ", including {0} unlabelled spans continuing the same drawn line between footings",
   "{0} من {1} علامة «{2}» وُجد بجانبها خط مرسوم؛ {3} خطاً مميزاً طولها {4} م بـ{5}": "{0} of {1} “{2}” labels have a drawn line beside them; {3} distinct lines, {4} m long, at {5}",
   "المقطع {0}×{1} م مكتوب في اللوحة {2}": "Section {0}×{1} m written on sheet {2}",
   "مقطع الميدة غير مقروء (جدول الميدات مرسوم خطوطاً أو غير موجود)؛ افتُرض {0}×{1} م. صحّحه من جدول الميدات: الكمية = {2} م.ط × العرض × العمق": "Beam section not read (the beam schedule is drawn as outlines or missing); {0}×{1} m assumed. Correct it from the beam schedule: quantity = {2} m × width × depth",

@@ -17,6 +17,8 @@ export interface LabelledMember {
   lines: number;
   /** Their total length, PDF points. */
   lengthPt: number;
+  /** Lines added without a label of their own: spans continuing the same drawn line (see findLabelledMembers). */
+  unlabelled?: number;
 }
 
 export interface LabelText {
@@ -42,9 +44,14 @@ export function sectionKey(raw: string): string | null {
   return null;
 }
 
-interface Seg { ax: number; ay: number; bx: number; by: number; len: number; ux: number; uy: number; key: string }
+interface Seg { ax: number; ay: number; bx: number; by: number; len: number; ux: number; uy: number; key: string; closed?: boolean; w?: number }
 
-export function findLabelledMembers(paths: PdfPath[], texts: LabelText[], keyOf: (raw: string) => string | null = sectionKey): LabelledMember[] {
+export function findLabelledMembers(
+  paths: PdfPath[],
+  texts: LabelText[],
+  keyOf: (raw: string) => string | null = sectionKey,
+  opts: { extendCollinear?: boolean } = {},
+): LabelledMember[] {
   const labels = texts
     .map((t) => ({ t, key: keyOf(t.str) }))
     .filter((x): x is { t: LabelText; key: string } => !!x.key && Array.isArray(x.t.transform) && x.t.transform.length >= 6);
@@ -62,6 +69,11 @@ export function findLabelledMembers(paths: PdfPath[], texts: LabelText[], keyOf:
   for (const p of paths) {
     // Members are drawn as strokes or as thin filled outlines (one per side); dashed lines are grids and hidden edges.
     if (p.isDashed || (!p.stroked && !p.filled)) continue;
+    // Concrete beams: a closed outline wider than a strip (plot boundary, footing, tank) is not a beam's edge.
+    if (opts.extendCollinear && p.closed && p.points.length > 2) {
+      const xs = p.points.map((q) => q[0]), ys = p.points.map((q) => q[1]);
+      if (Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) > 8) continue;
+    }
     const n = p.points.length + (p.closed ? 1 : 0);
     for (let i = 1; i < n; i++) {
       const [ax, ay] = p.points[i - 1], [bx, by] = p.points[i % p.points.length];
@@ -69,11 +81,13 @@ export function findLabelledMembers(paths: PdfPath[], texts: LabelText[], keyOf:
       if (len < 4) continue;
       const k = [ax, ay, bx, by].map((v) => v.toFixed(1));
       const key = ax < bx || (ax === bx && ay <= by) ? k.join(",") : [k[2], k[3], k[0], k[1]].join(",");
-      put({ ax, ay, bx, by, len, ux: (bx - ax) / len, uy: (by - ay) / len, key });
+      put({ ax, ay, bx, by, len, ux: (bx - ax) / len, uy: (by - ay) / len, key, closed: p.closed || p.isRect, w: p.lineWidth });
     }
   }
 
   const out = new Map<string, { labels: number; matched: number; segs: Map<string, number> }>();
+  // Beam mode: per label, the edge found and the clear-span edge that may replace it (decided once all labels are read).
+  const choices: { key: string; best: Seg; alt: Seg | null }[] = [];
   for (const { t, key } of labels) {
     const [a, b, c, d, e, f] = t.transform;
     const fs = Math.hypot(c, d) || Math.hypot(a, b) || 1;
@@ -87,6 +101,7 @@ export function findLabelledMembers(paths: PdfPath[], texts: LabelText[], keyOf:
     rec.labels++;
     const reach = Math.max(2.5 * fs, 4);
     let best: Seg | null = null, bestD = Infinity;
+    const near: { s: Seg; d: number }[] = [];
     const gx0 = Math.floor((cx - reach) / CELL), gx1 = Math.floor((cx + reach) / CELL);
     const gy0 = Math.floor((cy - reach) / CELL), gy1 = Math.floor((cy + reach) / CELL);
     for (let gx = gx0; gx <= gx1; gx++) for (let gy = gy0; gy <= gy1; gy++) for (const s of grid.get(`${gx},${gy}`) || []) {
@@ -96,11 +111,176 @@ export function findLabelledMembers(paths: PdfPath[], texts: LabelText[], keyOf:
       const along = px * s.ux + py * s.uy;
       if (along < -fs || along > s.len + fs) continue;
       const dist = Math.abs(px * -s.uy + py * s.ux);
+      if (dist <= reach) near.push({ s, d: dist });
       if (dist <= reach && dist < bestD) { bestD = dist; best = s; }
     }
-    if (best) { rec.matched++; rec.segs.set(best.key, best.len); }
+    // Concrete beams: both edges lie beside the label. An edge drawn as one line through the footings (often the
+    // building line) is longer than the beam; the edge broken at the footings is the clear span (see below).
+    let alt: Seg | null = null;
+    // Beams are two parallel edges: a lone line beside the label (the plot boundary, a grid line) is not one. The nearest
+    // line that has a partner edge a beam's width away is taken; with none, the nearest line stays.
+    if (opts.extendCollinear && best) {
+      const partnered = near.filter(({ s }) => hasPartner(grid, s)).sort((x, y) => x.d - y.d)[0];
+      if (partnered) best = partnered.s;
+    }
+    if (opts.extendCollinear && best) {
+      const b0 = best;
+      const others = near
+        .filter(({ s }) => s !== b0 && s.len < b0.len * 0.9 && Math.abs(s.ux * b0.uy - s.uy * b0.ux) < 0.01)
+        .filter(({ s }) => { const off = Math.abs((s.ax - b0.ax) * -b0.uy + (s.ay - b0.ay) * b0.ux); return off > 0.5 && off <= Math.max(1.5 * fs, 4); })
+        .sort((x, y) => x.d - y.d);
+      // Only a genuinely broken edge: its pieces on that line (same pen) cover most of the long edge. A column outline
+      // or a footing side beside a beam does not qualify; the nearest candidate that does is taken.
+      for (const other of others) {
+        if (alt) break;
+        const o = other.s;
+        let covered = 0, longest = 0;
+        const seen = new Set<string>();
+        const spans: [number, number][] = [];
+        const edgeGap = Math.abs((o.ax - b0.ax) * -b0.uy + (o.ay - b0.ay) * b0.ux); // the beam's drawn width
+        const gx0 = Math.floor((Math.min(b0.ax, b0.bx) - 2) / CELL), gx1 = Math.floor((Math.max(b0.ax, b0.bx) + 2) / CELL);
+        const gy0 = Math.floor((Math.min(b0.ay, b0.by) - 2) / CELL), gy1 = Math.floor((Math.max(b0.ay, b0.by) + 2) / CELL);
+        for (let gx = gx0; gx <= gx1; gx++) for (let gy = gy0; gy <= gy1; gy++) for (const s of grid.get(`${gx},${gy}`) || []) {
+          if (seen.has(s.key) || Math.abs((s.w ?? 0) - (o.w ?? 0)) > 0.02 || Math.abs(s.ux * o.uy - s.uy * o.ux) > 0.01) continue;
+          if (Math.abs((s.ax - o.ax) * -o.uy + (s.ay - o.ay) * o.ux) > 0.6) continue;
+          seen.add(s.key);
+          longest = Math.max(longest, s.len);
+          const p = (s.ax - b0.ax) * b0.ux + (s.ay - b0.ay) * b0.uy, q = (s.bx - b0.ax) * b0.ux + (s.by - b0.ay) * b0.uy;
+          covered += Math.max(0, Math.min(b0.len, Math.max(p, q)) - Math.max(0, Math.min(p, q)));
+          spans.push([Math.min(p, q), Math.max(p, q)]);
+        }
+        // Broken by footings (gaps several beam widths long), not by the columns a continuous beam passes over.
+        spans.sort((x, y) => x[0] - y[0]);
+        let widest = 0;
+        for (let i = 1; i < spans.length; i++) widest = Math.max(widest, spans[i][0] - spans[i - 1][1]);
+        // That line drawn whole somewhere along the beam means the beam is not broken there: keep the long edge.
+        if (covered >= 0.5 * b0.len && longest < 0.9 * b0.len && widest >= 3 * edgeGap) alt = o;
+      }
+    }
+    if (best) {
+      rec.matched++;
+      if (opts.extendCollinear) choices.push({ key, best, alt });
+      else rec.segs.set(best.key, best.len);
+    }
+  }
+  // The clear-span edge replaces the found edge only where that edge is far longer than the mark's usual beam (a 26 m
+  // building line among 3–6 m spans). A plan whose beams are all drawn whole keeps its long edges.
+  if (opts.extendCollinear) {
+    const med = (v: number[]) => { const s = [...v].sort((a, b) => a - b); return s[Math.floor(s.length / 2)] || 0; };
+    const usual = new Map<string, number>();
+    for (const k of new Set(choices.map((c) => c.key))) usual.set(k, med(choices.filter((c) => c.key === k).map((c) => c.best.len)));
+    for (const c of choices) {
+      const s = c.alt && c.best.len > 2.5 * (usual.get(c.key) || Infinity) ? c.alt : c.best;
+      out.get(c.key)!.segs.set(s.key, s.len);
+    }
+  }
+  const extra = new Map<string, number>();
+  if (opts.extendCollinear) {
+    extendAlongLines(grid, out, extra);
+    dropSecondEdges(grid, out);
   }
   return [...out.entries()]
-    .map(([section, r]) => ({ section, labels: r.labels, matched: r.matched, lines: r.segs.size, lengthPt: [...r.segs.values()].reduce((s, v) => s + v, 0) }))
+    .map(([section, r]) => ({ section, labels: r.labels, matched: r.matched, lines: r.segs.size, lengthPt: [...r.segs.values()].reduce((s, v) => s + v, 0), ...(extra.get(section) ? { unlabelled: extra.get(section) } : {}) }))
     .filter((m) => m.matched > 0);
+}
+
+/**
+ * One beam, one length: when two labels on the same beam found its two edges (or the extension followed both), the
+ * shorter of two partner edges (parallel, 0.8–6 pt apart, overlapping over half of the shorter) is dropped.
+ */
+function dropSecondEdges(grid: Map<string, Seg[]>, out: Map<string, { segs: Map<string, number> }>) {
+  const byKey = new Map<string, Seg>();
+  for (const list of grid.values()) for (const s of list) byKey.set(s.key, s);
+  for (const r of out.values()) {
+    const segs = [...r.segs.keys()].map((k) => byKey.get(k)).filter(Boolean).sort((a, b) => b!.len - a!.len) as Seg[];
+    const kept: Seg[] = [];
+    for (const s of segs) {
+      const twin = kept.some((t) => {
+        if (Math.abs(t.ux * s.uy - t.uy * s.ux) > 0.01) return false;
+        const off = Math.abs((s.ax - t.ax) * -t.uy + (s.ay - t.ay) * t.ux);
+        if (off < 0.8 || off > 6) return false;
+        const p = (s.ax - t.ax) * t.ux + (s.ay - t.ay) * t.uy, q = (s.bx - t.ax) * t.ux + (s.by - t.ay) * t.uy;
+        const over = Math.max(0, Math.min(t.len, Math.max(p, q)) - Math.max(0, Math.min(p, q)));
+        return over >= 0.5 * s.len;
+      });
+      if (twin) r.segs.delete(s.key); else kept.push(s);
+    }
+  }
+}
+
+/**
+ * One parallel line 0.8–6 pt away running alongside at least half of `s`: the other edge of a beam drawn as two lines.
+ * A long line beside several short beam edges (a building or plot line) has no single partner and does not qualify.
+ */
+function hasPartner(grid: Map<string, Seg[]>, s: Seg): boolean {
+  const CELL = 40;
+  const x0 = Math.floor((Math.min(s.ax, s.bx) - 6) / CELL), x1 = Math.floor((Math.max(s.ax, s.bx) + 6) / CELL);
+  const y0 = Math.floor((Math.min(s.ay, s.by) - 6) / CELL), y1 = Math.floor((Math.max(s.ay, s.by) + 6) / CELL);
+  let along = 0;
+  for (let gx = x0; gx <= x1; gx++) for (let gy = y0; gy <= y1; gy++) for (const t of grid.get(`${gx},${gy}`) || []) {
+    if (t === s || Math.abs(t.ux * s.uy - t.uy * s.ux) > 0.01) continue;
+    const off = Math.abs((t.ax - s.ax) * -s.uy + (t.ay - s.ay) * s.ux);
+    if (off < 0.8 || off > 6) continue;
+    const p = (t.ax - s.ax) * s.ux + (t.ay - s.ay) * s.uy, q = (t.bx - s.ax) * s.ux + (t.by - s.ay) * s.uy;
+    along = Math.max(along, Math.max(0, Math.min(s.len, Math.max(p, q)) - Math.max(0, Math.min(p, q))));
+  }
+  return along >= 0.5 * s.len;
+}
+
+/**
+ * Ground and tie beams are labelled on some spans only (a row of six spans between seven footings carries five «TB1»):
+ * the drawn edge of each span is a separate line broken at the footings, so a span with no label of its own was lost.
+ * Here an unlabelled straight piece lying on the same drawn line as a labelled piece (parallel, within 0.6 pt of it)
+ * takes the mark of the nearest labelled piece on that line, when it is drawn with the same pen and the gap between them is
+ * no longer than the mark's typical span (a footing between two spans, not the far side of the plan). Outlines (closed
+ * shapes: footings, tanks) never count. Pieces already carrying another mark are left to it.
+ */
+function extendAlongLines(grid: Map<string, Seg[]>, out: Map<string, { segs: Map<string, number> }>, extra: Map<string, number>) {
+  const owner = new Map<string, string>();
+  const byKey = new Map<string, Seg>();
+  for (const list of grid.values()) for (const s of list) byKey.set(s.key, s);
+  for (const [mark, r] of out) for (const k of r.segs.keys()) owner.set(k, mark);
+  const all = [...byKey.values()].filter((s) => !s.closed);
+  const median = (v: number[]) => { const s = [...v].sort((a, b) => a - b); return s[Math.floor(s.length / 2)] || 0; };
+  // Each mark's own pen: the stroke width carrying most of its labelled length (a label written over the dashed grid
+  // line also finds a grid dash; those thin pieces neither seed nor join the extension).
+  const pen = new Map<string, number>();
+  const typical = new Map<string, number>();
+  for (const [mark, r] of out) {
+    const byW = new Map<number, number>();
+    for (const k of r.segs.keys()) { const s = byKey.get(k); if (s) byW.set(+(s.w ?? 0).toFixed(2), (byW.get(+(s.w ?? 0).toFixed(2)) || 0) + s.len); }
+    const w = [...byW.entries()].sort((x, y) => y[1] - x[1])[0]?.[0] ?? 0;
+    pen.set(mark, w);
+    typical.set(mark, median([...r.segs.keys()].map((k) => byKey.get(k)).filter((s) => s && Math.abs((s.w ?? 0) - w) <= 0.02).map((s) => s!.len)));
+  }
+  // Grow from the labelled pieces, one span at a time, so a long row of mostly unlabelled spans is followed end to end.
+  let frontier = [...owner.keys()].filter((k) => Math.abs((byKey.get(k)?.w ?? 0) - (pen.get(owner.get(k)!) ?? 0)) <= 0.02);
+  for (let round = 0; round < 12 && frontier.length; round++) {
+    const next: string[] = [];
+    for (const k of frontier) {
+      const a = byKey.get(k);
+      const mark = owner.get(k);
+      if (!a || !mark) continue;
+      const span = typical.get(mark) || a.len;
+      for (const b of all) {
+        if (owner.has(b.key)) continue;
+        // Same pen as the labelled edge: grid lines and dimension lines are drawn thinner (and often as dash pieces).
+        if (Math.abs((b.w ?? 0) - (a.w ?? 0)) > 0.02) continue;
+        if (Math.abs(a.ux * b.uy - a.uy * b.ux) > 0.01) continue;
+        const off = Math.abs((b.ax - a.ax) * -a.uy + (b.ay - a.ay) * a.ux);
+        if (off > 0.6) continue;
+        if (b.len < 0.4 * span || b.len > 3 * span) continue;
+        // b's extent measured along a's line, from a's start
+        const p = (b.ax - a.ax) * a.ux + (b.ay - a.ay) * a.uy, q = (b.bx - a.ax) * a.ux + (b.by - a.ay) * a.uy;
+        const bLo = Math.min(p, q), bHi = Math.max(p, q);
+        const gap = bLo > a.len ? bLo - a.len : bHi < 0 ? -bHi : -1;
+        if (gap < 0 || gap > span) continue; // overlapping pieces are the same line drawn twice; far ones belong elsewhere
+        owner.set(b.key, mark);
+        out.get(mark)!.segs.set(b.key, b.len);
+        extra.set(mark, (extra.get(mark) || 0) + 1);
+        next.push(b.key);
+      }
+    }
+    frontier = next;
+  }
 }

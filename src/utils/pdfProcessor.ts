@@ -223,7 +223,7 @@ async function renderLoadedPage(
       }
       // Concrete plans: beam marks written along ground/tie beams, and the rectangle drawn beside each column mark.
       if (vector) {
-        const lb = findLabelledMembers(ext.paths, textContent.items as any, rcBeamKey);
+        const lb = findLabelledMembers(ext.paths, textContent.items as any, rcBeamKey, { extendCollinear: true });
         if (lb.length) vector.labelledBeams = lb;
         const mr = findMarkedRects(ext.paths, textContent.items as any);
         if (mr.length) vector.markedRects = mr;

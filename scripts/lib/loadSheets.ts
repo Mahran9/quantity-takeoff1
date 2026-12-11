@@ -72,7 +72,7 @@ export async function loadPdfSheets(file: string, prefix = "S", maxPages = 40, s
       }
       // Concrete plans: beam marks written along ground/tie beams, and the rectangle drawn beside each column mark.
       if (vector) {
-        const lb = findLabelledMembers(ext.paths, tc.items, rcBeamKey);
+        const lb = findLabelledMembers(ext.paths, tc.items, rcBeamKey, { extendCollinear: true });
         if (lb.length) vector.labelledBeams = lb;
         const mr = findMarkedRects(ext.paths, tc.items);
         if (mr.length) vector.markedRects = mr;

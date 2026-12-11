@@ -19,6 +19,9 @@ const NAME: Record<string, string> = {
  */
 export function writtenBeamSections(sheets: BlueprintSheet[]): Record<string, { b: number; h: number; code: string }> {
   const out: Record<string, { b: number; h: number; code: string }> = {};
+  // Beam schedules written as a table (MARK | WIDTH | DEPTH …): each row is read first, a size written inside a label
+  // only where no table names the beam.
+  for (const sh of sheets) for (const [k, v] of Object.entries(tableBeamSections(sh))) out[k] ??= { ...v, code: sh.code };
   for (const sh of sheets)
     for (const t of sh.visualTokens || []) {
       const m = /^(SF|GB|TB|GW|SB)\s?(\d{0,2})\s*\(?\s*(\d+(?:\.\d+)?)\s*[xX×*]\s*(\d+(?:\.\d+)?)\s*\)?$/.exec(t.text.trim().toUpperCase());
@@ -27,6 +30,36 @@ export function writtenBeamSections(sheets: BlueprintSheet[]): Record<string, { 
       if (v.some((x) => !(x >= 0.1 && x <= 2))) continue;
       out[`${m[1]}${m[2]}`] ??= { b: Math.min(...v), h: Math.max(...v), code: sh.code };
     }
+  return out;
+}
+
+/**
+ * A beam schedule drawn as a table: a mark (GB1, TB2 …) followed on its row by the width then the depth, in metres or
+ * centimetres, on a sheet that carries the WIDTH / DEPTH (or SECTION) headings. Two schedules side by side share rows,
+ * so a row stops at the next mark. Width and depth keep the order written under the headings.
+ */
+export function tableBeamSections(sheet: BlueprintSheet): Record<string, { b: number; h: number }> {
+  const toks = (sheet.visualTokens || []).filter((t) => t.source === "pdf_text" || t.source === "ocr_text");
+  const out: Record<string, { b: number; h: number }> = {};
+  // A schedule sheet: a SCHEDULE title and both WIDTH and DEPTH headings (a plan's «SECTION B-B» is not one).
+  const has = (re: RegExp) => toks.some((t) => re.test(t.text.trim()));
+  if (!has(/SCHEDULE/i) || !has(/^WIDTH$/i) || !has(/^DEPTH$/i)) return out;
+  const MARK = /^(SF|GB|TB|GW|SB)\s?(\d{1,2})$/;
+  const marks = toks.filter((t) => MARK.test(t.text.trim().toUpperCase()));
+  const cy = (t: { y: number; h: number }) => t.y + t.h / 2;
+  for (const m of marks) {
+    const key = m.text.trim().toUpperCase().replace(/\s+/g, "");
+    const rowTol = Math.max(0.004, m.h * 0.6);
+    const row = toks
+      .filter((t) => t !== m && Math.abs(cy(t) - cy(m)) < rowTol && t.x > m.x && t.x - m.x < 0.12)
+      .sort((a, b) => a.x - b.x);
+    const nextMark = row.findIndex((t) => MARK.test(t.text.trim().toUpperCase()));
+    const cells = (nextMark >= 0 ? row.slice(0, nextMark) : row).filter((t) => /^\d+(?:\.\d+)?$/.test(t.text.trim())).slice(0, 2).map((t) => +t.text.trim());
+    if (cells.length < 2) continue;
+    const v = cells.map((x) => (x >= 10 ? x / 100 : x));
+    if (v.some((x) => !(x >= 0.1 && x <= 2))) continue;
+    out[key] ??= { b: v[0], h: v[1] };
+  }
   return out;
 }
 
@@ -59,7 +92,8 @@ export function readLabelledBeams(sheet: BlueprintSheet, sheets: BlueprintSheet[
         : tr("{0} {1} — {2} م.ط، المقطع مفترض {3}×{4} م", [tr(NAME[prefix] || "ميدات"), m.section, metres, b, h]),
       category: RC_CAT, dim: "volume", unit: "م³", quantity: r3(metres * b * h), sources: ["pdf"],
       confidence: sec && !scale.borrowed && sheet.pdfVector?.scaleConfidence === "high" ? "medium" : "low", selected: true, review: true,
-      evidence: tr("{0} من {1} علامة «{2}» وُجد بجانبها خط مرسوم؛ {3} خطاً مميزاً طولها {4} م بـ{5}", [m.matched, m.labels, m.section, m.lines, metres, scale.how]),
+      evidence: tr("{0} من {1} علامة «{2}» وُجد بجانبها خط مرسوم؛ {3} خطاً مميزاً طولها {4} م بـ{5}", [m.matched, m.labels, m.section, m.lines, metres, scale.how])
+        + (m.unlabelled ? tr("، منها {0} فتحة بلا علامة على امتداد نفس الخط بين القواعد", [m.unlabelled]) : ""),
       checks: [
         sec ? tr("المقطع {0}×{1} م مكتوب في اللوحة {2}", [b, h, sec.code])
           : tr("مقطع الميدة غير مقروء (جدول الميدات مرسوم خطوطاً أو غير موجود)؛ افتُرض {0}×{1} م. صحّحه من جدول الميدات: الكمية = {2} م.ط × العرض × العمق", [b, h, metres]),

@@ -219,7 +219,7 @@ export interface PdfVectorSummary {
   /** Section names written along members (IPE 220, ROD DIA 16 …) with the drawn lines they sit on (utils/labelledMembers). */
   labelledMembers?: { section: string; labels: number; matched: number; lines: number; lengthPt: number }[];
   /** Concrete beam marks written along beams (SF, GB1, GW1 …) with the drawn lines they sit on (utils/labelledMembers + markedSections.rcBeamKey). */
-  labelledBeams?: { section: string; labels: number; matched: number; lines: number; lengthPt: number }[];
+  labelledBeams?: { section: string; labels: number; matched: number; lines: number; lengthPt: number; unlabelled?: number }[];
   /** Column marks (C1, N2 …) with the small rectangle drawn beside each: sizes in points (utils/markedSections). */
   markedRects?: { mark: string; labels: number; sizes: Record<string, number> }[];
   /** On a labelled framing plan: the evenly spaced family of parallel lines of one colour (purlins), utils/purlinLines. */

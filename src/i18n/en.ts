@@ -2018,6 +2018,7 @@ export const EN: Record<string, string> = {
   "قُرئ بالقراءة الضوئية من جدول أو مخطط مرسوم خطوطاً بلا نص؛ طابق الأرقام مع اللوحة قبل الاعتماد": "Read by OCR from a schedule or plan drawn as outlines with no text; check the numbers against the sheet before approving",
   "بقية صفحات هذا الملف مقروءة بمقياس 1:{0} ({1} صفحة)، فوُضع هنا كبداية. تأكد منه بقياس بُعد معروف قبل الإضافة.": "The other pages of this file read 1:{0} ({1} pages), so it is used here as a starting point. Check it by measuring a known dimension before adding.",
   "{0} (مقياس اللوحة نفسها {1} يخص تفصيلة أخرى عليها)": "{0} (the sheet's own scale {1} belongs to another detail on it)",
+  "{0} (مقياس اللوحة نفسها {1} يخالفها وأدلته أضعف)": "{0} (the sheet's own scale {1} disagrees with it on weaker evidence)",
   "{0} للوحة {1} المرسومة على نفس شبكة المحاور": "{0} of sheet {1}, drawn on the same grid",
   "{0} للوحة {1} المرسومة على نفس شبكة المحاور (هنا بحجم {2}٪ منها)": "{0} of sheet {1}, drawn on the same grid (here at {2}% of its size)",
   "{0} {1} — {2} م.ط بمقطع {3}×{4} م": "{0} {1} — {2} m run, section {3}×{4} m",

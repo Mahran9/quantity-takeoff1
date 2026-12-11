@@ -75,10 +75,15 @@ export function readLabelledBeams(sheet: BlueprintSheet, sheets: BlueprintSheet[
   const scale = pageMetresPerPtInSet(sheet, sheets);
   if (!scale) return [];
   const written = writtenBeamSections(sheets);
+  // Marks listed in a beam schedule on another sheet of the set. This sheet must not be a schedule itself.
+  const scheduled = new Set<string>();
+  const isSchedule = Object.keys(tableBeamSections(sheet)).length > 0;
+  if (!isSchedule) for (const sh of sheets) if (sh !== sheet) for (const k of Object.keys(tableBeamSections(sh))) scheduled.add(k);
   const out: Candidate[] = [];
   for (const m of list) {
     // A schedule row names each beam once (Rawafid P11: GB1 … GB4 in the table): a plan repeats the mark on every span.
-    if (m.labels < 3) continue;
+    // A beam the schedule lists may still be short and labelled once or twice on its plan (GB6 at the end of a diagonal).
+    if (m.labels < 3 && !scheduled.has(m.section)) continue;
     const metres = r2(m.lengthPt * scale.mpp);
     if (!(metres > 0)) continue;
     const prefix = m.section.replace(/\d+$/, "");

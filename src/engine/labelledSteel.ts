@@ -47,6 +47,16 @@ export function pageMetresPerPt(sheet: BlueprintSheet): { mpp: number; how: stri
 export function pageMetresPerPtInSet(sheet: BlueprintSheet, sheets: BlueprintSheet[]): { mpp: number; how: string; borrowed?: string } | null {
   const own = pageMetresPerPt(sheet);
   if (own && sheet.calibration?.metersPerPixel) return own;
+  // Plans of one building on the same grid share one scale. A sister sheet with stronger evidence (a calibration, a higher
+  // confidence, or far more dimension numbers matched) that disagrees by more than 3% wins over this sheet's own reading
+  // (warehouse P6 read 1:220 from 12 numbers; its sister P5, same grid, 1:271 from 143 — the grid itself says ≈1:279).
+  const conf = (s: BlueprintSheet) => ({ high: 2, medium: 1, low: 0 }[s.pdfVector?.scaleConfidence || "low"] ?? 0);
+  const nums = (s: BlueprintSheet) => s.pdfVector?.dimensionNumbers?.length || 0;
+  if (own && gridPlausible(sheet, own.mpp) && sheet.pdfVector?.scaleConfidence !== "high") {
+    const stronger = gridSiblingScale(sheet, sheets, (o) => !!o.calibration?.metersPerPixel || conf(o) > conf(sheet) || (conf(o) === conf(sheet) && nums(o) >= 2 * Math.max(1, nums(sheet))));
+    if (stronger && Math.abs(stronger.mpp / own.mpp - 1) > 0.03)
+      return { ...stronger, how: tr("{0} (مقياس اللوحة نفسها {1} يخالفها وأدلته أضعف)", [stronger.how, own.how]) };
+  }
   if (own && gridPlausible(sheet, own.mpp)) return own;
   const sib = gridSiblingScale(sheet, sheets);
   if (sib) return own ? { ...sib, how: tr("{0} (مقياس اللوحة نفسها {1} يخص تفصيلة أخرى عليها)", [sib.how, own.how]) } : sib;
@@ -83,7 +93,11 @@ function gridPlausible(sheet: BlueprintSheet, mpp: number): boolean {
   return m >= 1 && m <= 30;
 }
 
-function gridSiblingScale(sheet: BlueprintSheet, sheets: BlueprintSheet[]): { mpp: number; how: string; borrowed: string } | null {
+function gridSiblingScale(
+  sheet: BlueprintSheet,
+  sheets: BlueprintSheet[],
+  accept: (o: BlueprintSheet) => boolean = (o) => !!o.calibration?.metersPerPixel || o.pdfVector?.scaleConfidence === "high",
+): { mpp: number; how: string; borrowed: string } | null {
   const v = sheet.pdfVector;
   if (!v?.pageWidthPt || !v.pageHeightPt || !sheet.fileName) return null;
   const axes = (s: BlueprintSheet) => {
@@ -96,7 +110,7 @@ function gridSiblingScale(sheet: BlueprintSheet, sheets: BlueprintSheet[]): { mp
     if (o.id === sheet.id || o.fileName !== sheet.fileName) continue;
     const ov = o.pdfVector;
     if (!ov || Math.abs((ov.pageWidthPt || 0) - v.pageWidthPt) > 1 || Math.abs((ov.pageHeightPt || 0) - v.pageHeightPt) > 1) continue;
-    if (!o.calibration?.metersPerPixel && ov.scaleConfidence !== "high") continue;
+    if (!accept(o)) continue;
     // The same grid may sit shifted, or drawn a little larger or smaller, on the page: pair each label with its namesake,
     // fit one scale factor and shift, and require every label to agree with the fit.
     const theirs = axes(o);

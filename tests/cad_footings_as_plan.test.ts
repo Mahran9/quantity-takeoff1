@@ -35,3 +35,32 @@ assert.equal(rc2.confidence, "high");
 assert.equal(rc2.review, undefined);
 assert.match(rc2.description, /\(9 قاعدة\)|\(9 footings\)/);
 console.log("cad footings as plan ok");
+
+// «as PLAN» footings measured from their drawn outline. The outline layer is the one where the sized footings' drawn
+// areas match the schedule (here "FDN"; a grid layer runs through everything). F3 is written twice inside one
+// outline 7 × 2 m: one footing of 14 m² × 0.70 m.
+{
+  const rect = (cx: number, cy: number, w: number, h: number, layer = "FDN") => {
+    const [x0, y0, x1, y1] = [cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2];
+    return [[x0, y0, x1, y0], [x1, y0, x1, y1], [x1, y1, x0, y1], [x0, y1, x0, y0]].map(([ax, ay, bx, by]) => ({ ax, ay, bx, by, layer }));
+  };
+  const outline = [
+    ...Array.from({ length: 6 }, (_, i) => rect(100.3 + i * 4, 100.2, 1.2, 1.2)).flat(),
+    ...Array.from({ length: 3 }, (_, i) => rect(100.6 + i * 4, 104.3, 2.5, 2.1)).flat(),
+    ...rect(102, 108, 7, 2),
+    { ax: 90, ay: 106, bx: 130, by: 106, layer: "GRID" }, { ax: 90, ay: 102, bx: 130, by: 102, layer: "GRID" },
+  ];
+  const out2 = readCadFootings([...schedule, ...plan], [], outline);
+  const rc3 = out2.find((c) => c.id.endsWith("-rc"))!;
+  const want = 6 * 1.2 * 1.2 * 0.6 + 3 * 2.5 * 2.1 * 0.6 + 14 * 0.7;
+  assert.ok(Math.abs(rc3.quantity - want) / want < 0.02, `rc with the measured combined footing: ${rc3.quantity} vs ${want}`);
+  assert.match(rc3.description, /\(10 قاعدة\)|\(10 footings\)/, `F3 written twice counts once: ${rc3.description}`);
+  assert.equal(rc3.confidence, "medium");
+  assert.equal(rc3.review, true);
+  assert.ok(rc3.checks.some((c) => c.includes("FDN")), "the outline layer is named");
+  assert.ok(rc3.checks.some((c) => c.includes("F3")), "the double label is said");
+  // With no layer whose areas match the schedule, nothing is measured.
+  const out3 = readCadFootings([...schedule, ...plan], [], outline.map((s) => ({ ...s, layer: s.layer === "FDN" ? "OTHER" : s.layer })).filter((s, i) => i % 3 !== 0));
+  assert.equal(out3.find((c) => c.id.endsWith("-rc"))!.confidence, "low");
+  console.log("cad footings as plan measured from outlines ok");
+}

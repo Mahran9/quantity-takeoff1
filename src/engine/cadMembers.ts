@@ -1,4 +1,5 @@
 import { Candidate } from "./candidate";
+import { outlineLayer, regionAt, type OutlineSeg } from "./footingOutlines";
 import { DEFAULT_COLUMN_HEIGHT } from "./schedules";
 import { t as tr } from "../i18n";
 
@@ -273,16 +274,25 @@ const FOOT_MARK = /^C?F\d{1,2}$/;
  * Footing schedule rows in a CAD drawing: a footing mark followed on its row by L W H of plain concrete and of
  * reinforced concrete (order from the headings above), in metres or centimetres.
  */
-export function parseCadFootingSchedule(texts: Txt[]): { sizes: Record<string, { pc?: Box3; rc?: Box3; bars?: FootBars }>; rows: Set<Txt>; column: Set<Txt>; asPlan: Set<string> } {
+export function parseCadFootingSchedule(texts: Txt[]): { sizes: Record<string, { pc?: Box3; rc?: Box3; bars?: FootBars }>; rows: Set<Txt>; column: Set<Txt>; asPlan: Set<string>; planDepth: Record<string, { rcH?: number; pcH?: number }> } {
   const nums = texts.filter((t) => /^\d+(\.\d+)?$/.test(t.s));
   const pcHeads = texts.filter((t) => /PLAIN|\bP\.?\s?C\b|LEAN|BLINDING/i.test(t.s));
   const rcHeads = texts.filter((t) => /REINF(?!ORCEMENT)|\bR\.?\s?C\b/i.test(t.s));
   const above = (m: Txt) => (h: Txt) => h.y > m.y && h.y - m.y < 20 && h.x > m.x - 2 && h.x < m.x + 25;
   const entries: (Txt & { pc?: Box3; rc?: Box3; bars?: FootBars })[] = [];
+  // «as PLAN» rows: length and width read «as PLAN», only the depths are numbers (plain concrete, then reinforced).
+  const planRows: (Txt & { rcH?: number; pcH?: number })[] = [];
   for (const m of texts) {
     if (!FOOT_MARK.test(m.s)) continue;
     const row = nums.filter((n) => n.x > m.x && n.x - m.x < 25 && Math.abs(n.y - m.y) < 0.35).sort((a, b) => a.x - b.x);
-    if (row.length < 3) continue;
+    if (row.length < 3) {
+      const saysPlan = texts.some((t) => t.s.trim().toUpperCase().endsWith("PLAN") && Math.abs(t.x - m.x) < 25 && Math.abs(t.y - m.y) < 0.35);
+      if (saysPlan && row.length) {
+        const d = row.map((n) => Number(n.s)).map((x) => r3(x >= 5 ? x / 100 : x)).filter((x) => x > 0.05 && x <= 2);
+        if (d.length) planRows.push({ ...m, rcH: d[d.length - 1], pcH: d.length > 1 ? d[0] : undefined });
+      }
+      continue;
+    }
     const v = row.map((n) => Number(n.s));
     const k = v.slice(0, 6).some((x) => x >= 20) ? 0.01 : 1;
     const box = (i: number): Box3 | undefined => {
@@ -310,6 +320,8 @@ export function parseCadFootingSchedule(texts: Txt[]): { sizes: Record<string, {
     }
   }
   const kept = entries.filter((e) => entries.some((o) => o !== e && Math.abs(o.x - e.x) < 0.6));
+  const planDepth: Record<string, { rcH?: number; pcH?: number }> = {};
+  for (const r of planRows) if (kept.some((e) => Math.abs(e.x - r.x) < 0.6)) planDepth[r.s] ||= { rcH: r.rcH, pcH: r.pcH };
   const sizes: Record<string, { pc?: Box3; rc?: Box3; bars?: FootBars }> = {};
   for (const e of kept) sizes[e.s] ||= { pc: e.pc, rc: e.rc, bars: e.bars };
   // The schedule's mark column also lists marks whose size row reads «as PLAN» (combined footings drawn on the plan):
@@ -326,12 +338,12 @@ export function parseCadFootingSchedule(texts: Txt[]): { sizes: Record<string, {
       if (!sizes[t.s]) asPlan.add(t.s);
     }
   }
-  return { sizes, rows: new Set(kept), column, asPlan };
+  return { sizes, rows: new Set(kept), column, asPlan, planDepth };
 }
 
 /** Footings on a CAD foundation plan × footing schedule = reinforced and plain (blinding) concrete. */
-export function readCadFootings(world: Txt[], titles: Txt[]): Candidate[] {
-  const { sizes, rows, column } = parseCadFootingSchedule(world);
+export function readCadFootings(world: Txt[], titles: Txt[], outline: OutlineSeg[] = []): Candidate[] {
+  const { sizes, rows, column, planDepth } = parseCadFootingSchedule(world);
   if (!Object.keys(sizes).length) return [];
   // Every footing labelled on the plan counts, sized or not: a mark the schedule gives no size for («as PLAN»
   // combined footings, or a mark missing from the schedule) must not vanish from the count while the line looks complete.
@@ -358,9 +370,43 @@ export function readCadFootings(world: Txt[], titles: Txt[]): Candidate[] {
     const where = title || tr("مخطط القواعد {0}", [gi + 1]);
     let rc = 0, pc = 0, kg = 0;
     const rcParts: string[] = [], pcParts: string[] = [], missing: string[] = [], rParts: string[] = [], noBars: string[] = [];
+    const measured: string[] = [], twice: string[] = [];
     let count = 0;
+    // The outline layers, recognised by the footings the schedule sizes (their drawn area matches L × W).
+    const labelsOf = (mark: string) => {
+      const seenAt = new Set<string>();
+      return g.filter((t) => t.s === mark && !seenAt.has(`${Math.round(t.x * 20)},${Math.round(t.y * 20)}`) && seenAt.add(`${Math.round(t.x * 20)},${Math.round(t.y * 20)}`));
+    };
+    const needs = Object.keys(n).some((m) => !sizes[m]?.rc && planDepth[m]?.rcH);
+    const rcLayer = needs ? outlineLayer(outline, Object.keys(n).filter((m) => sizes[m]?.rc).flatMap((m) => labelsOf(m).map((t) => ({ x: t.x, y: t.y, area: sizes[m].rc!.L * sizes[m].rc!.W })))) : null;
+    const pcLayer = needs ? outlineLayer(outline, Object.keys(n).filter((m) => sizes[m]?.pc).flatMap((m) => labelsOf(m).map((t) => ({ x: t.x, y: t.y, area: sizes[m].pc!.L * sizes[m].pc!.W })))) : null;
+    const rcSegs = rcLayer ? outline.filter((s) => s.layer === rcLayer.layer) : [];
+    const pcSegs = pcLayer && pcLayer.layer !== rcLayer?.layer ? outline.filter((s) => s.layer === pcLayer.layer) : [];
     for (const [mark, k] of Object.entries(n).sort((a, b) => order(a[0]) - order(b[0]))) {
       const s = sizes[mark] || {};
+      const dep = planDepth[mark];
+      if (!s.rc && dep?.rcH && rcSegs.length) {
+        // «as PLAN»: each label's enclosed outline; labels of one mark inside one outline are one footing.
+        const regs = new Map<string, number>();
+        let open = false;
+        for (const t of labelsOf(mark)) { const r = regionAt(rcSegs, t); if (r) regs.set(r.id, r.area + rcLayer!.strip * r.perimeter); else open = true; }
+        if (regs.size && !open) {
+          const area = [...regs.values()].reduce((a, b) => a + b, 0);
+          count += regs.size;
+          rc += area * dep.rcH;
+          rcParts.push(`${mark}×${regs.size} (${tr("{0} م² من المخطط", [r3(area)])} × ${dep.rcH})`);
+          measured.push(`${mark} ${r3(area)} م²`);
+          if (labelsOf(mark).length > regs.size) twice.push(mark);
+          if (dep.pcH && pcSegs.length) {
+            const pr = new Map<string, number>();
+            let popen = false;
+            for (const t of labelsOf(mark)) { const r = regionAt(pcSegs, t); if (r) pr.set(r.id, r.area + pcLayer!.strip * r.perimeter); else popen = true; }
+            if (pr.size && !popen) { const pa = [...pr.values()].reduce((a, b) => a + b, 0); pc += pa * dep.pcH; pcParts.push(`${mark}×${pr.size} (${tr("{0} م² من المخطط", [r3(pa)])} × ${dep.pcH})`); }
+            else missing.push(tr("{0} (النظافة)", [mark]));
+          }
+          continue;
+        }
+      }
       count += k;
       if (s.rc) { rc += k * s.rc.L * s.rc.W * s.rc.H; rcParts.push(`${mark}×${k} (${s.rc.L}×${s.rc.W}×${s.rc.H})`); } else missing.push(`${mark}×${k}`);
       if (s.pc) { pc += k * s.pc.L * s.pc.W * s.pc.H; pcParts.push(`${mark}×${k} (${s.pc.L}×${s.pc.W}×${s.pc.H})`); }
@@ -379,16 +425,21 @@ export function readCadFootings(world: Txt[], titles: Txt[]): Candidate[] {
       description: tr("توريد وصب خرسانة مسلحة للقواعد — {0} ({1} قاعدة)", [where, count]),
       category: RC_CAT, dim: "volume", unit: "م³", quantity: r3(rc), sources: ["cad"],
       // A total that leaves out footings drawn on the plan is not a quantity to trust as it stands.
-      confidence: missing.length ? "low" : "high", review: missing.length ? true : undefined,
+      // Footings measured from their drawn outline are as good as the drawing: the line waits for the person to look.
+      confidence: missing.length ? "low" : measured.length ? "medium" : "high", review: missing.length || measured.length ? true : undefined,
       evidence: tr("عدد كل قاعدة من علاماتها على المخطط × أبعادها من جدول القواعد: {0}", [rcParts.join(tr("، "))]),
-      checks: missing.length ? [tr("ناقص — قواعد على المخطط بلا أبعاد في الجدول (غالباً «as PLAN» قواعد مشتركة): {0}؛ قسها من المخطط وأضفها", [missing.join(tr("، "))])] : [],
+      checks: [
+        ...(missing.length ? [tr("ناقص — قواعد على المخطط بلا أبعاد في الجدول (غالباً «as PLAN» قواعد مشتركة): {0}؛ قسها من المخطط وأضفها", [missing.join(tr("، "))])] : []),
+        ...(measured.length ? [tr("قواعد «as PLAN» مقاسة من حدودها المرسومة على طبقة {0} (الطبقة التي تطابق فيها مساحات القواعد المعرّفة في الجدول): {1}؛ طابقها مع المخطط", [rcLayer?.layer || "", measured.join(tr("، "))])] : []),
+        ...(twice.length ? [tr("{0}: علامتان داخل حدود قاعدة واحدة فعُدّت قاعدة واحدة", [twice.join(tr("، "))])] : []),
+      ],
       selected: true, formula: tr("Σ عدد × الطول × العرض × العمق"), count,
     });
     if (pc > 0) out.push({
       id: `cadf-${gi}-pc`,
       description: tr("توريد وصب خرسانة عادية (نظافة) تحت القواعد — {0}", [where]),
       category: RC_CAT, dim: "volume", unit: "م³", quantity: r3(pc), sources: ["cad"],
-      confidence: missing.length ? "low" : "high", review: missing.length ? true : undefined,
+      confidence: missing.length ? "low" : measured.length ? "medium" : "high", review: missing.length || measured.length ? true : undefined,
       evidence: tr("أبعاد الخرسانة العادية من جدول القواعد × عدد القواعد: {0}", [pcParts.join(tr("، "))]),
       checks: missing.length ? [tr("ناقص — قواعد بلا أبعاد: {0}", [missing.join(tr("، "))])] : [], selected: true, formula: tr("Σ عدد × الطول × العرض × السماكة"),
     });
@@ -465,7 +516,16 @@ export function readCadMembers(dxf: any, a: MemberAssumptions = {}): Candidate[]
   place(ents.filter((e) => e.type === "INSERT"), (p) => p, 0);
   const colSizes = parseColumnSizes(world);
   const titles = texts.filter((t) => /PLAN|مسقط|مخطط/i.test(t.s) && t.s.length < 60);
-  const out: Candidate[] = readCadFootings(world, titles);
+  // Footing outlines for «as PLAN» footings: every drawn piece, short ones included (a 20 cm return closes a corner).
+  const outline: OutlineSeg[] = [];
+  for (const e of ents) {
+    if ((e.type === "LINE" || e.type === "LWPOLYLINE" || e.type === "POLYLINE") && Array.isArray(e.vertices)) {
+      const v = e.vertices.map(P).filter(Boolean) as { x: number; y: number }[];
+      const n = v.length + (e.shape && v.length > 2 ? 1 : 0);
+      for (let i = 1; i < n; i++) outline.push({ ax: v[i - 1].x, ay: v[i - 1].y, bx: v[i % v.length].x, by: v[i % v.length].y, layer: String(e.layer ?? "0") });
+    }
+  }
+  const out: Candidate[] = readCadFootings(world, titles, outline);
 
   if (!Object.keys(all).length) return out;
   /** The schedule section that best fits the widths actually drawn for a mark. */

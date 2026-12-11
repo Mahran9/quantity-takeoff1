@@ -922,6 +922,7 @@ export const EN: Record<string, string> = {
   "عدد كل قاعدة من علاماتها على المخطط × أبعادها من جدول القواعد: {0}": "Count of each footing from its marks on the drawing × its dimensions from the footing schedule: {0}",
   "قواعد بلا أبعاد خرسانة مسلحة في الجدول: {0}": "Footings with no reinforced concrete dimensions in the schedule: {0}",
   "{0} م² من المخطط": "{0} m² from the plan",
+  "نفس المخطط مرفوع أيضاً PDF ({0}) وفيه {1} {2}؛ حُسب مرة واحدة من ملف CAD": "The same drawing is also uploaded as a PDF ({0}) showing {1} {2}; counted once, from the CAD file",
   "{0} (النظافة)": "{0} (blinding)",
   "قواعد «as PLAN» مقاسة من حدودها المرسومة على طبقة {0} (الطبقة التي تطابق فيها مساحات القواعد المعرّفة في الجدول): {1}؛ طابقها مع المخطط": "«as PLAN» footings measured from their drawn outlines on layer {0} (the layer where the scheduled footings' areas match): {1}; check them against the plan",
   "{0}: علامتان داخل حدود قاعدة واحدة فعُدّت قاعدة واحدة": "{0}: two labels inside one footing outline, counted as one footing",

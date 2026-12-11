@@ -14,6 +14,7 @@ import { needsOcrTokens, OcrPage, ocrWordsToTokens } from "../utils/ocrTokens";
 import { readBasePlates } from "./basePlates";
 import { earthworks } from "./earthworks";
 import { readLabelledBeams } from "./rcBeams";
+import { dropCrossFileCopies } from "./crossFile";
 import { t } from "../i18n";
 
 export interface TakeoffRun {
@@ -138,6 +139,8 @@ export async function runTakeoff(
     const f = final.find((x) => x.sheetId === sheetId);
     if (f) f.cands.push(cand);
   }
+  // The same drawing uploaded as DWG/DXF and as a PDF printed from it: each item once, from the CAD file.
+  toReview += dropCrossFileCopies(sheetList, final);
   for (const f of final) f.cands = f.cands.map((c) => applyTrustGates(c, eff));
   return { perSheet: final, toReview, ocrLabels, ocrFailures, touched, ocrTokens };
 }

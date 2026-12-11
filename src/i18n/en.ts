@@ -921,6 +921,7 @@ export const EN: Record<string, string> = {
   "توريد وصب خرسانة مسلحة للقواعد — {0} ({1} قاعدة)": "Supply and cast reinforced concrete for footings — {0} ({1} footings)",
   "عدد كل قاعدة من علاماتها على المخطط × أبعادها من جدول القواعد: {0}": "Count of each footing from its marks on the drawing × its dimensions from the footing schedule: {0}",
   "قواعد بلا أبعاد خرسانة مسلحة في الجدول: {0}": "Footings with no reinforced concrete dimensions in the schedule: {0}",
+  "ناقص — قواعد على المخطط بلا أبعاد في الجدول (غالباً «as PLAN» قواعد مشتركة): {0}؛ قسها من المخطط وأضفها": "Incomplete — footings on the plan with no size in the schedule (usually «as PLAN» combined footings): {0}; measure them on the plan and add them",
   "Σ عدد × الطول × العرض × العمق": "Σ count × length × width × depth",
   "توريد وصب خرسانة عادية (نظافة) تحت القواعد — {0}": "Supply and cast plain concrete (blinding) under footings — {0}",
   "أبعاد الخرسانة العادية من جدول القواعد × عدد القواعد: {0}": "Plain concrete dimensions from the footing schedule × number of footings: {0}",

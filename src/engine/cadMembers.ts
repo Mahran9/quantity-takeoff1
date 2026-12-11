@@ -273,7 +273,7 @@ const FOOT_MARK = /^C?F\d{1,2}$/;
  * Footing schedule rows in a CAD drawing: a footing mark followed on its row by L W H of plain concrete and of
  * reinforced concrete (order from the headings above), in metres or centimetres.
  */
-export function parseCadFootingSchedule(texts: Txt[]): { sizes: Record<string, { pc?: Box3; rc?: Box3; bars?: FootBars }>; rows: Set<Txt> } {
+export function parseCadFootingSchedule(texts: Txt[]): { sizes: Record<string, { pc?: Box3; rc?: Box3; bars?: FootBars }>; rows: Set<Txt>; column: Set<Txt>; asPlan: Set<string> } {
   const nums = texts.filter((t) => /^\d+(\.\d+)?$/.test(t.s));
   const pcHeads = texts.filter((t) => /PLAIN|\bP\.?\s?C\b|LEAN|BLINDING/i.test(t.s));
   const rcHeads = texts.filter((t) => /REINF(?!ORCEMENT)|\bR\.?\s?C\b/i.test(t.s));
@@ -286,7 +286,7 @@ export function parseCadFootingSchedule(texts: Txt[]): { sizes: Record<string, {
     const v = row.map((n) => Number(n.s));
     const k = v.slice(0, 6).some((x) => x >= 20) ? 0.01 : 1;
     const box = (i: number): Box3 | undefined => {
-      const [L, W, H] = v.slice(i, i + 3).map((x) => x * k);
+      const [L, W, H] = v.slice(i, i + 3).map((x) => r3(x * k));
       return L > 0 && W > 0 && H > 0 && H <= 2 && L <= 30 && W <= 30 ? { L, W, H } : undefined;
     };
     const pcH = pcHeads.filter(above(m)).sort((a, b) => a.y - m.y - (b.y - m.y))[0];
@@ -312,14 +312,30 @@ export function parseCadFootingSchedule(texts: Txt[]): { sizes: Record<string, {
   const kept = entries.filter((e) => entries.some((o) => o !== e && Math.abs(o.x - e.x) < 0.6));
   const sizes: Record<string, { pc?: Box3; rc?: Box3; bars?: FootBars }> = {};
   for (const e of kept) sizes[e.s] ||= { pc: e.pc, rc: e.rc, bars: e.bars };
-  return { sizes, rows: new Set(kept) };
+  // The schedule's mark column also lists marks whose size row reads «as PLAN» (combined footings drawn on the plan):
+  // marks lined up with the read rows, within the table's height. Those marks exist but have no written size.
+  const column = new Set<Txt>();
+  const asPlan = new Set<string>();
+  if (kept.length >= 2) {
+    const ys = kept.map((e) => e.y).sort((a, b) => a - b);
+    const step = Math.max(0.5, ...ys.slice(1).map((y, i) => y - ys[i]).filter((d) => d > 0.05).sort((a, b) => a - b).slice(0, 1));
+    const y0 = ys[0] - 3 * step, y1 = ys[ys.length - 1] + 3 * step;
+    for (const t of texts) {
+      if (!FOOT_MARK.test(t.s) || t.y < y0 || t.y > y1 || !kept.some((e) => Math.abs(e.x - t.x) < 0.6)) continue;
+      column.add(t);
+      if (!sizes[t.s]) asPlan.add(t.s);
+    }
+  }
+  return { sizes, rows: new Set(kept), column, asPlan };
 }
 
 /** Footings on a CAD foundation plan × footing schedule = reinforced and plain (blinding) concrete. */
 export function readCadFootings(world: Txt[], titles: Txt[]): Candidate[] {
-  const { sizes, rows } = parseCadFootingSchedule(world);
+  const { sizes, rows, column } = parseCadFootingSchedule(world);
   if (!Object.keys(sizes).length) return [];
-  const plan = world.filter((t) => FOOT_MARK.test(t.s) && !rows.has(t) && sizes[t.s]);
+  // Every footing labelled on the plan counts, sized or not: a mark the schedule gives no size for («as PLAN»
+  // combined footings, or a mark missing from the schedule) must not vanish from the count while the line looks complete.
+  const plan = world.filter((t) => FOOT_MARK.test(t.s) && !rows.has(t) && !column.has(t));
   const out: Candidate[] = [];
   const order = (m: string) => (m.startsWith("CF") ? 1000 : 0) + Number(m.replace(/\D/g, ""));
   // A foundation plan carries many footing marks; a detail or section repeats each mark once or twice.
@@ -344,9 +360,9 @@ export function readCadFootings(world: Txt[], titles: Txt[]): Candidate[] {
     const rcParts: string[] = [], pcParts: string[] = [], missing: string[] = [], rParts: string[] = [], noBars: string[] = [];
     let count = 0;
     for (const [mark, k] of Object.entries(n).sort((a, b) => order(a[0]) - order(b[0]))) {
-      const s = sizes[mark];
+      const s = sizes[mark] || {};
       count += k;
-      if (s.rc) { rc += k * s.rc.L * s.rc.W * s.rc.H; rcParts.push(`${mark}×${k} (${s.rc.L}×${s.rc.W}×${s.rc.H})`); } else missing.push(mark);
+      if (s.rc) { rc += k * s.rc.L * s.rc.W * s.rc.H; rcParts.push(`${mark}×${k} (${s.rc.L}×${s.rc.W}×${s.rc.H})`); } else missing.push(`${mark}×${k}`);
       if (s.pc) { pc += k * s.pc.L * s.pc.W * s.pc.H; pcParts.push(`${mark}×${k} (${s.pc.L}×${s.pc.W}×${s.pc.H})`); }
       if (s.rc && s.bars) {
         const w = k * footingRebarKg(s.rc, s.bars);
@@ -362,17 +378,19 @@ export function readCadFootings(world: Txt[], titles: Txt[]): Candidate[] {
       id: `cadf-${gi}-rc`,
       description: tr("توريد وصب خرسانة مسلحة للقواعد — {0} ({1} قاعدة)", [where, count]),
       category: RC_CAT, dim: "volume", unit: "م³", quantity: r3(rc), sources: ["cad"],
-      confidence: missing.length ? "medium" : "high",
+      // A total that leaves out footings drawn on the plan is not a quantity to trust as it stands.
+      confidence: missing.length ? "low" : "high", review: missing.length ? true : undefined,
       evidence: tr("عدد كل قاعدة من علاماتها على المخطط × أبعادها من جدول القواعد: {0}", [rcParts.join(tr("، "))]),
-      checks: missing.length ? [tr("قواعد بلا أبعاد خرسانة مسلحة في الجدول: {0}", [missing.join(tr("، "))])] : [],
+      checks: missing.length ? [tr("ناقص — قواعد على المخطط بلا أبعاد في الجدول (غالباً «as PLAN» قواعد مشتركة): {0}؛ قسها من المخطط وأضفها", [missing.join(tr("، "))])] : [],
       selected: true, formula: tr("Σ عدد × الطول × العرض × العمق"), count,
     });
     if (pc > 0) out.push({
       id: `cadf-${gi}-pc`,
       description: tr("توريد وصب خرسانة عادية (نظافة) تحت القواعد — {0}", [where]),
-      category: RC_CAT, dim: "volume", unit: "م³", quantity: r3(pc), sources: ["cad"], confidence: "high",
+      category: RC_CAT, dim: "volume", unit: "م³", quantity: r3(pc), sources: ["cad"],
+      confidence: missing.length ? "low" : "high", review: missing.length ? true : undefined,
       evidence: tr("أبعاد الخرسانة العادية من جدول القواعد × عدد القواعد: {0}", [pcParts.join(tr("، "))]),
-      checks: [], selected: true, formula: tr("Σ عدد × الطول × العرض × السماكة"),
+      checks: missing.length ? [tr("ناقص — قواعد بلا أبعاد: {0}", [missing.join(tr("، "))])] : [], selected: true, formula: tr("Σ عدد × الطول × العرض × السماكة"),
     });
   });
   return out;

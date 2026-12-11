@@ -39,3 +39,12 @@ assert.equal(m.unlabelled, 1);
 const [s] = findLabelledMembers(paths, texts, rcBeamKey);
 assert.ok(s.lines <= 5);
 console.log("rc beams: schedule sections and unlabelled spans ok");
+
+// 3) Two beams side by side sharing their middle line (a row labelled on both sides): both stay.
+{
+  const twin = [path(10, 100, 210, 100), path(10, 102, 210, 102), path(10, 104, 210, 104)];
+  const t2 = [{ str: "GB1", transform: [6, 0, 0, 6, 100, 106], width: 12 }, { str: "GB1", transform: [6, 0, 0, 6, 100, 93], width: 12 }];
+  const [g] = findLabelledMembers(twin, t2, rcBeamKey, { extendCollinear: true });
+  assert.equal(g.lengthPt, 400, `two adjacent 200 pt beams (got ${g.lengthPt})`);
+}
+console.log("rc beams: adjacent beams ok");

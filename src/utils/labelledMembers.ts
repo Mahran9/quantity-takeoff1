@@ -186,7 +186,8 @@ export function findLabelledMembers(
 
 /**
  * One beam, one length: when two labels on the same beam found its two edges (or the extension followed both), the
- * shorter of two partner edges (parallel, 0.8–6 pt apart, overlapping over half of the shorter) is dropped.
+ * shorter of two partner edges (parallel, 0.8–6 pt apart, overlapping over half of the shorter) is dropped. Two beams
+ * side by side share a middle line: edges with a line between them are two beams, and both stay.
  */
 function dropSecondEdges(grid: Map<string, Seg[]>, out: Map<string, { segs: Map<string, number> }>) {
   const byKey = new Map<string, Seg>();
@@ -201,7 +202,17 @@ function dropSecondEdges(grid: Map<string, Seg[]>, out: Map<string, { segs: Map<
         if (off < 0.8 || off > 6) return false;
         const p = (s.ax - t.ax) * t.ux + (s.ay - t.ay) * t.uy, q = (s.bx - t.ax) * t.ux + (s.by - t.ay) * t.uy;
         const over = Math.max(0, Math.min(t.len, Math.max(p, q)) - Math.max(0, Math.min(p, q)));
-        return over >= 0.5 * s.len;
+        if (over < 0.5 * s.len) return false;
+        // a parallel line between the two edges = two adjacent beams, not one beam's two edges
+        const lo = Math.min(0, (s.ax - t.ax) * -t.uy + (s.ay - t.ay) * t.ux), hi = Math.max(0, (s.ax - t.ax) * -t.uy + (s.ay - t.ay) * t.ux);
+        const between = [...grid.values()].some((list) => list.some((u) => {
+          if (u === s || u === t || Math.abs(u.ux * t.uy - u.uy * t.ux) > 0.01) return false;
+          const o = (u.ax - t.ax) * -t.uy + (u.ay - t.ay) * t.ux;
+          if (o <= lo + 0.4 || o >= hi - 0.4) return false;
+          const p2 = (u.ax - t.ax) * t.ux + (u.ay - t.ay) * t.uy, q2 = (u.bx - t.ax) * t.ux + (u.by - t.ay) * t.uy;
+          return Math.max(0, Math.min(t.len, Math.max(p2, q2)) - Math.max(0, Math.min(p2, q2))) >= 0.5 * s.len;
+        }));
+        return !between;
       });
       if (twin) r.segs.delete(s.key); else kept.push(s);
     }

@@ -815,3 +815,27 @@ html.theme-fade, html.theme-fade * { transition: background-color 0.4s ease, col
 .qto-cta.qto-cta-compact { min-height: 0; border-radius: 10px; }
 .qto-cta.fixed { position: fixed; }
 .qto-cta.rounded-full { border-radius: 9999px; }
+/* 8.114: every solid blue button wears the main-button look, whatever class painted it (the old gold accent classes and the
+   teal / cyan / sky fills are all shown in the accent): same gradient, glow, shine sweep, lift and press as «تصدير Excel». */
+.app-shell button:is(.bg-amber-400, .bg-amber-500, .bg-amber-600, .bg-teal-500, .bg-teal-600, .bg-teal-700, .bg-cyan-500, .bg-cyan-600, .bg-sky-500, .bg-sky-600, .bg-sky-700):not(.qto-keep-amber):not(:disabled) {
+  background: linear-gradient(160deg, var(--a-300), var(--accent) 55%, var(--a-400)); color: var(--on-accent); box-shadow: var(--sky-glow); overflow: hidden;
+}
+:root[data-theme="dark"] .app-shell button:is(.bg-amber-400, .bg-amber-500, .bg-amber-600, .bg-teal-500, .bg-teal-600, .bg-teal-700, .bg-cyan-500, .bg-cyan-600, .bg-sky-500, .bg-sky-600, .bg-sky-700):not(.qto-keep-amber):not(:disabled) {
+  background: linear-gradient(160deg, #a5dcfb, #7dd3fc 55%, #5cc6f7); color: var(--on-accent);
+}
+.app-shell button:is(.bg-amber-400, .bg-amber-500, .bg-amber-600, .bg-teal-500, .bg-teal-600, .bg-teal-700, .bg-cyan-500, .bg-cyan-600, .bg-sky-500, .bg-sky-600, .bg-sky-700):not(.qto-keep-amber):not(:disabled) :is(svg, span) { color: inherit; }
+.app-shell button:is(.bg-amber-400, .bg-amber-500, .bg-amber-600, .bg-teal-500, .bg-teal-600, .bg-teal-700, .bg-cyan-500, .bg-cyan-600, .bg-sky-500, .bg-sky-600, .bg-sky-700):not(.qto-keep-amber):not(.fixed):not(.absolute) { position: relative; }
+.app-shell button:is(.bg-amber-400, .bg-amber-500, .bg-amber-600, .bg-teal-500, .bg-teal-600, .bg-teal-700, .bg-cyan-500, .bg-cyan-600, .bg-sky-500, .bg-sky-600, .bg-sky-700):not(.qto-keep-amber)::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(105deg, transparent 30%, rgb(255 255 255 / .45) 50%, transparent 70%); transform: translateX(-130%); transition: transform .7s var(--sf-ease);
+}
+@media (hover: hover) {
+  .app-shell button:is(.bg-amber-400, .bg-amber-500, .bg-amber-600, .bg-teal-500, .bg-teal-600, .bg-teal-700, .bg-cyan-500, .bg-cyan-600, .bg-sky-500, .bg-sky-600, .bg-sky-700):not(.qto-keep-amber):not(:disabled):hover {
+    background: linear-gradient(160deg, var(--a-200), var(--accent-hover) 55%, var(--accent)); box-shadow: 0 14px 30px -10px rgb(56 189 248 / 0.6); transform: translateY(-2px);
+  }
+  :root[data-theme="dark"] .app-shell button:is(.bg-amber-400, .bg-amber-500, .bg-amber-600, .bg-teal-500, .bg-teal-600, .bg-teal-700, .bg-cyan-500, .bg-cyan-600, .bg-sky-500, .bg-sky-600, .bg-sky-700):not(.qto-keep-amber):not(:disabled):hover { background: linear-gradient(160deg, #c7e9fd, #a5dcfb 55%, #7dd3fc); }
+  .app-shell button:is(.bg-amber-400, .bg-amber-500, .bg-amber-600, .bg-teal-500, .bg-teal-600, .bg-teal-700, .bg-cyan-500, .bg-cyan-600, .bg-sky-500, .bg-sky-600, .bg-sky-700):not(.qto-keep-amber):not(:disabled):hover::after { transform: translateX(130%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell button:is(.bg-amber-400, .bg-amber-500, .bg-amber-600, .bg-teal-500, .bg-teal-600, .bg-teal-700, .bg-cyan-500, .bg-cyan-600, .bg-sky-500, .bg-sky-600, .bg-sky-700)::after { display: none; }
+  .app-shell button:is(.bg-amber-400, .bg-amber-500, .bg-amber-600, .bg-teal-500, .bg-teal-600, .bg-teal-700, .bg-cyan-500, .bg-cyan-600, .bg-sky-500, .bg-sky-600, .bg-sky-700):hover { transform: none !important; }
+}

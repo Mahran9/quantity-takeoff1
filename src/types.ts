@@ -53,6 +53,8 @@ export interface VisualSearchToken {
   h: number; // Normalized 0-1
   source: "pdf_text" | "dxf_text" | "dxf_block" | "svg_text" | "ocr_text";
   layer?: string;
+  /** Text written turned 90° (read bottom to top), as a mark along a vertical beam: x/y/w/h still bound it on the page. */
+  vertical?: boolean;
 }
 
 export interface TakeoffItem {
@@ -222,6 +224,8 @@ export interface PdfVectorSummary {
   labelledBeams?: { section: string; labels: number; matched: number; lines: number; lengthPt: number; unlabelled?: number }[];
   /** Column marks (C1, N2 …) with the small rectangle drawn beside each: sizes in points (utils/markedSections). */
   markedRects?: { mark: string; labels: number; sizes: Record<string, number> }[];
+  /** The marks used by labelledBeams / markedRects were read from line-drawn text (no text layer). */
+  marksFromStrokes?: boolean;
   /** On a labelled framing plan: the evenly spaced family of parallel lines of one colour (purlins), utils/purlinLines. */
   parallelFamily?: { orientation: "v" | "h"; count: number; pitchPt: number; totalPt: number; coveragePt: number };
 }

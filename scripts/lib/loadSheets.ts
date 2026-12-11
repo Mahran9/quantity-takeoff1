@@ -6,6 +6,7 @@ import { extractVectorPaths } from "../../src/utils/pdfVector";
 import { findParallelFamily, findPurlinLines } from "../../src/utils/purlinLines";
 import { findLabelledMembers } from "../../src/utils/labelledMembers";
 import { findMarkedRects, rcBeamKey } from "../../src/utils/markedSections";
+import { strokeLabelTexts } from "../../src/utils/strokeOcr";
 import { flipArabicNumbers, unmirrorArabicNumbers } from "../../src/utils/pdfText";
 import { analyzePdfPaths, calibrateScale, extractTextScale, parseDimensionNumbers, placedNumbers, summarizePdfPage } from "../../src/utils/pdfPlan";
 
@@ -30,6 +31,7 @@ export async function loadPdfSheets(file: string, prefix = "S", maxPages = 40, s
     const un = unmirrorArabicNumbers(textParts);
     if (un.fixed) { un.texts.forEach((t, i) => { textParts[i] = t; }); visualTokens.forEach((v: any) => { v.text = flipArabicNumbers(v.text); }); }
     let vector: any;
+    let strokeLabels: any[] = [];
     try {
       const opList = await page.getOperatorList();
       let oc: any = null;
@@ -44,7 +46,8 @@ export async function loadPdfSheets(file: string, prefix = "S", maxPages = 40, s
       let scale = calibrateScale(ext.paths, numbers, pg, textScale, placed);
       // As the app does at upload: no sure scale from the text layer → the dimension numbers may be drawn as lines.
       if (stroke && scale.confidence === "low") {
-        const r = await stroke.read(file, p, ext.paths, { width: vp.width, height: vp.height, rotate: Number(page.rotate) || 0, toView: (x, y) => vp.convertToViewportPoint(x, y), toPdf: (x, y) => vp.convertToPdfPoint(x, y) });
+        const frame = { width: vp.width, height: vp.height, rotate: Number(page.rotate) || 0, toView: (x: number, y: number) => vp.convertToViewportPoint(x, y), toPdf: (x: number, y: number) => vp.convertToPdfPoint(x, y) };
+        const r = await stroke.read(file, p, ext.paths, frame);
         if (r.placed.length >= 4) {
           placed = [...placed, ...r.placed];
           numbers = [...numbers, ...r.placed.map((q: any) => q.v)];
@@ -54,6 +57,7 @@ export async function loadPdfSheets(file: string, prefix = "S", maxPages = 40, s
           if (s2.confidence === "high") scale = s2;
         }
         visualTokens.push(...r.tokens);
+        strokeLabels = strokeLabelTexts(r.tokens, frame);
       }
       vector = summarizePdfPage({ analysis, page: pg, userUnit: page.userUnit || 1, truncated: ext.truncated, scale, numbers });
       if (vector) vector.pageRotate = Number(page.rotate) || 0;
@@ -72,9 +76,11 @@ export async function loadPdfSheets(file: string, prefix = "S", maxPages = 40, s
       }
       // Concrete plans: beam marks written along ground/tie beams, and the rectangle drawn beside each column mark.
       if (vector) {
-        const lb = findLabelledMembers(ext.paths, tc.items, rcBeamKey, { extendCollinear: true });
+        const items = [...tc.items, ...strokeLabels];
+        const lb = findLabelledMembers(ext.paths, items, rcBeamKey, { extendCollinear: true });
         if (lb.length) vector.labelledBeams = lb;
-        const mr = findMarkedRects(ext.paths, tc.items);
+        const mr = findMarkedRects(ext.paths, items);
+        if (strokeLabels.length && (lb.length || mr.length)) vector.marksFromStrokes = true;
         if (mr.length) vector.markedRects = mr;
       }
     } catch { vector = undefined; }

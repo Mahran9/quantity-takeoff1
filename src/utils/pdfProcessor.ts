@@ -7,7 +7,7 @@ import { findLabelledMembers } from "./labelledMembers";
 import { findMarkedRects, rcBeamKey } from "./markedSections";
 import { buildPageGeometry, pageGeometryKey, saveGeometry } from "./sheetGeometry";
 import { analyzePdfPaths, calibrateScale, extractTextScale, parseDimensionNumbers, placedNumbers, summarizePdfPage } from "./pdfPlan";
-import { readStrokePageInBrowser } from "./strokeOcr";
+import { readStrokePageInBrowser, strokeLabelTexts, type StrokeLabel } from "./strokeOcr";
 
 // Bundle the matching PDF.js worker locally (named by pdf.js version as a .js file: see vite.config.ts).
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
@@ -187,12 +187,14 @@ async function renderLoadedPage(
       let scale = calibrateScale(ext.paths, numbers, pg, textScale, placed);
       // No sure scale from the text layer: the dimension numbers may be drawn as lines (CAD SHX fonts). Read them from the
       // strokes and pair each with its own dimension line (8.81: AlUlyaan sheets with no text now measure within 1%).
+      let strokeLabels: StrokeLabel[] = [];
       if (scale.confidence === "low") {
-        const r = await readStrokePageInBrowser(ext.paths, {
+        const frame = {
           width: baseViewport.width, height: baseViewport.height, rotate: Number((page as any).rotate) || 0,
-          toView: (x, y) => baseViewport.convertToViewportPoint(x, y) as [number, number],
-          toPdf: (x, y) => baseViewport.convertToPdfPoint(x, y) as [number, number],
-        });
+          toView: (x: number, y: number) => baseViewport.convertToViewportPoint(x, y) as [number, number],
+          toPdf: (x: number, y: number) => baseViewport.convertToPdfPoint(x, y) as [number, number],
+        };
+        const r = await readStrokePageInBrowser(ext.paths, frame);
         if (r.placed.length >= 4) {
           placed = [...placed, ...r.placed];
           numbers = [...numbers, ...r.placed.map((q) => q.v)];
@@ -203,6 +205,8 @@ async function renderLoadedPage(
         }
         // Words read from the strokes (marks, schedule cells): kept as OCR words, so lines built on them need review.
         visualTokens.push(...r.tokens);
+        // Marks read from the strokes (GB1, C2 …) go to the plan readers below like text-layer marks.
+        strokeLabels = strokeLabelTexts(r.tokens, frame);
       }
       vector = summarizePdfPage({ analysis, page: pg, userUnit: (page as any).userUnit || 1, truncated: ext.truncated, scale, numbers });
       if (vector) vector.pageRotate = Number((page as any).rotate) || 0;
@@ -223,10 +227,12 @@ async function renderLoadedPage(
       }
       // Concrete plans: beam marks written along ground/tie beams, and the rectangle drawn beside each column mark.
       if (vector) {
-        const lb = findLabelledMembers(ext.paths, textContent.items as any, rcBeamKey, { extendCollinear: true });
+        const items = [...(textContent.items as any[]), ...strokeLabels];
+        const lb = findLabelledMembers(ext.paths, items, rcBeamKey, { extendCollinear: true });
         if (lb.length) vector.labelledBeams = lb;
-        const mr = findMarkedRects(ext.paths, textContent.items as any);
+        const mr = findMarkedRects(ext.paths, items);
         if (mr.length) vector.markedRects = mr;
+        if (strokeLabels.length && (lb.length || mr.length)) vector.marksFromStrokes = true;
       }
       // Keep the drawn lines for the viewer's takeoff tools (count identical symbols, similar lines, closed shapes).
       if (vector) {

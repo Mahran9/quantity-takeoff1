@@ -52,9 +52,9 @@ export async function readStrokePage(
   }
   if (textStrokes(shown).length < MIN_STROKE_GLYPH_STROKES) return { tokens: [], placed: [], read: 0 };
   let read = 0;
-  const words = await readStrokeText(shown, async (word: StrokeWord, glyphs: StrokeGlyph[]) => {
+  const readOne = (minLetters: number) => async (word: StrokeWord, glyphs: StrokeGlyph[]) => {
     // Long notes are not what the takeoff needs (numbers, marks, short schedule cells): left unread to keep upload quick.
-    if (word.members.length > 10) return { text: "", confidence: 0 };
+    if (word.members.length > 10 || word.members.length < minLetters) return { text: "", confidence: 0 };
     read++;
     const probe = { beginPath() {}, moveTo() {}, lineTo() {}, stroke() {} };
     const size = drawWord(probe, word, glyphs, PX, PAD);
@@ -68,7 +68,13 @@ export async function readStrokePage(
     ctx.lineJoin = "round";
     drawWord(ctx, word, glyphs, PX, PAD);
     return recognise(c);
-  }, 60, deadline);
+  };
+  const words = await readStrokeText(shown, readOne(1), 60, deadline);
+  // Marks written along vertical beams read bottom to top: the page is turned a quarter so they lie flat, read the same
+  // way (words of two letters or more), and their boxes turned back. Not used for the scale (numbers keep their reading).
+  const turnedPaths = shown.map((q) => ({ ...q, points: q.points.map(([x, y]) => [-y, x] as [number, number]), bbox: [-q.bbox[3], q.bbox[0], -q.bbox[1], q.bbox[2]] as [number, number, number, number] }));
+  const upright = await readStrokeText(turnedPaths, readOne(2), 60, deadline);
+  const vertical = upright.map((w) => ({ ...w, box: [w.box[1], -w.box[2], w.box[3], -w.box[0]] as [number, number, number, number] }));
   const tokens: VisualSearchToken[] = words.flatMap((w, i) => {
     const parts = w.text.split(" ");
     const per = (w.box[2] - w.box[0]) / Math.max(1, w.text.length);
@@ -83,6 +89,10 @@ export async function readStrokePage(
       };
     });
   });
+  for (const [i, w] of vertical.entries()) {
+    if (/\s/.test(w.text)) continue;
+    tokens.push({ id: `stroke-v${i}`, text: w.text, source: "ocr_text", vertical: true, x: w.box[0] / frame.width, y: w.box[1] / frame.height, w: Math.max(0.002, (w.box[2] - w.box[0]) / frame.width), h: Math.max(0.002, (w.box[3] - w.box[1]) / frame.height) });
+  }
   const placed = placedFromStrokeWords(words, frame.toPdf, frame.rotate, parseDimensionNumbers);
   return { tokens, placed, read };
 }
@@ -142,4 +152,31 @@ export async function readStrokePageInBrowser(paths: PdfPath[], frame: PageFrame
     console.warn("stroke text read failed", e);
     return { tokens: [], placed: [], read: 0 };
   }
+}
+
+/** A mark word as the member readers take it (pdf.js text item shape, PDF user space). */
+export interface StrokeLabel { str: string; transform: number[]; width: number; fromStrokes: true }
+
+const MARK_WORD = /^[A-Z]{1,4}\d{1,3}[A-Z]?\*?$/;
+
+/**
+ * Marks read from line-drawn text (GB1, C2, DB3 …) placed back in PDF space as text items, so the plan readers that pair a
+ * mark with the line or rectangle drawn beside it work on sheets with no text layer too. Only mark-shaped words are given:
+ * notes and numbers read from strokes are not placed. Each item says it came from the strokes (lines built on it are reviewed).
+ */
+export function strokeLabelTexts(tokens: VisualSearchToken[], frame: PageFrame): StrokeLabel[] {
+  const out: StrokeLabel[] = [];
+  for (const t of tokens) {
+    if (t.source !== "ocr_text" || !MARK_WORD.test(t.text)) continue;
+    const x0 = t.x * frame.width, y0 = t.y * frame.height, x1 = x0 + t.w * frame.width, y1 = y0 + t.h * frame.height;
+    // Flat text runs left to right with its top up; turned text runs bottom to top with its top to the left.
+    const [p0, p1, p2] = t.vertical
+      ? [frame.toPdf(x1, y1), frame.toPdf(x1, y0), frame.toPdf(x0, y1)]
+      : [frame.toPdf(x0, y1), frame.toPdf(x1, y1), frame.toPdf(x0, y0)];
+    const ux = p1[0] - p0[0], uy = p1[1] - p0[1], len = Math.hypot(ux, uy);
+    const vx = p2[0] - p0[0], vy = p2[1] - p0[1], fs = Math.hypot(vx, vy);
+    if (!(len > 0) || !(fs > 0)) continue;
+    out.push({ str: t.text, transform: [(ux / len) * fs, (uy / len) * fs, vx, vy, p0[0], p0[1]], width: len, fromStrokes: true });
+  }
+  return out;
 }

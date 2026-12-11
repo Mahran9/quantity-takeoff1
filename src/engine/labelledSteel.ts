@@ -69,12 +69,16 @@ function gridSpacingPt(sheet: BlueprintSheet): number | null {
   if (!v?.pageWidthPt || !v.pageHeightPt) return null;
   const turned = Math.abs(v.pageRotate || 0) % 180 === 90;
   const W = turned ? v.pageHeightPt : v.pageWidthPt, H = turned ? v.pageWidthPt : v.pageHeightPt;
+  const digits = (sheet.visualTokens || []).filter((t) => t.source === "pdf_text" && /^\d{1,2}$/.test(t.text.trim()));
   const at = new Map<number, { x: number; y: number }[]>();
-  for (const t of sheet.visualTokens || [])
-    if (t.source === "pdf_text" && /^\d{1,2}$/.test(t.text.trim())) {
-      const n = +t.text.trim();
-      (at.get(n) || at.set(n, []).get(n)!).push({ x: t.x * W, y: t.y * H });
-    }
+  for (const t of digits) {
+    // A table repeats its numbers in cells side by side (the revision box of a title block: 1 1 1 1 / 2 2 2 2, ~1 cm
+    // apart); an axis number is never written twice that close (AlUlyaan P4: the box read as axes 0.3 m apart and the
+    // sheet's own 1:92.5 scale was refused).
+    if (digits.some((o) => o !== t && o.text.trim() === t.text.trim() && Math.hypot((o.x - t.x) * W, (o.y - t.y) * H) < 0.05 * W)) continue;
+    const n = +t.text.trim();
+    (at.get(n) || at.set(n, []).get(n)!).push({ x: t.x * W, y: t.y * H });
+  }
   const d: number[] = [];
   for (const [n, ps] of at) {
     const qs = at.get(n + 1);

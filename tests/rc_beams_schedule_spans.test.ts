@@ -48,3 +48,14 @@ console.log("rc beams: schedule sections and unlabelled spans ok");
   assert.equal(g.lengthPt, 400, `two adjacent 200 pt beams (got ${g.lengthPt})`);
 }
 console.log("rc beams: adjacent beams ok");
+
+// 4) A beam drawn whole with a thick pen while the dashed grid line (thin pen, short dashes) lies on its lower edge:
+// the labels must take the beam (both edges one pen), not a 15 pt grid dash, and no dash replaces the whole edge.
+{
+  const beam = [path(0, 100, 300, 100, 0.48), path(0, 102, 300, 102, 0.48)];
+  for (let x = 0; x < 300; x += 23) beam.push(path(x, 100, x + 15, 100, 0.12));
+  const lbl = [40, 140, 240].map((x) => ({ str: "GB1", transform: [6, 0, 0, 6, x, 103], width: 12 }));
+  const [g] = findLabelledMembers(beam, lbl, rcBeamKey, { extendCollinear: true });
+  assert.equal(g.lengthPt, 300, `the whole 300 pt beam, not grid dashes (got ${g.lengthPt})`);
+}
+console.log("rc beams: grid dashes on a beam edge ok");

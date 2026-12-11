@@ -126,7 +126,7 @@ export function findLabelledMembers(
     if (opts.extendCollinear && best) {
       const b0 = best;
       const others = near
-        .filter(({ s }) => s !== b0 && s.len < b0.len * 0.9 && Math.abs(s.ux * b0.uy - s.uy * b0.ux) < 0.01)
+        .filter(({ s }) => s !== b0 && s.len < b0.len * 0.9 && Math.abs(s.ux * b0.uy - s.uy * b0.ux) < 0.01 && Math.abs((s.w ?? 0) - (b0.w ?? 0)) <= 0.02)
         .filter(({ s }) => { const off = Math.abs((s.ax - b0.ax) * -b0.uy + (s.ay - b0.ay) * b0.ux); return off > 0.5 && off <= Math.max(1.5 * fs, 4); })
         .sort((x, y) => x.d - y.d);
       // Only a genuinely broken edge: its pieces on that line (same pen) cover most of the long edge. A column outline
@@ -186,7 +186,7 @@ export function findLabelledMembers(
 
 /**
  * One beam, one length: when two labels on the same beam found its two edges (or the extension followed both), the
- * shorter of two partner edges (parallel, 0.8–6 pt apart, overlapping over half of the shorter) is dropped. Two beams
+ * shorter of two partner edges (parallel, 0.8–6 pt apart, overlapping over 30% of the shorter) is dropped. Two beams
  * side by side share a middle line: edges with a line between them are two beams, and both stay.
  */
 function dropSecondEdges(grid: Map<string, Seg[]>, out: Map<string, { segs: Map<string, number> }>) {
@@ -202,7 +202,8 @@ function dropSecondEdges(grid: Map<string, Seg[]>, out: Map<string, { segs: Map<
         if (off < 0.8 || off > 6) return false;
         const p = (s.ax - t.ax) * t.ux + (s.ay - t.ay) * t.uy, q = (s.bx - t.ax) * t.ux + (s.by - t.ay) * t.uy;
         const over = Math.max(0, Math.min(t.len, Math.max(p, q)) - Math.max(0, Math.min(p, q)));
-        if (over < 0.5 * s.len) return false;
+        // a beam meeting a footing at an angle ends its two edges at different points: 30% overlap is enough
+        if (over < 0.3 * s.len) return false;
         // a parallel line between the two edges = two adjacent beams, not one beam's two edges
         const lo = Math.min(0, (s.ax - t.ax) * -t.uy + (s.ay - t.ay) * t.ux), hi = Math.max(0, (s.ax - t.ax) * -t.uy + (s.ay - t.ay) * t.ux);
         const between = [...grid.values()].some((list) => list.some((u) => {
@@ -220,7 +221,8 @@ function dropSecondEdges(grid: Map<string, Seg[]>, out: Map<string, { segs: Map<
 }
 
 /**
- * One parallel line 0.8–6 pt away running alongside at least half of `s`: the other edge of a beam drawn as two lines.
+ * One parallel line 0.8–6 pt away, drawn with the same pen, running alongside at least half of `s`: the other edge of
+ * a beam drawn as two lines.
  * A long line beside several short beam edges (a building or plot line) has no single partner and does not qualify.
  */
 function hasPartner(grid: Map<string, Seg[]>, s: Seg): boolean {
@@ -229,7 +231,8 @@ function hasPartner(grid: Map<string, Seg[]>, s: Seg): boolean {
   const y0 = Math.floor((Math.min(s.ay, s.by) - 6) / CELL), y1 = Math.floor((Math.max(s.ay, s.by) + 6) / CELL);
   let along = 0;
   for (let gx = x0; gx <= x1; gx++) for (let gy = y0; gy <= y1; gy++) for (const t of grid.get(`${gx},${gy}`) || []) {
-    if (t === s || Math.abs(t.ux * s.uy - t.uy * s.ux) > 0.01) continue;
+    // a beam's two edges are drawn with one pen: a grid dash lying on a beam edge is not that beam
+    if (t === s || Math.abs(t.ux * s.uy - t.uy * s.ux) > 0.01 || Math.abs((t.w ?? 0) - (s.w ?? 0)) > 0.02) continue;
     const off = Math.abs((t.ax - s.ax) * -s.uy + (t.ay - s.ay) * s.ux);
     if (off < 0.8 || off > 6) continue;
     const p = (t.ax - s.ax) * s.ux + (t.ay - s.ay) * s.uy, q = (t.bx - s.ax) * s.ux + (t.by - s.ay) * s.uy;
@@ -280,12 +283,15 @@ function extendAlongLines(grid: Map<string, Seg[]>, out: Map<string, { segs: Map
         if (Math.abs(a.ux * b.uy - a.uy * b.ux) > 0.01) continue;
         const off = Math.abs((b.ax - a.ax) * -a.uy + (b.ay - a.ay) * a.ux);
         if (off > 0.6) continue;
-        if (b.len < 0.4 * span || b.len > 3 * span) continue;
+        if (b.len < 0.15 * span || b.len > 3 * span) continue;
         // b's extent measured along a's line, from a's start
         const p = (b.ax - a.ax) * a.ux + (b.ay - a.ay) * a.uy, q = (b.bx - a.ax) * a.ux + (b.by - a.ay) * a.uy;
         const bLo = Math.min(p, q), bHi = Math.max(p, q);
         const gap = bLo > a.len ? bLo - a.len : bHi < 0 ? -bHi : -1;
         if (gap < 0 || gap > span) continue; // overlapping pieces are the same line drawn twice; far ones belong elsewhere
+        // A short piece (an edge broken around a label or a crossing beam) joins only across a small break and only with
+        // its own partner edge beside it: across a footing-sized gap a short stroke is a footing side, not a beam.
+        if (b.len < 0.4 * span && (gap > 6 || !hasPartner(grid, b))) continue;
         owner.set(b.key, mark);
         out.get(mark)!.segs.set(b.key, b.len);
         extra.set(mark, (extra.get(mark) || 0) + 1);

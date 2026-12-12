@@ -87,7 +87,7 @@ export function findLabelledMembers(
 
   const out = new Map<string, { labels: number; matched: number; segs: Map<string, number> }>();
   // Beam mode: per label, the edge found and the clear-span edge that may replace it (decided once all labels are read).
-  const choices: { key: string; best: Seg; alt: Seg | null }[] = [];
+  const choices: { key: string; best: Seg; alt: Seg | null; cx: number; cy: number }[] = [];
   for (const { t, key } of labels) {
     const [a, b, c, d, e, f] = t.transform;
     const fs = Math.hypot(c, d) || Math.hypot(a, b) || 1;
@@ -120,7 +120,10 @@ export function findLabelledMembers(
     // Beams are two parallel edges: a lone line beside the label (the plot boundary, a grid line) is not one. The nearest
     // line that has a partner edge a beam's width away is taken; with none, the nearest line stays.
     if (opts.extendCollinear && best) {
-      const partnered = near.filter(({ s }) => hasPartner(grid, s)).sort((x, y) => x.d - y.d)[0];
+      // An edge that runs past the label's centre is the beam; a short piece that only ends near it (the line cut around
+      // the text, a leader) is not (AlUlyaan P4: row A* and row D took 0.5 m stubs beside «GB1», «GB2»).
+      const covers = (s: Seg) => { const t = (cx - s.ax) * s.ux + (cy - s.ay) * s.uy; return t >= 0 && t <= s.len; };
+      const partnered = near.filter(({ s }) => hasPartner(grid, s)).sort((x, y) => Number(covers(y.s)) - Number(covers(x.s)) || x.d - y.d)[0];
       if (partnered) best = partnered.s;
     }
     if (opts.extendCollinear && best) {
@@ -159,7 +162,7 @@ export function findLabelledMembers(
     }
     if (best) {
       rec.matched++;
-      if (opts.extendCollinear) choices.push({ key, best, alt });
+      if (opts.extendCollinear) choices.push({ key, best, alt, cx, cy });
       else rec.segs.set(best.key, best.len);
     }
   }
@@ -169,9 +172,30 @@ export function findLabelledMembers(
     const med = (v: number[]) => { const s = [...v].sort((a, b) => a - b); return s[Math.floor(s.length / 2)] || 0; };
     const usual = new Map<string, number>();
     for (const k of new Set(choices.map((c) => c.key))) usual.set(k, med(choices.filter((c) => c.key === k).map((c) => c.best.len)));
+    // One drawn edge can carry two beams: GB1 then GB2 written along one line that runs through a column (AlUlyaan P4,
+    // axis A*). Each mark then gets only its own part of the edge, cut at the crossing member (a perpendicular edge that
+    // meets the line) between the two labels, or half way between them when no crossing is drawn there.
+    const claims = new Map<string, { s: Seg; at: { mark: string; t: number }[] }>();
     for (const c of choices) {
       const s = c.alt && c.best.len > 2.5 * (usual.get(c.key) || Infinity) ? c.alt : c.best;
-      out.get(c.key)!.segs.set(s.key, s.len);
+      const cl = claims.get(s.key) || claims.set(s.key, { s, at: [] }).get(s.key)!;
+      cl.at.push({ mark: c.key, t: (c.cx - s.ax) * s.ux + (c.cy - s.ay) * s.uy });
+    }
+    for (const { s, at } of claims.values()) {
+      if (new Set(at.map((a) => a.mark)).size === 1) { out.get(at[0].mark)!.segs.set(s.key, s.len); continue; }
+      at.sort((x, y) => x.t - y.t);
+      const share = new Map<string, number>();
+      let from = 0;
+      for (let i = 0; i < at.length; i++) {
+        const next = at[i + 1];
+        let to = s.len;
+        if (next && next.mark !== at[i].mark) to = crossingBetween(grid, s, at[i].t, next.t) ?? (at[i].t + next.t) / 2;
+        else if (next) continue; // same mark again: its part goes on
+        to = Math.max(from, Math.min(s.len, to));
+        share.set(at[i].mark, (share.get(at[i].mark) || 0) + (to - from));
+        from = to;
+      }
+      for (const [mark, len] of share) if (len > 0) out.get(mark)!.segs.set(s.key, len);
     }
   }
   const extra = new Map<string, number>();
@@ -182,6 +206,30 @@ export function findLabelledMembers(
   return [...out.entries()]
     .map(([section, r]) => ({ section, labels: r.labels, matched: r.matched, lines: r.segs.size, lengthPt: [...r.segs.values()].reduce((s, v) => s + v, 0), ...(extra.get(section) ? { unlabelled: extra.get(section) } : {}) }))
     .filter((m) => m.matched > 0);
+}
+
+/**
+ * Where a member crosses the edge `s` between positions `t0` and `t1` along it (a perpendicular edge with an end on the
+ * line, or running through it): the crossing nearest the middle of the two, or null when none is drawn there.
+ */
+function crossingBetween(grid: Map<string, Seg[]>, s: Seg, t0: number, t1: number): number | null {
+  const lo = Math.min(t0, t1), hi = Math.max(t0, t1), mid = (lo + hi) / 2;
+  let best: number | null = null;
+  const seen = new Set<string>();
+  for (const list of grid.values()) for (const o of list) {
+    if (seen.has(o.key) || Math.abs(o.ux * s.ux + o.uy * s.uy) > 0.1) continue;
+    seen.add(o.key);
+    // where o's line meets s's line, in s's frame
+    const off = (p: [number, number]) => (p[0] - s.ax) * -s.uy + (p[1] - s.ay) * s.ux;
+    const da = off([o.ax, o.ay]), db = off([o.bx, o.by]);
+    if (Math.min(Math.abs(da), Math.abs(db)) > 3 && Math.sign(da) === Math.sign(db)) continue; // does not reach the line
+    const k = Math.abs(da - db) > 1e-9 ? da / (da - db) : 0;
+    const x = o.ax + (o.bx - o.ax) * k, y = o.ay + (o.by - o.ay) * k;
+    const t = (x - s.ax) * s.ux + (y - s.ay) * s.uy;
+    if (t <= lo || t >= hi) continue;
+    if (best === null || Math.abs(t - mid) < Math.abs(best - mid)) best = t;
+  }
+  return best;
 }
 
 /**
@@ -221,7 +269,7 @@ function dropSecondEdges(grid: Map<string, Seg[]>, out: Map<string, { segs: Map<
 }
 
 /**
- * One parallel line 0.8–6 pt away, drawn with the same pen, running alongside at least half of `s`: the other edge of
+ * One parallel line 0.8–9 pt away, drawn with the same pen, running alongside at least half of `s`: the other edge of
  * a beam drawn as two lines.
  * A long line beside several short beam edges (a building or plot line) has no single partner and does not qualify.
  */
@@ -234,7 +282,7 @@ function hasPartner(grid: Map<string, Seg[]>, s: Seg): boolean {
     // a beam's two edges are drawn with one pen: a grid dash lying on a beam edge is not that beam
     if (t === s || Math.abs(t.ux * s.uy - t.uy * s.ux) > 0.01 || Math.abs((t.w ?? 0) - (s.w ?? 0)) > 0.02) continue;
     const off = Math.abs((t.ax - s.ax) * -s.uy + (t.ay - s.ay) * s.ux);
-    if (off < 0.8 || off > 6) continue;
+    if (off < 0.8 || off > 9) continue; // 0.20–0.30 m beams at 1:90–1:100 are 6–9 pt wide
     const p = (t.ax - s.ax) * s.ux + (t.ay - s.ay) * s.uy, q = (t.bx - s.ax) * s.ux + (t.by - s.ay) * s.uy;
     along = Math.max(along, Math.max(0, Math.min(s.len, Math.max(p, q)) - Math.max(0, Math.min(p, q))));
   }

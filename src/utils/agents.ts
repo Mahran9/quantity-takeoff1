@@ -6,7 +6,7 @@
  */
 import { t, td } from "../i18n";
 import { foldText } from "./assistantContext";
-import { checkTool, exportTool, layersTool, measuresTool, openSheet, pricingTool, reviewTool, viewerTool, type AgentState, type ToolId, type ToolResult } from "./agentTools";
+import { checkTool, exportTool, layersTool, measuresTool, modelTool, openSheet, pricingTool, reviewTool, viewerTool, type AgentState, type ToolId, type ToolResult } from "./agentTools";
 import { planSheetExport } from "./drawingTakeoff";
 import { applyBook, isLaborItem } from "./priceBook";
 import { hasFile, isCalibrated, scaleStatus } from "./viewerSheet";
@@ -130,14 +130,14 @@ export const AGENTS: AgentDef[] = [
     name: () => t("المنسق"),
     task: () => t("يفهم السؤال ويوجّهه داخلياً للمختص، ويقترح الخطوة التالية، ولا يغيّر شيئاً قبل التأكيد."),
     instruction: () => [t("أجب عن سؤال عام عن المشروع: لخّص الحالة في سطرين، ثم الخطوة التالية من البيانات."), AUDIT_RULE()].join("\n"),
-    tools: ["next", "viewer", "check"],
+    tools: ["next", "viewer", "check", "model"],
   },
   {
     id: "drawing",
     name: () => t("المخطط والقياس"),
     task: () => t("يقرأ الملف المفتوح واللوحات والطبقات والمعايرة والقياسات، ويلخصها ويرحّلها إلى الحصر."),
     instruction: () => [t("أجب عن المخطط فقط: الملف، اللوحة، المقياس وحالة المعايرة، الطبقات، القياسات وهل رُحّلت. نبّه صراحة إلى أي لوحة غير معايرة أو لوحة فيها 0 قياسات، فالأطوال والمساحات عليها ليست كميات."), AUDIT_RULE()].join("\n"),
-    tools: ["viewer", "measures", "layers", "export", "check"],
+    tools: ["viewer", "measures", "layers", "export", "check", "model"],
   },
   {
     id: "steel",
@@ -176,6 +176,7 @@ export const AGENT_TOOLS: Record<AnyToolId, { label: () => string; run: (st: Age
   steel: { label: () => t("ملخص الحديد"), run: steelTool },
   concrete: { label: () => t("ملخص الخرسانة"), run: concreteTool },
   quote: { label: () => t("مجاميع عرض السعر"), run: quoteTool },
+  model: { label: () => t("نموذج المبنى"), run: (st) => modelTool(st) },
   next: { label: () => t("ماذا أفعل الآن؟"), run: nextTool },
 };
 

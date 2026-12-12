@@ -13,6 +13,7 @@ import { planSheetExport, unitAdvice } from "./drawingTakeoff";
 import { applyBook, isLaborItem, type PriceBook } from "./priceBook";
 import { staleScale } from "./sheetScale";
 import { auditTakeoff, type AuditFocus, type TakeoffAudit } from "./takeoffAudit";
+import { answerFromModel, buildModel, modelSummary } from "../engine/buildingModel";
 
 export interface AgentState {
   project: AssistantProject;
@@ -22,7 +23,7 @@ export interface AgentState {
   book?: PriceBook;
 }
 
-export type ToolId = "viewer" | "measures" | "layers" | "check" | "export" | "pricing" | "review";
+export type ToolId = "viewer" | "measures" | "layers" | "check" | "export" | "pricing" | "review" | "model";
 
 /**
  * A change the assistant proposes. It runs only when the person presses the button that names it exactly: export a
@@ -210,6 +211,26 @@ export const TOOLS: { id: ToolId; label: () => string; run: (st: AgentState) => 
   { id: "pricing", label: () => t("راجع التسعير"), run: pricingTool },
   { id: "layers", label: () => t("طبقات المخطط"), run: layersTool },
 ];
+
+/**
+ * The building model of the open project (sheets and what each is, the grid, the elements with their marks and
+ * quantities): its summary, or the answer to a question about the building when one is given.
+ */
+export function modelTool(st: AgentState, question?: string): ToolResult {
+  const model = buildModel(st.project.sheets, st.project.items);
+  const answer = question ? answerFromModel(question, model) : null;
+  return { tool: "model", text: answer || [t("نموذج المبنى:"), ...modelSummary(model)].join("\n") };
+}
+
+/** A question about the building itself — where a mark is, how many of an element, how long, the grid, the sheets. */
+export function modelQuestion(question: string, st: AgentState): ToolResult | null {
+  const q = foldText(question);
+  const asks = /(اين|وين|كم عدد|كم طول|كم قاعده|كم عمود|كم ميده|عدد|طول|محاور|محور|شبكه|المبني|النموذج|عناصر|ما اللوحات|اللوحات)|where|how many|how long|grid|axes|building|model|which sheets/.test(q)
+    || /(?<![\w])[a-z]{1,3}\d{1,3}\*?(?![\w*])/i.test(question);
+  if (!asks) return null;
+  const answer = answerFromModel(question, buildModel(st.project.sheets, st.project.items));
+  return answer ? { tool: "model", text: answer } : null;
+}
 
 /** A question that one tool answers exactly, routed to it; null leaves it to the model. */
 export function routeQuestion(question: string, st: AgentState): ToolResult | null {

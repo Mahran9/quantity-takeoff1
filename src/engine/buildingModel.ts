@@ -1,0 +1,266 @@
+/**
+ * The building model (first slice of the «Building Graph»): one picture of the project built from what the app has
+ * already read and measured — the sheets and what each is (foundation plan, beam plan, schedule, section …), the grid
+ * each sheet is drawn on and which sheets share it, the building's elements (footings, beams, columns, steel members,
+ * doors …) with their marks, quantities and source sheets, and where each mark is drawn and where its size is written.
+ * It holds no number of its own: every quantity is the sum of takeoff lines, so the assistant answering from it quotes
+ * exactly what the bill of quantities holds. It is rebuilt whenever it is asked for (cheap; nothing is stored).
+ */
+import type { BlueprintSheet, TakeoffItem } from "../types";
+import { foldText } from "../utils/assistantContext";
+import { t, td } from "../i18n";
+
+export type ElementKind =
+  | "blinding" | "footing" | "neck" | "column" | "tieBeam" | "groundBeam" | "beam" | "slab" | "wall"
+  | "steelColumn" | "rafter" | "steelSection" | "purlin" | "bracing" | "door" | "window" | "other";
+
+export type SheetKind = "foundation" | "beams" | "columns" | "framing" | "schedule" | "sectionDetail" | "architectural" | "other";
+
+export interface ModelElement {
+  kind: ElementKind;
+  /** Marks read for it (F1, GB2, IPE220 …), with the count written in the line where the line gives one. */
+  marks: { mark: string; count?: number }[];
+  /** Totals per unit (م³, طن, م.ط, عدد …). */
+  totals: { unit: string; quantity: number }[];
+  sheetIds: string[];
+  itemIds: string[];
+  /** Lines approved by the person / all lines. */
+  approved: number;
+  /** Drawn length of linear members (beams, rods …) when the lines give it, in metres. */
+  length?: number;
+}
+
+export interface ModelSheet { id: string; code: string; kind: SheetKind; title?: string; grid?: string }
+
+export interface BuildingModel {
+  sheets: ModelSheet[];
+  /** Grids: the axis names drawn on a group of sheets (one building drawn on several sheets shares one grid). */
+  grids: { signature: string; axes: { letters: string[]; numbers: string[] }; sheetIds: string[] }[];
+  elements: ModelElement[];
+  /** Per mark: the sheets whose lines carry it, and the schedule sheets that write it (where its size comes from). */
+  marks: { mark: string; kind: ElementKind; plans: string[]; schedules: string[] }[];
+}
+
+const KINDS: { kind: ElementKind; re: RegExp }[] = [
+  { kind: "blinding", re: /نظافه|عاديه|blinding|lean concrete|plain concrete/ },
+  { kind: "neck", re: /رقاب|رقبه|neck|pedestal/ },
+  // «tie beams between the footings» is a tie beam: beams are named before footings.
+  { kind: "tieBeam", re: /شدادات|شداد|tie beam|strap/ },
+  { kind: "groundBeam", re: /ميدات|ميده|ground beam|grade beam/ },
+  { kind: "footing", re: /قواعد|قاعده|اساسات|footing|foundation/ },
+  { kind: "steelColumn", re: /عمود (هيكل )?معدني|عمدان|steel column/ },
+  { kind: "column", re: /اعمده|عمود|column/ },
+  { kind: "beam", re: /كمرات|جسور|كمره|beam/ },
+  { kind: "slab", re: /بلاطه|بلاطات|سقف|اسقف|slab|roof deck/ },
+  { kind: "wall", re: /جدران|جدار|بلوك|طابوق|مباني|wall|block/ },
+  { kind: "bracing", re: /قضبان|تكتيف|rod|bracing/ },
+  { kind: "purlin", re: /مدادات|tube|purlin|z ?section|zz\d/ },
+  { kind: "rafter", re: /جمالون|rafter/ },
+  { kind: "steelSection", re: /\b(ipe|hea|heb|upn|shs|rhs)\s?\d|حديد هيكل|steel/ },
+  { kind: "door", re: /ابواب|باب|door/ },
+  { kind: "window", re: /شبابيك|شباك|نوافذ|نافذه|window/ },
+];
+
+export const kindOfText = (text: string): ElementKind => {
+  const q = foldText(text);
+  return KINDS.find((k) => k.re.test(q))?.kind || "other";
+};
+
+export const KIND_NAME: Record<ElementKind, () => string> = {
+  blinding: () => t("خرسانة النظافة"), footing: () => t("القواعد"), neck: () => t("رقاب الأعمدة"), column: () => t("الأعمدة"),
+  tieBeam: () => t("الشدادات"), groundBeam: () => t("الميدات"), beam: () => t("الكمرات"), slab: () => t("البلاطات"),
+  wall: () => t("الجدران"), steelColumn: () => t("أعمدة الهيكل المعدني"), rafter: () => t("الجمالونات"), steelSection: () => t("الحديد الإنشائي"),
+  purlin: () => t("المدادات"), bracing: () => t("التكتيف"), door: () => t("الأبواب"), window: () => t("الشبابيك"), other: () => t("بنود أخرى"),
+};
+
+// A mark, not a sheet code («F1-P11» is file 1, page 11).
+const MARK = /\b(C?F\d{1,2}\*?(?!-P)|GB\d{1,2}|TB\d{1,2}|SF\d{0,2}|GW\d{1,2}|DB\d{1,2}|C\d{1,2}|IPE\s?\d{3}|HEA\s?\d{3}|HEB\s?\d{3}|ROD\s?\d{2}|D\d{1,2}|W\d{1,2})\b/g;
+
+/** Marks named on a line, with the count the line gives for each («F1×2», «C2×372»). */
+function marksOf(item: TakeoffItem): { mark: string; count?: number }[] {
+  const out = new Map<string, number | undefined>();
+  for (const m of item.sourceDetails?.marks || []) out.set(m.replace(/\s+/g, ""), undefined);
+  const text = `${item.description} ${item.formula || ""} ${item.sourceEvidence || ""}`;
+  for (const m of text.matchAll(/\b([A-Z]{1,3}\d{1,3}\*?)\s?[×x]\s?(\d{1,4})\b/g)) out.set(m[1], Number(m[2]));
+  for (const k of [...out.keys()]) if (new RegExp(`\\b${k.replace("*", "\\*")}-P\\d`).test(text) && !new RegExp(`\\b${k.replace("*", "\\*")}(?!-P)\\b`).test(text.replace(/\b[A-Z]{1,2}\d{1,2}-P\d+/g, ""))) out.delete(k);
+  for (const m of text.matchAll(MARK)) { const k = m[1].replace(/\s+/g, ""); if (!out.has(k)) out.set(k, undefined); }
+  return [...out].map(([mark, count]) => (count ? { mark, count } : { mark }));
+}
+
+const words = (s: BlueprintSheet) => (s.visualTokens || []).map((x) => x.text.trim()).filter(Boolean);
+
+/**
+ * Axis names of a sheet. Axis bubbles stand in a line along the plan's edge: the letters share one x (a column of
+ * bubbles), the numbers one y (a row of bubbles). The largest such line of distinct names is the grid; letters and
+ * digits elsewhere (a title block's revision box) are not axes.
+ */
+function gridOf(s: BlueprintSheet): { letters: string[]; numbers: string[] } | null {
+  const toks = (s.visualTokens || []).map((x) => ({ w: x.text.trim(), x: x.x + x.w / 2, y: x.y + x.h / 2 }));
+  const line = (re: RegExp, along: "x" | "y") => {
+    const list = toks.filter((k) => re.test(k.w));
+    // Axes run in order (A, B, C … / 1, 2, 3 …): the line with the longest consecutive run wins over letters stacked in a
+    // logo («A L T A M H A L») or a revision box.
+    const ord = (w: string) => (/^\d/.test(w) ? parseInt(w, 10) : w.charCodeAt(0));
+    const runs = (names: string[]) => { const v = new Set(names.map(ord)); return [...v].filter((n) => v.has(n - 1)).length; };
+    let best: string[] = [], score = -1;
+    const across = along === "x" ? "y" : "x";
+    for (const a of list) {
+      const group = list.filter((b) => Math.abs(b[along] - a[along]) < 0.012);
+      // Axis bubbles spread over the plan (a fifth of the sheet at least); a table's cells sit close together.
+      const spread = Math.max(...group.map((b) => b[across])) - Math.min(...group.map((b) => b[across]));
+      if (spread < 0.2) continue;
+      const names = [...new Set(group.map((b) => b.w))];
+      const sc = runs(names) * 10 + names.length;
+      if (sc > score) { score = sc; best = names; }
+    }
+    if (runs(best) < 2) return [];
+    // Keep the axes themselves: the longest run of consecutive names (a stray letter on the same line is not an axis).
+    const sorted = [...new Set(best)].sort((p, q) => ord(p) - ord(q));
+    let run: string[] = [], cur: string[] = [];
+    // An axis name the reader missed (9 between 8 and 10) does not cut the run: gaps of up to two names are bridged.
+    for (const w of sorted) { if (cur.length && ord(w) - ord(cur[cur.length - 1]) > 3) cur = []; cur.push(w); if (cur.length > run.length) run = [...cur]; }
+    return run;
+  };
+  const letters = line(/^[A-Z]\*?$/, "x").sort();
+  const numbers = line(/^\d{1,2}\*?$/, "y").sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
+  return letters.length >= 3 && numbers.length >= 3 ? { letters, numbers } : null;
+}
+
+function sheetKind(s: BlueprintSheet, kinds: Set<ElementKind>): SheetKind {
+  if (kinds.has("footing") || kinds.has("blinding")) return "foundation";
+  if (kinds.has("groundBeam") || kinds.has("tieBeam") || kinds.has("beam")) return "beams";
+  if (kinds.has("rafter") || kinds.has("purlin") || kinds.has("bracing") || kinds.has("steelSection") || kinds.has("steelColumn")) return "framing";
+  if (kinds.has("column") || kinds.has("neck")) return "columns";
+  const text = foldText(words(s).join(" ") + " " + (s.title || ""));
+  if (/schedule|جدول/.test(text) && !/plan|مسقط/.test(text)) return "schedule";
+  if (/elevation|section|detail|واجهه|قطاع|مقطع|تفصيل|تفاصيل/.test(text)) return "sectionDetail";
+  // «ARCH.: name» in a title block is the architect, not the sheet: the word must say architectural.
+  if (kinds.has("wall") || kinds.has("door") || kinds.has("window") || /architectural|معماري|المعماريه/.test(text)) return "architectural";
+  return "other";
+}
+
+export function buildModel(sheets: BlueprintSheet[], items: TakeoffItem[]): BuildingModel {
+  const live = items.filter((i) => i.quantity > 0);
+  // Elements: lines grouped by what they are.
+  const byKind = new Map<ElementKind, TakeoffItem[]>();
+  // The line's own words decide; the trade category only when they say nothing (a category like «reinforced and plain
+  // concrete works» would make every footing «plain»).
+  for (const it of live) {
+    const own = kindOfText(it.description);
+    const k = own !== "other" ? own : kindOfText(String(it.category || ""));
+    (byKind.get(k) || byKind.set(k, []).get(k)!).push(it);
+  }
+  const elements: ModelElement[] = [...byKind].map(([kind, list]) => {
+    const totals = new Map<string, number>();
+    for (const it of list) totals.set(it.unit, (totals.get(it.unit) || 0) + it.quantity);
+    const marks = new Map<string, number | undefined>();
+    for (const it of list) for (const m of marksOf(it)) marks.set(m.mark, m.count ?? marks.get(m.mark));
+    return {
+      kind,
+      marks: [...marks].map(([mark, count]) => (count ? { mark, count } : { mark })).sort((a, b) => a.mark.localeCompare(b.mark, "en", { numeric: true })),
+      totals: [...totals].map(([unit, quantity]) => ({ unit, quantity: Math.round(quantity * 1000) / 1000 })),
+      sheetIds: [...new Set(list.map((i) => i.sheetId))],
+      itemIds: list.map((i) => i.id),
+      approved: list.filter((i) => i.reviewStatus === "approved" || i.isVerified).length,
+      ...(() => { const L = list.reduce((s, i) => s + (i.unit !== "م.ط" && i.length && i.length > 0 ? i.length : 0), 0); return L > 0 ? { length: Math.round(L * 100) / 100 } : {}; })(),
+    };
+  }).sort((a, b) => KINDS.findIndex((k) => k.kind === a.kind) - KINDS.findIndex((k) => k.kind === b.kind));
+
+  // Sheets: what each is, and its grid.
+  const kindsOn = (id: string) => new Set(elements.filter((e) => e.sheetIds.includes(id)).map((e) => e.kind));
+  const grids: BuildingModel["grids"] = [];
+  const modelSheets: ModelSheet[] = sheets.map((s) => {
+    const g = gridOf(s);
+    let signature: string | undefined;
+    if (g) {
+      const sig = `${g.letters.join("")}|${g.numbers.join(",")}`;
+      // One building on several sheets: the same axes (80% of the names) are one grid.
+      const same = grids.find((x) => {
+        const a = new Set([...x.axes.letters, ...x.axes.numbers]), b = [...g.letters, ...g.numbers];
+        return b.filter((w) => a.has(w)).length / Math.max(a.size, b.length) >= 0.8;
+      });
+      if (same) { same.sheetIds.push(s.id); signature = same.signature; }
+      else { grids.push({ signature: sig, axes: g, sheetIds: [s.id] }); signature = sig; }
+    }
+    return { id: s.id, code: s.code, kind: sheetKind(s, kindsOn(s.id)), title: s.title, ...(signature ? { grid: signature } : {}) };
+  });
+
+  // A building's grid is drawn on its plans: a «grid» found only on schedules and details is their tables and keys.
+  const PLAN: SheetKind[] = ["foundation", "beams", "columns", "framing", "architectural"];
+  const onPlan = (g: BuildingModel["grids"][number]) => g.sheetIds.some((id) => PLAN.includes(modelSheets.find((m) => m.id === id)!.kind));
+  if (grids.some(onPlan)) for (let i = grids.length - 1; i >= 0; i--) if (!onPlan(grids[i])) {
+    for (const s of modelSheets) if (s.grid === grids[i].signature) delete s.grid;
+    grids.splice(i, 1);
+  }
+
+  // Marks: where drawn (the sheets of their lines) and where written in a schedule.
+  const scheduleSheets = sheets.filter((s) => modelSheets.find((m) => m.id === s.id)?.kind === "schedule" || /schedule|جدول/i.test(words(s).join(" ")));
+  const marks: BuildingModel["marks"] = [];
+  // A mark belongs to the member it names: the footing F1, not the blinding poured under it.
+  const firstFor = [...elements].sort((a, b) => Number(a.kind === "blinding") - Number(b.kind === "blinding"));
+  for (const e of firstFor) for (const m of e.marks) {
+    if (marks.some((x) => x.mark === m.mark)) continue;
+    const plans = [...new Set(live.filter((i) => marksOf(i).some((x) => x.mark === m.mark)).map((i) => i.sheetId))];
+    const schedules = scheduleSheets.filter((s) => words(s).some((w) => w.replace(/\s+/g, "") === m.mark) && !plans.includes(s.id)).map((s) => s.id);
+    marks.push({ mark: m.mark, kind: e.kind, plans, schedules });
+  }
+  return { sheets: modelSheets, grids, elements, marks };
+}
+
+const n2 = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: 2 });
+const SHEET_KIND: Record<SheetKind, () => string> = {
+  foundation: () => t("مسقط أساسات"), beams: () => t("مسقط ميدات/كمرات"), columns: () => t("مسقط أعمدة"), framing: () => t("مسقط هيكل معدني"),
+  schedule: () => t("جداول"), sectionDetail: () => t("قطاعات وتفاصيل"), architectural: () => t("معماري"), other: () => t("أخرى"),
+};
+
+function codeOf(model: BuildingModel, id: string) { return model.sheets.find((s) => s.id === id)?.code || id; }
+
+/** One element in a line: name, total(s), marks with counts, source sheets, approval. */
+export function describeElement(model: BuildingModel, e: ModelElement): string {
+  const totals = e.totals.map((x) => `${n2(x.quantity)} ${td(x.unit)}`).join(t("، ")) + (e.length ? t("، الطول {0} م", [n2(e.length)]) : "");
+  const marks = e.marks.length ? ` (${e.marks.slice(0, 10).map((m) => (m.count ? `${m.mark}×${m.count}` : m.mark)).join(t("، "))}${e.marks.length > 10 ? " …" : ""})` : "";
+  const counted = e.marks.reduce((s, m) => s + (m.count || 0), 0);
+  return t("{0}: {1}{2}{3} — من {4}؛ معتمد {5} من {6} بند", [KIND_NAME[e.kind](), totals, counted ? t(" — {0} عنصراً", [counted]) : "", marks, e.sheetIds.map((id) => codeOf(model, id)).join(t("، ")), e.approved, e.itemIds.length]);
+}
+
+/** The whole model in a few lines (the assistant's context and the answer to «what is in this building?»). */
+export function modelSummary(model: BuildingModel): string[] {
+  const lines: string[] = [];
+  const byKind = new Map<SheetKind, string[]>();
+  for (const s of model.sheets) (byKind.get(s.kind) || byKind.set(s.kind, []).get(s.kind)!).push(s.code);
+  if (!model.sheets.length) return [t("لا توجد لوحات في المشروع بعد: ارفع المخططات أولاً.")];
+  lines.push(t("اللوحات: {0}", [[...byKind].map(([k, codes]) => `${SHEET_KIND[k]()} (${codes.join(t("، "))})`).join(t("؛ "))]));
+  // A grid read on a single detail sheet is usually its own small key: shown only when it is the one grid there is.
+  for (const g of model.grids.filter((x) => x.sheetIds.length >= 2 || model.grids.length === 1)) lines.push(t("شبكة محاور {0}–{1} × {2}–{3} على {4}", [g.axes.letters[0], g.axes.letters[g.axes.letters.length - 1], g.axes.numbers[0], g.axes.numbers[g.axes.numbers.length - 1], g.sheetIds.map((id) => codeOf(model, id)).join(t("، "))]));
+  for (const e of model.elements) if (e.kind !== "other") lines.push(describeElement(model, e));
+  if (!model.elements.length) lines.push(t("لا توجد عناصر بعد: استخرج الكميات من اللوحات أولاً."));
+  return lines;
+}
+
+/**
+ * A question about the building answered from the model: which element it names (footings, beams …), the sheets, the
+ * grid, or where a mark (GB2, F1 …) is drawn and where its size is written. Null when it names none of these.
+ */
+export function answerFromModel(question: string, model: BuildingModel): string | null {
+  const q = foldText(question);
+  const mark = /(?<![\w])([a-z]{1,3}\d{1,3}\*?)(?![\w*])/i.exec(question)?.[1]?.toUpperCase();
+  const m = mark ? model.marks.find((x) => x.mark === mark) : undefined;
+  if (m) {
+    const e = model.elements.find((x) => x.kind === m.kind);
+    const c = e?.marks.find((x) => x.mark === m.mark)?.count;
+    return [
+      t("{0} من {1}{2}.", [m.mark, KIND_NAME[m.kind](), c ? t("، عددها {0}", [c]) : ""]),
+      m.plans.length ? t("مرسومة في: {0}.", [m.plans.map((id) => codeOf(model, id)).join(t("، "))]) : "",
+      m.schedules.length ? t("مقاسها مكتوب في جدول اللوحة: {0}.", [m.schedules.map((id) => codeOf(model, id)).join(t("، "))]) : "",
+    ].filter(Boolean).join("\n");
+  }
+  if (/(لوحات|لوحه|اللوحات)|sheets?\b/.test(q)) return modelSummary(model)[0];
+  if (/(محاور|محور|شبكه)|grid|axes/.test(q)) return model.grids.length ? modelSummary(model).filter((l) => /شبكة|grid/i.test(l)).join("\n") : t("لم تُقرأ شبكة محاور من اللوحات.");
+  const kind = KINDS.find((k) => k.re.test(q))?.kind;
+  if (kind) {
+    const e = model.elements.find((x) => x.kind === kind);
+    return e ? describeElement(model, e) : t("لا توجد بنود {0} في الحصر بعد.", [KIND_NAME[kind]()]);
+  }
+  if (/(المبني|النموذج|ملخص|ماذا في|عناصر)|building|model|summary|elements/.test(q)) return modelSummary(model).join("\n");
+  return null;
+}

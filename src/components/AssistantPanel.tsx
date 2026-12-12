@@ -4,7 +4,7 @@ import { BottomSheet } from "./BottomSheet";
 import { AuditCard } from "./AuditCard";
 import { t } from "../i18n";
 import { contextFor, directAnswer, foldText, systemPrompt, type AssistantProject } from "../utils/assistantContext";
-import { auditOf, routeQuestion, viewerFacts, type AgentAction, type AgentState, type ToolResult } from "../utils/agentTools";
+import { auditOf, modelQuestion, routeQuestion, viewerFacts, type AgentAction, type AgentState, type ToolResult } from "../utils/agentTools";
 import { AGENT_TOOLS, agentById, agentToolFor, rebarKgPerM, routeAgent, steelWeight, wantsSteelCalculator, type AgentId } from "../utils/agents";
 import { auditCardText, type AuditFocus, type TakeoffAudit } from "../utils/takeoffAudit";
 import { REBAR_DIAMETERS } from "../utils/steelCatalog";
@@ -137,6 +137,9 @@ export const AssistantPanel: React.FC<Props> = ({ project, openSheetId, book, on
     const exact = directAnswer(question, project);
     if (exact) return say(question, { role: "assistant", text: exact });
     if (wantsSteelCalculator(question)) return say(question, { role: "assistant", text: t("حاسبة وزن الحديد: أدخل الطول والعدد والقطر (أو وزن المتر) ونسبة الهدر."), calc: true });
+    // A question about the building itself (how many footings, where GB2 is, the grid) is answered from the building model.
+    const fromModel = modelQuestion(question, agent);
+    if (fromModel) return say(question, { role: "assistant", text: fromModel.text });
     // Silent routing: the specialist is chosen here; its tools answer exactly, with or without the model.
     const who = routeAgent(question);
     const toolId = agentToolFor(question, who);

@@ -10,7 +10,7 @@ export function nodeStrokeReader(cacheDir: string) {
   let worker: any = null;
   return {
     async read(fileKey: string, page: number, paths: PdfPath[], frame: PageFrame) {
-      const f = join(cacheDir, `stroke-${createHash("sha1").update(`${fileKey}|${page}|v17`).digest("hex").slice(0, 16)}.json`);
+      const f = join(cacheDir, `stroke-${createHash("sha1").update(`${fileKey}|${page}|v19`).digest("hex").slice(0, 16)}.json`);
       if (existsSync(f)) return JSON.parse(readFileSync(f, "utf8"));
       const { createCanvas } = await import("@napi-rs/canvas");
       if (!worker) {

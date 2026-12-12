@@ -46,10 +46,14 @@ export async function readStrokePage(
   deadline = Infinity
 ): Promise<{ tokens: VisualSearchToken[]; placed: PlacedNumber[]; read: number }> {
   const shown: PdfPath[] = [];
+  const onLine = longLineFilter(paths);
   for (const q of paths) {
     if (!q.stroked || q.filled) continue;
     // Only strokes small enough to be letters are moved into the displayed page (the reader drops the rest anyway).
     if (Math.max(q.bbox[2] - q.bbox[0], q.bbox[3] - q.bbox[1]) > MAX_GLYPH_PT) continue;
+    // The short dash of a dash-dot axis line drawn through a mark is part of that line, not of the mark (AlUlyaan P4:
+    // the axis of column 3 crosses the «1» of a vertical «GB1», read «GBt»).
+    if (onLine(q)) continue;
     const pts = q.points.map(([x, y]) => frame.toView(x, y));
     const xs = pts.map((t) => t[0]), ys = pts.map((t) => t[1]);
     shown.push({ ...q, points: pts, bbox: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] });
@@ -195,4 +199,41 @@ export function strokeLabelTexts(tokens: VisualSearchToken[], frame: PageFrame):
     out.push({ str: t.text, transform: [(ux / len) * fs, (uy / len) * fs, vx, vy, p0[0], p0[1]], width: len, fromStrokes: true });
   }
   return out;
+}
+
+/**
+ * A short straight stroke lying on a long straight line of the page — same direction, within 0.4 pt of it, its end no
+ * more than 40 pt from the line's end — is a piece of that line (the dot of a dash-dot axis), not part of a letter.
+ */
+export function longLineFilter(paths: PdfPath[]): (q: PdfPath) => boolean {
+  type L = { ax: number; ay: number; ux: number; uy: number; len: number };
+  const CELL = 60;
+  const grid = new Map<string, L[]>();
+  for (const p of paths) {
+    if (!p.stroked || p.points.length !== 2) continue;
+    const [[ax, ay], [bx, by]] = p.points;
+    const len = Math.hypot(bx - ax, by - ay);
+    if (len <= MAX_GLYPH_PT) continue;
+    const l = { ax, ay, ux: (bx - ax) / len, uy: (by - ay) / len, len };
+    const x0 = Math.floor((Math.min(ax, bx) - 40) / CELL), x1 = Math.floor((Math.max(ax, bx) + 40) / CELL);
+    const y0 = Math.floor((Math.min(ay, by) - 40) / CELL), y1 = Math.floor((Math.max(ay, by) + 40) / CELL);
+    if ((x1 - x0 + 1) * (y1 - y0 + 1) > 900) continue; // a frame round the page is no axis
+    for (let i = x0; i <= x1; i++) for (let j = y0; j <= y1; j++) (grid.get(`${i},${j}`) || grid.set(`${i},${j}`, []).get(`${i},${j}`)!).push(l);
+  }
+  return (q) => {
+    if (q.points.length !== 2) return false;
+    const [[ax, ay], [bx, by]] = q.points;
+    const len = Math.hypot(bx - ax, by - ay);
+    if (!(len > 0.3)) return false;
+    const ux = (bx - ax) / len, uy = (by - ay) / len;
+    for (const l of grid.get(`${Math.floor(ax / CELL)},${Math.floor(ay / CELL)}`) || []) {
+      if (Math.abs(ux * l.uy - uy * l.ux) > 0.02) continue;
+      const off = (x: number, y: number) => Math.abs((x - l.ax) * -l.uy + (y - l.ay) * l.ux);
+      if (off(ax, ay) > 0.4 || off(bx, by) > 0.4) continue;
+      const t1 = (ax - l.ax) * l.ux + (ay - l.ay) * l.uy, t2 = (bx - l.ax) * l.ux + (by - l.ay) * l.uy;
+      const gap = Math.max(0, Math.min(t1, t2) - l.len, -Math.max(t1, t2));
+      if (gap <= 40) return true;
+    }
+    return false;
+  };
 }

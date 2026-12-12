@@ -71,3 +71,14 @@ console.log("stroke_marks_plan ok");
   assert.equal(f.marks.find((m) => m.mark === "F2")?.n, 2);
 }
 console.log("stroke_marks_plan 8.115 ok");
+
+// 8.119: the short dash of a dash-dot axis lying on the axis line is not a letter stroke; a letter beside it stays.
+{
+  const { longLineFilter } = await import("../src/utils/strokeOcr");
+  const axisDash = path([[0, 50], [30, 50]]), axisDot = path([[34, 50], [37, 50]]), letter = path([[35, 52], [35, 57]]);
+  const onLine = longLineFilter([axisDash, axisDot, letter]);
+  assert.equal(onLine(axisDot), true, "the dot on the axis line goes");
+  assert.equal(onLine(letter), false, "a stroke across it stays");
+  assert.equal(onLine(path([[34, 51], [37, 51]])), false, "a parallel stroke 1 pt off the line stays");
+}
+console.log("stroke_marks_plan 8.119 ok");

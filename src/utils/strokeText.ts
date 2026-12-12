@@ -138,6 +138,15 @@ export function joinWords(glyphs: { box: Box; text: string }[]): StrokeWord[] {
  * length on the same line, a few dash lengths away. Next to a mark it joined the word («|F2», AlUlyaan P3 A3) and the
  * mark was lost. A letter (I, l, |) does not repeat in line at that spacing. Dashes are left out before words are built.
  */
+/**
+ * The same dashes taken out stroke by stroke, before strokes are joined into characters: a dash that touches a letter
+ * would otherwise be joined to it («GB1» with an axis dash across the 1 read «GBt», AlUlyaan P4 column 3).
+ */
+export function dropDashStrokes(strokes: PdfPath[]): PdfPath[] {
+  const kept = new Set(dropDashes(strokes.map((p) => ({ box: p.bbox as Box, paths: [p], key: "" }))).map((g) => g.paths[0]));
+  return strokes.filter((p) => kept.has(p));
+}
+
 export function dropDashes(glyphs: StrokeGlyph[]): StrokeGlyph[] {
   const seg = (g: StrokeGlyph) => {
     if (g.paths.length !== 1 || g.paths[0].points.length !== 2) return null;
@@ -221,7 +230,7 @@ export async function readStrokeText(
   /** A second reader limited to mark characters (A–Z, 0–9, *, .): tried on short words the first reader was unsure of. */
   rereadMark?: ReadWordImage
 ): Promise<{ text: string; box: Box; height: number; copies: number }[]> {
-  const glyphs = dropDashes(dropHatch(groupGlyphs(textStrokes(paths))));
+  const glyphs = dropDashes(dropHatch(groupGlyphs(dropDashStrokes(textStrokes(paths)))));
   const words = joinWords(glyphs.map((g) => ({ box: g.box, text: "" })));
   const bySig = new Map<string, StrokeWord[]>();
   for (const w of words) {
@@ -276,7 +285,12 @@ export async function readStrokeText(
     if (s) return s;
     const [size, list = ""] = key.split("|");
     const cells = new Set(list.split(","));
-    const same = reps.find((r) => r.size === size && [...cells].filter((c) => r.cells.has(c)).length / new Set([...cells, ...r.cells]).size >= 0.9);
+    // The cells are measured on the glyph's own box, so one font at two sizes (a schedule's small «3» and a plan's large
+    // «3») gives the same cells: shapes of the same proportions (within 20%) are compared across sizes. The many sure
+    // readings of a plan then correct a schedule's lone misread (AlUlyaan P10: «GB3» read «GB5»).
+    const ratio = (sz: string) => { const [w, h] = sz.split("x").map(Number); return w / Math.max(h, 1); };
+    const near = (a: string, b: string) => a === b || Math.abs(ratio(a) / Math.max(ratio(b), 1e-6) - 1) <= 0.2;
+    const same = reps.find((r) => near(r.size, size) && [...cells].filter((c) => r.cells.has(c)).length / new Set([...cells, ...r.cells]).size >= 0.9);
     s = same ? same.key : key;
     if (!same) reps.push({ key, size, cells });
     shapeOf.set(key, s);

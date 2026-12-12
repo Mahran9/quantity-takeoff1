@@ -284,8 +284,11 @@ export default function App() {
   // Opening an item on its own sheet changes the sheet too: that item and its highlights stay.
   const focusedRef = useRef<TakeoffItem | null>(null);
   focusedRef.current = focusedItem;
+  /** A sheet opened to show marks the assistant named: its highlight is kept when the sheet changes to it. */
+  const keepHighlightRef = useRef<string | null>(null);
   useEffect(() => {
     if (focusedRef.current && focusedRef.current.sheetId === activeSheetId) return;
+    if (keepHighlightRef.current === activeSheetId) { keepHighlightRef.current = null; return; }
     setHighlightedTokens([]);
     setHighlightLabel("");
     setFocusedItem(null);
@@ -973,6 +976,20 @@ export default function App() {
   /** The assistant's actions, run only when the person presses the button it shows. */
   const handleAgentAction = (a: AgentAction): string => {
     if (a.kind === "export") return handleExportSheetQuantities(a.sheetId).message;
+    if (a.kind === "show") {
+      const sh = sheets.find((s) => s.id === a.sheetId);
+      if (!sh) return tr("اللوحة غير موجودة في المشروع.");
+      const tokens = getSheetVisualTokens(sh);
+      const exact = tokens.filter((x) => x.text.replace(/\s+/g, "").toUpperCase() === a.mark);
+      const matches = exact.length ? exact : searchSheetTokens(tokens, a.mark);
+      if (sh.id !== activeSheetId) { keepHighlightRef.current = sh.id; setActiveSheetId(sh.id); }
+      setFocusedItem(null);
+      setHighlightedTokens(matches);
+      setHighlightLabel(a.mark);
+      setAssistantOpen(false);
+      setTab("viewer");
+      return tr("عُرضت {0} علامة «{1}» على اللوحة {2}.", [matches.length, a.mark, sh.code]);
+    }
     if (a.kind === "price") {
       const r = applyBook(takeoffItems, priceBook, "empty");
       if (!r.changed) return tr("لا بنود جديدة تأخذ سعراً من قائمة الأسعار.");

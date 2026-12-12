@@ -34,7 +34,9 @@ export type AgentAction =
   | { kind: "price"; count: number }
   | { kind: "approve"; ids: string[]; count: number }
   /** A steel weight from the steel agent's calculator, added as a takeoff line in tons. */
-  | { kind: "steel"; description: string; tons: number; formula: string; count: 1 };
+  | { kind: "steel"; description: string; tons: number; formula: string; count: 1 }
+  /** Show a mark on the sheet where it is drawn (opens the viewer and highlights every copy). Changes nothing. */
+  | { kind: "show"; sheetId: string; sheetCode: string; mark: string; count: number };
 
 export interface ToolResult {
   tool: ToolId;
@@ -228,8 +230,15 @@ export function modelQuestion(question: string, st: AgentState): ToolResult | nu
   const asks = /(اين|وين|كم عدد|كم طول|كم قاعده|كم عمود|كم ميده|عدد|طول|محاور|محور|شبكه|المبني|النموذج|عناصر|ما اللوحات|اللوحات|مساحه|مساحات|مسطح|مسطحات|منسوب|مناسيب|كم دور|غرف|غرفه)|where|how many|how long|grid|axes|building|model|which sheets|\barea|floors?\b|rooms?\b/.test(q)
     || /(?<![\w])[a-z]{1,3}\d{1,3}\*?(?![\w*])/i.test(question);
   if (!asks) return null;
-  const answer = answerFromModel(question, buildModel(st.project.sheets, st.project.items));
-  return answer ? { tool: "model", text: answer } : null;
+  const model = buildModel(st.project.sheets, st.project.items);
+  const answer = answerFromModel(question, model);
+  if (!answer) return null;
+  // A mark named in the question: offer to show it where it is drawn.
+  const mark = /(?<![\w])([a-z]{1,3}\d{1,3}\*?)(?![\w*])/i.exec(question)?.[1]?.toUpperCase();
+  const m = mark ? model.marks.find((x) => x.mark === mark) : undefined;
+  const sheet = m?.plans.length ? st.project.sheets.find((s) => s.id === m.plans[0]) : undefined;
+  const count = sheet ? (sheet.visualTokens || []).filter((x) => x.text.replace(/\s+/g, "").toUpperCase() === m!.mark).length : 0;
+  return { tool: "model", text: answer, ...(sheet && count ? { action: { kind: "show" as const, sheetId: sheet.id, sheetCode: sheet.code, mark: m!.mark, count } } : {}) };
 }
 
 /** A question that one tool answers exactly, routed to it; null leaves it to the model. */

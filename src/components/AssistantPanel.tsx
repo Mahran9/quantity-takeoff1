@@ -342,6 +342,11 @@ const Bubble: React.FC<{ m: Msg; onConfirm: () => void; canAct: boolean; pending
     {m.action && canAct && (
       m.done
         ? <div className="mt-2 flex items-center gap-1 text-[12.5px] font-bold text-teal-800"><CheckCircle2 className="h-4 w-4" />{t("تم")}</div>
+        : m.action.kind === "show"
+          // Showing a mark changes nothing: one press.
+          ? <button onClick={onConfirm} className="qto-cta mt-2 flex h-10 w-full items-center justify-center gap-1.5 rounded-xl text-[13px]">
+              {t("اعرض {0} على المخطط ({1}، {2} موضع)", [m.action.mark, m.action.sheetCode, m.action.count])}
+            </button>
         : !asking
           ? <button onClick={() => setAsking(true)} className="mt-2 flex h-10 w-full items-center justify-center rounded-xl border border-teal-600 text-[13px] font-bold text-teal-800">
               {m.action.kind === "export" ? t("ترحيل {0} بند إلى جدول الحصر", [m.action.count]) : m.action.kind === "price" ? t("تسعير {0} بند من قائمة الأسعار", [m.action.count]) : m.action.kind === "steel" ? t("أضف {0} طن إلى الحصر", [m.action.tons]) : t("اعتماد {0} بند", [m.action.count])}…

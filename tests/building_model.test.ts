@@ -103,3 +103,14 @@ console.log("building_model 8.124 ok");
   assert.deepEqual(mm.roomAreas.map((a) => a.name), ["MAJLIS"], "stage points are brought to the page image before the test");
 }
 console.log("building_model 8.124b ok");
+
+// 8.125: an answer about a mark offers to show it on the sheet where it is drawn.
+{
+  const { modelQuestion } = await import("../src/utils/agentTools");
+  const st: any = { project: { metadata: { taxRate: 15, currencySymbol: "ر.س" }, sheets: [{ ...sheets[1], visualTokens: [...sheets[1].visualTokens, tok("GB1", 0.6, 0.6)] }, sheets[2]], items } };
+  const r = modelQuestion("أين GB1؟", st)!;
+  assert.match(r.text, /GB1/);
+  assert.deepEqual(r.action, { kind: "show", sheetId: "s2", sheetCode: "P2", mark: "GB1", count: 2 });
+  assert.equal(modelQuestion("كم عدد القواعد؟", st)!.action, undefined, "no mark named: nothing to show");
+}
+console.log("building_model 8.125 ok");

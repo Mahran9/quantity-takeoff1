@@ -36,7 +36,7 @@ export interface ModelSheet { id: string; code: string; kind: SheetKind; title?:
 export interface ModelRoom { name: string; type: RoomType; count: number; sheetId: string; /** Where each copy of the name is written on the sheet (0–1 of the sheet image). */ at?: { x: number; y: number }[] }
 
 /** A room's floor area measured by the person in the viewer (an area drawn around it), linked to the room it encloses. */
-export interface ModelRoomArea { sheetId: string; name: string; type: RoomType; area: number; pinId: string }
+export interface ModelRoomArea { sheetId: string; name: string; type: RoomType; area: number; pinId: string; /** The outline's length in metres, at the area's own scale. */ perimeter: number }
 export type RoomType = "bedroom" | "living" | "majlis" | "dining" | "kitchen" | "bath" | "store" | "laundry" | "maid" | "driver" | "entrance" | "corridor" | "stair" | "office" | "other";
 
 export interface BuildingModel {
@@ -125,8 +125,13 @@ function roomAreasOf(s: BlueprintSheet, rooms: ModelRoom[]): ModelRoomArea[] {
     const pick = named ? hits.filter((r) => r.type === named) : hits;
     // Exactly one room name inside: two copies of «TOILET» inside one area are two toilets, not one big one.
     const room = pick.length === 1 ? pick[0] : null;
-    if (room) out.push({ sheetId: s.id, name: room.name, type: room.type, area: p.calculatedValue, pinId: p.id });
-    else if (named && !hits.length) out.push({ sheetId: s.id, name: (p.label || "").trim().toUpperCase(), type: named, area: p.calculatedValue, pinId: p.id });
+    // The perimeter at the measurement's own scale: metres per stage pixel = √(area m² ÷ area px²).
+    const px = p.points.map((q) => ({ x: q.x * 1000, y: q.y * 700 }));
+    let a2 = 0, len = 0;
+    for (let i = 0; i < px.length; i++) { const a = px[i], b = px[(i + 1) % px.length]; a2 += a.x * b.y - b.x * a.y; len += Math.hypot(b.x - a.x, b.y - a.y); }
+    const perimeter = Math.abs(a2) > 0 ? Math.round(len * Math.sqrt(p.calculatedValue / (Math.abs(a2) / 2)) * 100) / 100 : 0;
+    if (room) out.push({ sheetId: s.id, name: room.name, type: room.type, area: p.calculatedValue, pinId: p.id, perimeter });
+    else if (named && !hits.length) out.push({ sheetId: s.id, name: (p.label || "").trim().toUpperCase(), type: named, area: p.calculatedValue, pinId: p.id, perimeter });
   }
   return out;
 }
@@ -453,6 +458,53 @@ export function areaLines(model: BuildingModel, type?: RoomType): string[] {
   ];
 }
 
+/** A finishing quantity worked out from the measured rooms of one plan. */
+export interface FinishLine { sheetId: string; sheetCode: string; work: "floor" | "ceiling" | "wallPaint" | "wallWet"; floorName?: string; quantity: number; unit: "م²"; rooms: number; formula: string }
+
+const WET: RoomType[] = ["bath", "kitchen", "laundry"];
+const FINISH_NAME: Record<FinishLine["work"], () => string> = {
+  floor: () => t("أرضيات"), ceiling: () => t("أسقف (دهان أو جبس)"), wallPaint: () => t("دهان جدران"), wallWet: () => t("جدران المناطق الرطبة (بلاط عادة)"),
+};
+export const finishName = (w: FinishLine["work"]) => FINISH_NAME[w]();
+
+/**
+ * Floors, ceilings and walls from the rooms measured in the viewer. Floors and ceilings are the rooms' areas; walls are
+ * the perimeter × the height from this floor's level to the next one written on the drawings (gross: doors and windows
+ * not deducted). A plan whose floor height is not known gets no wall line, rather than an assumed height.
+ */
+export function finishLines(model: BuildingModel): { lines: FinishLine[]; noHeight: string[] } {
+  const lines: FinishLine[] = [];
+  const noHeight: string[] = [];
+  for (const id of [...new Set(model.roomAreas.map((a) => a.sheetId))]) {
+    const s = model.sheets.find((x) => x.id === id);
+    const code = s?.code || id;
+    const list = model.roomAreas.filter((a) => a.sheetId === id);
+    const area = Math.round(list.reduce((x, a) => x + a.area, 0) * 100) / 100;
+    lines.push({ sheetId: id, sheetCode: code, floorName: s?.floorName, work: "floor", quantity: area, unit: "م²", rooms: list.length, formula: t("مجموع مساحات {0} غرفة مقاسة", [list.length]) });
+    lines.push({ sheetId: id, sheetCode: code, floorName: s?.floorName, work: "ceiling", quantity: area, unit: "م²", rooms: list.length, formula: t("مجموع مساحات {0} غرفة مقاسة", [list.length]) });
+    const i = s?.level != null ? model.floors.findIndex((f) => Math.abs(f.level - s.level!) < 0.01) : -1;
+    const h = i >= 0 && model.floors[i + 1] ? Math.round((model.floors[i + 1].level - model.floors[i].level) * 100) / 100 : 0;
+    if (!h) { noHeight.push(code); continue; }
+    for (const [work, part] of [["wallPaint", list.filter((a) => !WET.includes(a.type))], ["wallWet", list.filter((a) => WET.includes(a.type))]] as const) {
+      const per = part.reduce((x, a) => x + a.perimeter, 0);
+      if (part.length && per > 0) lines.push({ sheetId: id, sheetCode: code, floorName: s?.floorName, work, quantity: Math.round(per * h * 100) / 100, unit: "م²", rooms: part.length, formula: t("محيط {0} م × ارتفاع الدور {1} م (إجمالي قبل خصم الفتحات)", [n2(per), h]) });
+    }
+  }
+  return { lines, noHeight };
+}
+
+/** The finishing quantities in a few lines, with what is not covered. */
+export function finishAnswer(model: BuildingModel): string {
+  const { lines, noHeight } = finishLines(model);
+  if (!lines.length) return areaLines(model).concat(t("التشطيبات تُحسب من مساحات الغرف المقاسة: قِس الغرف أولاً.")).join("\n");
+  const out = lines.map((l) => t("{0} — {1}: {2} م² ({3})", [l.sheetCode, finishName(l.work), n2(l.quantity), l.formula]));
+  if (noHeight.length) out.push(t("لم تُحسب الجدران في {0}: ارتفاع الدور غير مقروء من المناسيب.", [noHeight.join(t("، "))]));
+  const left = model.rooms.reduce((a, r) => a + r.count, 0) - model.roomAreas.length;
+  if (left > 0) out.push(t("الكميات تشمل الغرف المقاسة فقط؛ بقي {0} غرفة بلا مساحة.", [left]));
+  out.push(t("الجدران إجمالية قبل خصم الأبواب والنوافذ؛ راجعها قبل الاعتماد."));
+  return out.join("\n");
+}
+
 /**
  * A question about the building answered from the model: which element it names (footings, beams …), the sheets, the
  * grid, or where a mark (GB2, F1 …) is drawn and where its size is written. Null when it names none of these.
@@ -474,6 +526,7 @@ export function answerFromModel(question: string, model: BuildingModel): string 
   // «دور» as a word (a floor), not inside «دوره مياه» (a toilet).
   if (/(^|\s)(منسوب|مناسيب|المناسيب|دور|ادوار|الادوار|طابق|طوابق|ارتفاع)(\s|$)|level|floor|storey|story|height/.test(q) && !ROOM_TYPES.some((x) => x.re.test(q)) && !/(غرف|غرفه)|room/.test(q))
     return model.floors.length ? floorLines(model).join("\n") : t("لم تُقرأ مناسيب من اللوحات.");
+  if (/(تشطيب|تشطيبات|ارضيات|بلاط|دهان|دهانات|اسقف|سقف|لياسه|بياض)|finish|tiles?\b|paint|ceiling|flooring/.test(q)) return finishAnswer(model);
   const room = ROOM_TYPES.find((x) => x.re.test(q))?.type;
   if (/(مساحه|مساحات|مسطح|مسطحات)|\barea|floor area/.test(q) && (room || /(غرف|غرفه|ارضيات|الارضيات)|rooms?\b|floors?\b/.test(q))) return areaLines(model, room).join("\n");
   if (room || /(غرف|غرفه)|rooms?\b/.test(q)) {

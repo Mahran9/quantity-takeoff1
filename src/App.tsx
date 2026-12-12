@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { finishName } from "./engine/buildingModel";
 import { DraftingCompass, FolderOpen } from "lucide-react";
 import { hasFile } from "./utils/viewerSheet";
 import { exportMessage, isPinExported, pinToItem, planSheetExport, type SheetExportPlan } from "./utils/drawingTakeoff";
@@ -976,6 +977,28 @@ export default function App() {
   /** The assistant's actions, run only when the person presses the button it shows. */
   const handleAgentAction = (a: AgentAction): string => {
     if (a.kind === "export") return handleExportSheetQuantities(a.sheetId).message;
+    if (a.kind === "finishes") {
+      const CAT = { floor: "أعمال الأرضيات والرخام والبورسلين", ceiling: "أعمال الدهانات والديكورات", wallPaint: "أعمال الدهانات والديكورات", wallWet: "أعمال الأرضيات والرخام والبورسلين" } as const;
+      const now = new Date().toISOString();
+      const fresh: TakeoffItem[] = a.lines.flatMap((l, i) => {
+        const sh = sheets.find((s) => s.id === l.sheetId);
+        if (!sh) return [];
+        const item: TakeoffItem = {
+          id: `item-fin-${Date.now()}-${i}`, sheetId: sh.id, sheetCode: sh.code, sheetTitle: sh.title,
+          itemCode: `FIN-${String(takeoffItems.filter((x) => x.id.startsWith("item-fin-")).length + i + 1).padStart(2, "0")}`,
+          description: `${finishName(l.work)} — ${l.floorName || sh.code}`, category: CAT[l.work], dimensionType: "area", location: sh.title, count: 1,
+          quantity: l.quantity, unit: "م²", unitPrice: 0, totalPrice: 0, formula: l.formula,
+          extractionSource: "manual_input", reviewStatus: "needs_review", sourceEvidence: tr("من مساحات الغرف المقاسة في العارض ({0} غرفة)", [l.rooms]),
+          auditLog: [{ timestamp: now, action: tr("إنشاء البند"), newQty: l.quantity, status: "needs_review" }],
+        };
+        return [item];
+      });
+      if (!fresh.length) return tr("اللوحة غير موجودة في المشروع.");
+      pushUndoSnapshot();
+      void appendAuditEvents(fresh.map((it) => createdEvent(activeProject.id, it, "item.created")));
+      updateActiveProject((p) => ({ ...p, takeoffItems: [...fresh, ...p.takeoffItems] }));
+      return tr("أُضيف {0} بند تشطيب إلى الحصر بحالة «يحتاج مراجعة». يمكنك التراجع من زر التراجع.", [fresh.length]);
+    }
     if (a.kind === "show") {
       const sh = sheets.find((s) => s.id === a.sheetId);
       if (!sh) return tr("اللوحة غير موجودة في المشروع.");

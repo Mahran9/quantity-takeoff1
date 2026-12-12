@@ -114,3 +114,29 @@ console.log("building_model 8.124b ok");
   assert.equal(modelQuestion("كم عدد القواعد؟", st)!.action, undefined, "no mark named: nothing to show");
 }
 console.log("building_model 8.125 ok");
+
+// 8.126: floors, ceilings and walls from the measured rooms; walls use the height to the next floor.
+{
+  const { finishLines, answerFromModel: ask } = await import("../src/engine/buildingModel");
+  const { modelQuestion } = await import("../src/utils/agentTools");
+  const box = (x: number, y: number, wPx: number, hPx: number) => [{ x, y }, { x: x + wPx / 1000, y }, { x: x + wPx / 1000, y: y + hPx / 700 }, { x, y: y + hPx / 700 }];
+  const area = (id: string, pts: any, a: number) => ({ id, sheetId: "gf", type: "area", label: "", color: "#000", points: pts, calculatedValue: a, unit: "م²" });
+  const gf: any = { id: "gf", code: "A01", title: "GROUND FLOOR PLAN", visualTokens: [tok("GROUND FLOOR PLAN", 0.1, 0.95), tok("±0.00", 0.5, 0.9),
+    tok("MAJLIS", 0.2, 0.2), tok("Toilet", 0.65, 0.2), tok("Kitchen", 0.8, 0.7)],
+    measurementPins: [area("m", box(0.1, 0.1, 200, 200), 16), area("t", box(0.6, 0.1, 100, 100), 4)] };
+  const ff: any = { id: "ff", code: "A02", title: "FIRST FLOOR PLAN", visualTokens: [tok("FIRST FLOOR PLAN", 0.1, 0.95), tok("+3.50", 0.5, 0.9), tok("BEDROOM", 0.3, 0.3), tok("BEDROOM", 0.6, 0.6), tok("Toilet", 0.8, 0.8)] };
+  const mm = buildModel([gf, ff], []);
+  assert.deepEqual(mm.roomAreas.map((a) => [a.name, a.perimeter]), [["MAJLIS", 16], ["TOILET", 8]]);
+  const { lines, noHeight } = finishLines(mm);
+  assert.deepEqual(lines.map((l) => [l.work, l.quantity]), [["floor", 20], ["ceiling", 20], ["wallPaint", 56], ["wallWet", 28]]);
+  assert.deepEqual(noHeight, []);
+  const r = modelQuestion("كم كمية الدهانات والأرضيات؟", { project: { metadata: { taxRate: 15, currencySymbol: "ر.س" }, sheets: [gf, ff], items: [] } } as any)!;
+  assert.match(r.text, /قبل خصم الأبواب/);
+  assert.match(r.text, /بقي 4 غرفة/);
+  assert.equal((r.action as any).kind, "finishes");
+  // The top floor has no floor above it: its walls are not guessed.
+  const top = buildModel([{ ...ff, measurementPins: [{ ...area("b", box(0.2, 0.2, 200, 200), 16), sheetId: "ff" }] }, gf], []);
+  assert.deepEqual(finishLines(top).noHeight, ["A02"]);
+  assert.match(ask("ما كميات التشطيبات؟", top)!, /لم تُحسب الجدران في A02/);
+}
+console.log("building_model 8.126 ok");

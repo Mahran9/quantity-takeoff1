@@ -13,7 +13,7 @@ import { planSheetExport, unitAdvice } from "./drawingTakeoff";
 import { applyBook, isLaborItem, type PriceBook } from "./priceBook";
 import { staleScale } from "./sheetScale";
 import { auditTakeoff, type AuditFocus, type TakeoffAudit } from "./takeoffAudit";
-import { answerFromModel, buildModel, modelSummary } from "../engine/buildingModel";
+import { answerFromModel, buildModel, finishLines, modelSummary, type FinishLine } from "../engine/buildingModel";
 
 export interface AgentState {
   project: AssistantProject;
@@ -36,7 +36,9 @@ export type AgentAction =
   /** A steel weight from the steel agent's calculator, added as a takeoff line in tons. */
   | { kind: "steel"; description: string; tons: number; formula: string; count: 1 }
   /** Show a mark on the sheet where it is drawn (opens the viewer and highlights every copy). Changes nothing. */
-  | { kind: "show"; sheetId: string; sheetCode: string; mark: string; count: number };
+  | { kind: "show"; sheetId: string; sheetCode: string; mark: string; count: number }
+  /** Floors, ceilings and walls from the measured rooms, added as takeoff lines to review. */
+  | { kind: "finishes"; lines: FinishLine[]; count: number };
 
 export interface ToolResult {
   tool: ToolId;
@@ -227,12 +229,16 @@ export function modelTool(st: AgentState, question?: string): ToolResult {
 /** A question about the building itself — where a mark is, how many of an element, how long, the grid, the sheets. */
 export function modelQuestion(question: string, st: AgentState): ToolResult | null {
   const q = foldText(question);
-  const asks = /(اين|وين|كم عدد|كم طول|كم قاعده|كم عمود|كم ميده|عدد|طول|محاور|محور|شبكه|المبني|النموذج|عناصر|ما اللوحات|اللوحات|مساحه|مساحات|مسطح|مسطحات|منسوب|مناسيب|كم دور|غرف|غرفه)|where|how many|how long|grid|axes|building|model|which sheets|\barea|floors?\b|rooms?\b/.test(q)
+  const asks = /(اين|وين|كم عدد|كم طول|كم قاعده|كم عمود|كم ميده|عدد|طول|محاور|محور|شبكه|المبني|النموذج|عناصر|ما اللوحات|اللوحات|مساحه|مساحات|مسطح|مسطحات|منسوب|مناسيب|كم دور|غرف|غرفه|تشطيب|تشطيبات|ارضيات|بلاط|دهان|دهانات|اسقف)|finish|paint|ceiling|tiles?\b|where|how many|how long|grid|axes|building|model|which sheets|\barea|floors?\b|rooms?\b/.test(q)
     || /(?<![\w])[a-z]{1,3}\d{1,3}\*?(?![\w*])/i.test(question);
   if (!asks) return null;
   const model = buildModel(st.project.sheets, st.project.items);
   const answer = answerFromModel(question, model);
   if (!answer) return null;
+  if (/(تشطيب|تشطيبات|ارضيات|بلاط|دهان|دهانات|اسقف|سقف|لياسه|بياض)|finish|tiles?\b|paint|ceiling|flooring/.test(q)) {
+    const lines = finishLines(model).lines;
+    return { tool: "model", text: answer, ...(lines.length ? { action: { kind: "finishes" as const, lines, count: lines.length } } : {}) };
+  }
   // A mark named in the question: offer to show it where it is drawn.
   const mark = /(?<![\w])([a-z]{1,3}\d{1,3}\*?)(?![\w*])/i.exec(question)?.[1]?.toUpperCase();
   const m = mark ? model.marks.find((x) => x.mark === mark) : undefined;

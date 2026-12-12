@@ -44,7 +44,7 @@ export function sectionKey(raw: string): string | null {
   return null;
 }
 
-interface Seg { ax: number; ay: number; bx: number; by: number; len: number; ux: number; uy: number; key: string; closed?: boolean; w?: number }
+interface Seg { ax: number; ay: number; bx: number; by: number; len: number; ux: number; uy: number; key: string; closed?: boolean; w?: number; axis?: boolean }
 
 export function findLabelledMembers(
   paths: PdfPath[],
@@ -66,6 +66,8 @@ export function findLabelledMembers(
     if ((x1 - x0 + 1) * (y1 - y0 + 1) > 400) return; // page-spanning frame lines are not members
     for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) (grid.get(`${x},${y}`) || grid.set(`${x},${y}`, []).get(`${x},${y}`)!).push(s);
   };
+  // Short pieces (the dots of dash-dot axis lines), kept to tell an axis from a beam edge.
+  const tiny: { ax: number; ay: number; bx: number; by: number }[] = [];
   for (const p of paths) {
     // Members are drawn as strokes or as thin filled outlines (one per side); dashed lines are grids and hidden edges.
     if (p.isDashed || (!p.stroked && !p.filled)) continue;
@@ -78,10 +80,44 @@ export function findLabelledMembers(
     for (let i = 1; i < n; i++) {
       const [ax, ay] = p.points[i - 1], [bx, by] = p.points[i % p.points.length];
       const len = Math.hypot(bx - ax, by - ay);
-      if (len < 4) continue;
+      if (len < 4) { if (opts.extendCollinear && len >= 0.3) tiny.push({ ax, ay, bx, by }); continue; }
       const k = [ax, ay, bx, by].map((v) => v.toFixed(1));
       const key = ax < bx || (ax === bx && ay <= by) ? k.join(",") : [k[2], k[3], k[0], k[1]].join(",");
       put({ ax, ay, bx, by, len, ux: (bx - ax) / len, uy: (by - ay) / len, key, closed: p.closed || p.isRect, w: p.lineWidth });
+    }
+  }
+
+  // Beam mode: a line with a short dot in line just past either end is a piece of a dash-dot axis line, never a beam edge,
+  // however close the next axis is (Rawafid P11: axes 0.90 m apart, 8 pt on paper, were taken for a beam's two edges).
+  if (opts.extendCollinear && tiny.length) {
+    const T = 20, tg = new Map<string, typeof tiny>();
+    for (const q of tiny) { const k = `${Math.floor((q.ax + q.bx) / 2 / T)},${Math.floor((q.ay + q.by) / 2 / T)}`; (tg.get(k) || tg.set(k, []).get(k)!).push(q); }
+    const seen = new Set<Seg>();
+    for (const list of grid.values()) for (const s of list) {
+      if (seen.has(s)) continue;
+      seen.add(s);
+      const onLine = (x: number, y: number) => Math.abs((x - s.ax) * -s.uy + (y - s.ay) * s.ux) < 0.3;
+      const along = (x: number, y: number) => (x - s.ax) * s.ux + (y - s.ay) * s.uy;
+      for (const [ex, ey] of [[s.ax, s.ay], [s.bx, s.by]]) {
+        if (s.axis) break;
+        for (let i = Math.floor(ex / T) - 1; i <= Math.floor(ex / T) + 1 && !s.axis; i++) for (let j = Math.floor(ey / T) - 1; j <= Math.floor(ey / T) + 1 && !s.axis; j++)
+          for (const q of tg.get(`${i},${j}`) || []) {
+            if (!onLine(q.ax, q.ay) || !onLine(q.bx, q.by)) continue;
+            const t1 = along(q.ax, q.ay), t2 = along(q.bx, q.by);
+            const lo = Math.min(t1, t2), hi = Math.max(t1, t2);
+            if (hi - lo > 3) continue;
+            // dash · gap · dot · gap · dash: a clear gap on both sides of the dot and the next dash in line after it. The side
+            // of a column square on a beam line touches the line (no gap) and is not a dot.
+            const before = hi <= -0.4 && hi >= -4, after = lo >= s.len + 0.4 && lo <= s.len + 4;
+            if (!before && !after) continue;
+            const from = before ? lo : hi; // the far side of the dot
+            const next = [...grid.values()].some((l2) => l2.some((o) => o !== s && Math.abs(o.ux * s.uy - o.uy * s.ux) < 0.01 && onLine(o.ax, o.ay) && onLine(o.bx, o.by) && (() => {
+              const u1 = along(o.ax, o.ay), u2 = along(o.bx, o.by);
+              return before ? Math.max(u1, u2) <= from - 0.4 && Math.max(u1, u2) >= from - 4 : Math.min(u1, u2) >= from + 0.4 && Math.min(u1, u2) <= from + 4;
+            })()));
+            if (next) { s.axis = true; break; }
+          }
+      }
     }
   }
 
@@ -105,6 +141,7 @@ export function findLabelledMembers(
     const gx0 = Math.floor((cx - reach) / CELL), gx1 = Math.floor((cx + reach) / CELL);
     const gy0 = Math.floor((cy - reach) / CELL), gy1 = Math.floor((cy + reach) / CELL);
     for (let gx = gx0; gx <= gx1; gx++) for (let gy = gy0; gy <= gy1; gy++) for (const s of grid.get(`${gx},${gy}`) || []) {
+      if (s.axis) continue; // a dash-dot axis line
       if (Math.abs(s.ux * uy - s.uy * ux) > 0.12) continue; // not parallel to the text
       if (s.len < 0.8 * w) continue; // a member is longer than its own label
       const px = cx - s.ax, py = cy - s.ay;
@@ -280,7 +317,7 @@ function hasPartner(grid: Map<string, Seg[]>, s: Seg): boolean {
   let along = 0;
   for (let gx = x0; gx <= x1; gx++) for (let gy = y0; gy <= y1; gy++) for (const t of grid.get(`${gx},${gy}`) || []) {
     // a beam's two edges are drawn with one pen: a grid dash lying on a beam edge is not that beam
-    if (t === s || Math.abs(t.ux * s.uy - t.uy * s.ux) > 0.01 || Math.abs((t.w ?? 0) - (s.w ?? 0)) > 0.02) continue;
+    if (t === s || t.axis || Math.abs(t.ux * s.uy - t.uy * s.ux) > 0.01 || Math.abs((t.w ?? 0) - (s.w ?? 0)) > 0.02) continue;
     const off = Math.abs((t.ax - s.ax) * -s.uy + (t.ay - s.ay) * s.ux);
     if (off < 0.8 || off > 9) continue; // 0.20–0.30 m beams at 1:90–1:100 are 6–9 pt wide
     const p = (t.ax - s.ax) * s.ux + (t.ay - s.ay) * s.uy, q = (t.bx - s.ax) * s.ux + (t.by - s.ay) * s.uy;
@@ -302,7 +339,7 @@ function extendAlongLines(grid: Map<string, Seg[]>, out: Map<string, { segs: Map
   const byKey = new Map<string, Seg>();
   for (const list of grid.values()) for (const s of list) byKey.set(s.key, s);
   for (const [mark, r] of out) for (const k of r.segs.keys()) owner.set(k, mark);
-  const all = [...byKey.values()].filter((s) => !s.closed);
+  const all = [...byKey.values()].filter((s) => !s.closed && !s.axis);
   const median = (v: number[]) => { const s = [...v].sort((a, b) => a - b); return s[Math.floor(s.length / 2)] || 0; };
   // Each mark's own pen: the stroke width carrying most of its labelled length (a label written over the dashed grid
   // line also finds a grid dash; those thin pieces neither seed nor join the extension).

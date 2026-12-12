@@ -20,3 +20,25 @@ assert.ok(Math.abs(len("GB1") - 100) < 1, `GB1 takes 0–100: ${len("GB1")}`);
 assert.ok(Math.abs(len("GB2") - 200) < 1, `GB2 takes 100–300: ${len("GB2")}`);
 assert.ok(Math.abs(len("GB1") + len("GB2") - 300) < 1, "the edge is counted once in all");
 console.log("beam_shared_edge ok");
+
+// 8.120: two dash-dot axis lines 8 pt apart (axes 0.90 m apart) are not a beam's two edges.
+{
+  const axis = (y: number): PdfPath[] => {
+    const out: PdfPath[] = [];
+    for (let x = 0; x < 300; x += 11) { out.push(line([[x, y], [x + 7, y]])); out.push(line([[x + 8, y], [x + 9.2, y]])); }
+    return out;
+  };
+  const got = findLabelledMembers([...axis(100), ...axis(108)], [label("GB3", 150)] as any, rcBeamKey, { extendCollinear: true });
+  assert.ok(!got.some((m) => m.lengthPt > 0), "a label between two axis lines measures nothing");
+}
+// 8.120: an Arabic beam schedule (جدول … العرض … العمق, stretched with filler letters) gives the sections.
+{
+  const { tableBeamSections } = await import("../src/engine/rcBeams");
+  const tok = (text: string, x: number, y: number) => ({ id: text + x + y, text, x, y, w: 0.02, h: 0.015, source: "ocr_text" as const });
+  const sheet: any = { visualTokens: [tok("جѧѧدول تسليح الميدات", 0.5, 0.80), tok("العѧѧرض", 0.42, 0.85), tok("العمѧѧق", 0.45, 0.85),
+    tok("GB1", 0.39, 0.88), tok("0.20", 0.424, 0.88), tok("0.60", 0.455, 0.88), tok("GW1", 0.39, 0.96), tok("0.20", 0.424, 0.96), tok("0.40", 0.455, 0.96)] };
+  const s = tableBeamSections(sheet);
+  assert.deepEqual(s.GB1, { b: 0.2, h: 0.6 });
+  assert.deepEqual(s.GW1, { b: 0.2, h: 0.4 });
+}
+console.log("beam_shared_edge 8.120 ok");

@@ -41,20 +41,31 @@ export function writtenBeamSections(sheets: BlueprintSheet[]): Record<string, { 
 export function tableBeamSections(sheet: BlueprintSheet): Record<string, { b: number; h: number }> {
   const toks = (sheet.visualTokens || []).filter((t) => t.source === "pdf_text" || t.source === "ocr_text");
   const out: Record<string, { b: number; h: number }> = {};
-  // A schedule sheet: a SCHEDULE title and both WIDTH and DEPTH headings (a plan's «SECTION B-B» is not one).
-  const has = (re: RegExp) => toks.some((t) => re.test(t.text.trim()));
-  if (!has(/SCHEDULE/i) || !has(/^WIDTH$/i) || !has(/^DEPTH$/i)) return out;
+  // A schedule sheet: a SCHEDULE title and both WIDTH and DEPTH headings (a plan's «SECTION B-B» is not one), or the same
+  // in Arabic — «جدول», «العرض», «العمق» — read right to left (Rawafid P11). PDFs stretch Arabic words with filler letters
+  // (ـ, ѧ): they are taken out before matching.
+  const plain = (s: string) => s.replace(/[\u0640\u0467]/g, "").replace(/\s+/g, " ").trim();
+  const has = (re: RegExp) => toks.some((t) => re.test(plain(t.text)));
+  const english = has(/SCHEDULE/i) && has(/^WIDTH$/i) && has(/^DEPTH$/i);
+  const arabic = !english && has(/جدول/) && has(/^العرض$/) && has(/^العمق$/);
+  if (!english && !arabic) return out;
   const MARK = /^(SF|GB|TB|GW|SB)\s?(\d{1,2})$/;
   const marks = toks.filter((t) => MARK.test(t.text.trim().toUpperCase()));
   const cy = (t: { y: number; h: number }) => t.y + t.h / 2;
   for (const m of marks) {
     const key = m.text.trim().toUpperCase().replace(/\s+/g, "");
     const rowTol = Math.max(0.004, m.h * 0.6);
-    const row = toks
-      .filter((t) => t !== m && Math.abs(cy(t) - cy(m)) < rowTol && t.x > m.x && t.x - m.x < 0.12)
-      .sort((a, b) => a.x - b.x);
-    const nextMark = row.findIndex((t) => MARK.test(t.text.trim().toUpperCase()));
-    const cells = (nextMark >= 0 ? row.slice(0, nextMark) : row).filter((t) => /^\d+(?:\.\d+)?$/.test(t.text.trim())).slice(0, 2).map((t) => +t.text.trim());
+    // Width then depth follow the mark in the table's reading direction: to its right (also in Arabic tables drawn left to
+    // right, Rawafid P11), else to its left (a table drawn right to left). A row stops at the next mark.
+    const side = (right: boolean) => {
+      const row = toks
+        .filter((t) => t !== m && Math.abs(cy(t) - cy(m)) < rowTol && (right ? t.x > m.x && t.x - m.x < 0.12 : t.x < m.x && m.x - t.x < 0.12))
+        .sort((a, b) => (right ? a.x - b.x : b.x - a.x));
+      const nextMark = row.findIndex((t) => MARK.test(t.text.trim().toUpperCase()));
+      return (nextMark >= 0 ? row.slice(0, nextMark) : row).filter((t) => /^\d+(?:\.\d+)?$/.test(t.text.trim())).slice(0, 2).map((t) => +t.text.trim());
+    };
+    let cells = side(true);
+    if (cells.length < 2 && arabic) cells = side(false);
     if (cells.length < 2) continue;
     const v = cells.map((x) => (x >= 10 ? x / 100 : x));
     if (v.some((x) => !(x >= 0.1 && x <= 2))) continue;

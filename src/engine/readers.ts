@@ -4,6 +4,7 @@ import { LabelledQty } from "../utils/ocrLabels";
 import { Candidate } from "./candidate";
 import { readCadMembers } from "./cadMembers";
 import { readCadWalls } from "./walls";
+import { cadViews } from "./cadViews";
 import { measureGroup, ptToMetres, suggestRole } from "../utils/pdfPlan";
 import { pdfScaleDenominator } from "../utils/sheetScale";
 import { t, isEn } from "../i18n";
@@ -22,13 +23,15 @@ export function readCad(sheet: BlueprintSheet, a: CadAssumptions = {}): Candidat
   if (!dxf) return [];
   const members = readCadMembers(dxf, { storeyHeight: a.storeyHeight, slabThickness: a.slabThickness });
   const memberLayers = new Set(members.flatMap((m) => (m.layer || "").split("، ")));
-  const generic: Candidate[] = extractEngineeringQuantitiesFromDxf(dxf, {
+  const raw = extractEngineeringQuantitiesFromDxf(dxf, {
     defaultWallHeight: a.wallHeight || a.storeyHeight || 0,
     defaultFootingDepth: a.footingDepth || 0,
     defaultSlabThickness: a.slabThickness || 0,
     defaultFloorSlabThickness: a.floorSlabThickness || 0,
     includeClosedPerimeter: true,
-  }).map((q: any) => {
+  });
+  const blockOf = new Map<string, string>(raw.filter((q: any) => q.layer === "BLOCK_INSERTS" && q.name).map((q: any) => [`cad-${q.id}`, String(q.name)]));
+  const generic: Candidate[] = raw.map((q: any) => {
     // The caveat after "؛" ("thickness not given", "size comes from the schedule"…) belongs in the evidence line,
     // not in the BOQ description that ends up in the quotation.
     const m = /^(.*?)\s*؛\s*(.*(?:غير محدد|يؤخذ|يحتاج|غير مستنتج).*)$/.exec(String(q.description || ""));
@@ -54,6 +57,54 @@ export function readCad(sheet: BlueprintSheet, a: CadAssumptions = {}): Candidat
     height: q.height,
   };
   });
+  // One file, several drawings: a layer drawn in more than one view (the plan, the section through it, a 1:20 detail)
+  // adds them all, and a block placed in several views (a door in the plan and in the elevation, a schedule repeated on
+  // each sheet) is counted in each. Such a total is not a quantity: it waits for the person, saying how many views.
+  // A block placed only outside the drawing's own area (stray copies far from every sheet) is not on any drawing.
+  const views = cadViews((dxf as any).parsedData?.entities || []);
+  const inserts = ((dxf as any).parsedData?.entities || []).filter((e: any) => e.type === "INSERT" && e.name);
+  const placed = new Set<string>(inserts.map((e: any) => String(e.name)));
+  for (const c of generic) {
+    const block = blockOf.get(c.id);
+    const vb = (dxf as any).viewBounds;
+    const at = block ? inserts.filter((e: any) => e.name === block && e.position) : [];
+    if (block && vb && at.length && at.every((e: any) => e.position.x < vb.minX || e.position.x > vb.maxX || e.position.y < vb.minY || e.position.y > vb.maxY)) {
+      c.selected = false;
+      c.confidence = "low";
+      c.checks = [...c.checks, t("كل نسخ البلوك «{0}» خارج حدود الرسم (بقايا بعيدة عن كل اللوحات)؛ لا تُحصر", [block])];
+      continue;
+    }
+    // A block never placed on the drawing itself, counted only inside other blocks (a frame, a detail, a legend): where it
+    // stands is not seen on any plan (Al-Jabran: «IPE2400» ×8 and «BOLT1» ×2 all nested).
+    if (block && !placed.has(block)) {
+      c.review = true;
+      c.confidence = "low";
+      c.checks = [...c.checks, t("البلوك «{0}» غير موضوع مباشرة على المخطط، بل داخل بلوكات أخرى (إطار أو تفصيلة)؛ العدد غير مؤكد. طابقه مع المسقط", [block])];
+      continue;
+    }
+    const n = block ? views.blockViews.get(block) || 0 : c.layer ? views.layerViews.get(c.layer) || 0 : 0;
+    if (views.count > 1 && n > 1) {
+      c.review = true;
+      c.confidence = "low";
+      c.checks = [...c.checks, block
+        ? t("الملف فيه {0} منظراً/لوحة، والبلوك «{1}» موجود في {2} منها؛ العدد يجمعها كلها (مسقط وواجهة وتفصيلة). خذ عدد المسقط فقط", [views.count, block, n])
+        : t("الملف فيه {0} منظراً/لوحة، والطبقة «{1}» مرسومة في {2} منها؛ المجموع يضم المساقط والقطاعات والتفاصيل معاً وليس كمية. قِس من المسقط وحده", [views.count, c.layer || "", n])];
+    }
+  }
+  // Even in one view, a layer's added-up lines or closed shapes are not a BOQ length or area (both faces of a wall, hatch
+  // borders, a door swing): as on PDF, a named layer's length or area waits for the person. Block counts stand.
+  for (const c of generic)
+    if (c.selected && !c.review && (c.unit === "م.ط" || c.unit === "م²")) {
+      c.review = true;
+      c.checks = [...c.checks, t("مجموع خطوط الطبقة كما رُسمت؛ طابقه مع المسقط قبل الاعتماد (قد يعدّ وجهي الجدار أو حدود التهشير)")];
+    }
+  // A count of closed shapes on a layer is raw too: the «COLUMN» layer of Al-Jabran held eight hatches, one of 37 m² — an
+  // area fill, not a column. Named blocks (a door type, an IPE column) are counted as placed and stand.
+  for (const c of generic)
+    if (c.selected && !c.review && /autocount/.test(c.id)) {
+      c.review = true;
+      c.checks = [...c.checks, t("عدد الأشكال المغلقة على الطبقة وليس عدد عناصر مؤكداً (قد يشمل تهشيراً أو أشكالاً من منظر آخر)؛ طابقه مع المسقط")];
+    }
   // The beam outlines are now measured as beams (m³); the same layer's raw line length would be a second count.
   for (const c of generic)
     if (c.layer && memberLayers.has(c.layer) && c.selected) {

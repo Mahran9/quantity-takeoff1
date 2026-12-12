@@ -32,6 +32,7 @@ assert.equal(c!.review, true);
 const chosen = parseDxfContent(dxf(null));
 chosen.unitInfo = { ...chosen.unitInfo!, guessed: false };
 c = area(chosen);
-assert.ok(!c!.review, "a unit the person confirmed is not re-flagged");
+// 8.116: a layer area always waits for review (a raw layer total), but the unit itself is no longer questioned.
+assert.ok(!c!.checks.some((k) => k.includes("وحدة الرسم مستنتجة")), "a unit the person confirmed is not re-flagged");
 
 console.log("PASS cad_unit_trust");

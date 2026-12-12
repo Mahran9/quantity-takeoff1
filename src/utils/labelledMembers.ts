@@ -239,7 +239,7 @@ export function findLabelledMembers(
   if (opts.extendCollinear) {
     extendAlongLines(grid, out, extra);
     dropSecondEdges(grid, out);
-  }
+  } else dropTwinLines(grid, out);
   return [...out.entries()]
     .map(([section, r]) => ({ section, labels: r.labels, matched: r.matched, lines: r.segs.size, lengthPt: [...r.segs.values()].reduce((s, v) => s + v, 0), ...(extra.get(section) ? { unlabelled: extra.get(section) } : {}) }))
     .filter((m) => m.matched > 0);
@@ -267,6 +267,30 @@ function crossingBetween(grid: Map<string, Seg[]>, s: Seg, t0: number, t1: numbe
     if (best === null || Math.abs(t - mid) < Math.abs(best - mid)) best = t;
   }
   return best;
+}
+
+/**
+ * Steel members: a member drawn as two lines a hair apart (its flanges, under 2 pt) is one member. When labels of one
+ * section found both lines (Rawafid P13: IPE 220 rafters drawn double on seven rows, counted twice), the shorter of two
+ * parallel lines covering 90% of each other is dropped.
+ */
+function dropTwinLines(grid: Map<string, Seg[]>, out: Map<string, { segs: Map<string, number> }>) {
+  const byKey = new Map<string, Seg>();
+  for (const list of grid.values()) for (const s of list) byKey.set(s.key, s);
+  for (const r of out.values()) {
+    const segs = [...r.segs.keys()].map((k) => byKey.get(k)).filter(Boolean).sort((a, b) => b!.len - a!.len) as Seg[];
+    const kept: Seg[] = [];
+    for (const s of segs) {
+      const twin = kept.some((t) => {
+        if (Math.abs(t.ux * s.uy - t.uy * s.ux) > 0.01) return false;
+        if (Math.abs((s.ax - t.ax) * -t.uy + (s.ay - t.ay) * t.ux) > 2) return false;
+        const p = (s.ax - t.ax) * t.ux + (s.ay - t.ay) * t.uy, q = (s.bx - t.ax) * t.ux + (s.by - t.ay) * t.uy;
+        const over = Math.max(0, Math.min(t.len, Math.max(p, q)) - Math.max(0, Math.min(p, q)));
+        return over >= 0.9 * s.len && over >= 0.9 * Math.min(t.len, s.len);
+      });
+      if (twin) r.segs.delete(s.key); else kept.push(s);
+    }
+  }
 }
 
 /**

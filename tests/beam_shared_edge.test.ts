@@ -42,3 +42,13 @@ console.log("beam_shared_edge ok");
   assert.deepEqual(s.GW1, { b: 0.2, h: 0.4 });
 }
 console.log("beam_shared_edge 8.120 ok");
+
+// 8.121: a steel member drawn as two lines 0.6 pt apart, labels finding either line, is one member.
+{
+  const rows = [line([[0, 200], [300, 200]], 0.4), line([[0, 200.6], [300, 200.6]], 0.4)];
+  const lab = (x: number, y: number) => ({ str: "IPE 220", transform: [6, 0, 0, 6, x, y], width: 30 });
+  const got = findLabelledMembers(rows, [lab(20, 202), lab(120, 202.7), lab(220, 201.5)] as any);
+  const m = got.find((x) => x.section === "IPE220");
+  assert.ok(m && Math.abs(m.lengthPt - 300) < 1, `one 300 pt member, not two: ${m?.lengthPt}`);
+}
+console.log("beam_shared_edge 8.121 ok");

@@ -1009,6 +1009,7 @@ export const EN: Record<string, string> = {
   "الاسم والشعار والختم والورق الرسمي وترقيم العروض": "Name, logo, stamp, letterhead and quotation numbering",
   "حول التطبيق": "About the app",
   "«تلقائي» يتبع وضع الجهاز ليلاً ونهاراً.": "\"Automatic\" follows the device's day and night mode.",
+  "{0} علامة بلا خط موجود حُسبت تقديراً بمتوسط طول القطعة المقاسة ({1} م لكل قطعة، {2} م في المجموع)؛ تحقق منها على المخطط": "{0} labels with no line found were estimated at the measured pieces' average length ({1} m each, {2} m in all); check them on the drawing",
   "{0} علامة بلا خط موازٍ قريب لم تُحسب أطوالها": "{0} marks with no nearby parallel line; their lengths were not counted",
   "الطول المرسوم بين المحاور؛ لا يشمل الوصلات والصفائح والتراكب": "The drawn length between grid lines; splices, plates and overlaps are not included",
   "اللوحة {0} تحمل نفس المقطع بمقدار قريب ({1})؛ غالباً نفس الأعضاء مرسومة مرتين فلا تُجمع": "Sheet {0} carries the same section in a similar amount ({1}); usually the same members drawn twice, so do not add them up",

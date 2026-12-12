@@ -88,7 +88,8 @@ for (const p of projects) {
   const rows: string[] = [];
   for (const t of truth.items || []) {
     const re = new RegExp(t.match, "i");
-    const hit = lines.filter((l) => l.unit === t.unit && re.test(l.description) && !used.has(l)
+    // Only lines that reach the bill: an unticked line (a repeat view, a raw layer total) is not counted in any total.
+    const hit = lines.filter((l) => l.selected !== false && l.unit === t.unit && re.test(l.description) && !used.has(l)
       && (!t.file || (sheetById.get(l.sheetId) as any)?.fileName === t.file));
     hit.forEach((l) => used.add(l));
     const got = hit.reduce((s, l) => s + l.quantity, 0);

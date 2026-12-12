@@ -160,11 +160,17 @@ export function readLabelledSteel(sheet: BlueprintSheet, sheets: BlueprintSheet[
     const kg = labelKgPerM(m.section);
     if (!kg) continue;
     if (!scale) continue;
-    const metres = m.lengthPt * scale.mpp;
+    const drawn = m.lengthPt * scale.mpp;
+    const missed = m.labels - m.matched;
+    // Members labelled one by one (each label found its own line: bracing rods, Rawafid P13 — 332 lines for 332 of 463
+    // labels): a label whose line was not found is one more member of the typical length. Estimated and said, never
+    // when most labels are unmatched or labels share long lines (a rafter row carries many labels).
+    const oneEach = m.matched >= 10 && m.lines >= 0.9 * m.matched;
+    const estimated = oneEach && missed > 0 && missed <= m.matched ? missed * (drawn / m.lines) : 0;
+    const metres = drawn + estimated;
     const tons = r2((metres * kg) / 1000);
     if (!(tons > 0)) continue;
     const name = m.section.replace(/^ROD(\d+)$/, tr("قضبان Ø$1")).replace(/^TUBE/, "TUBE ").replace(/^(IPE|HEA|HEB|UPN)/, "$1 ");
-    const missed = m.labels - m.matched;
     out.push({
       id: `lbl-${m.section}`,
       description: tr("حديد {0} — من علاماته على المخطط", [name]),
@@ -172,7 +178,9 @@ export function readLabelledSteel(sheet: BlueprintSheet, sheets: BlueprintSheet[
       sources: ["pdf"], confidence: "medium", selected: true, review: true,
       evidence: tr("{0} من {1} علامة «{2}» وُجد بجانبها خط مرسوم؛ {3} خطاً مميزاً طولها {4} م بـ{5} × {6} كجم/م", [m.matched, m.labels, name, m.lines, r2(metres), scale.how, kg]),
       checks: [
-        ...(missed > 0 ? [tr("{0} علامة بلا خط موازٍ قريب لم تُحسب أطوالها", [missed])] : []),
+        ...(estimated > 0
+          ? [tr("{0} علامة بلا خط موجود حُسبت تقديراً بمتوسط طول القطعة المقاسة ({1} م لكل قطعة، {2} م في المجموع)؛ تحقق منها على المخطط", [missed, r2(drawn / m.lines), r2(estimated)])]
+          : missed > 0 ? [tr("{0} علامة بلا خط موازٍ قريب لم تُحسب أطوالها", [missed])] : []),
         tr("الطول المرسوم بين المحاور؛ لا يشمل الوصلات والصفائح والتراكب"),
       ],
       formula: `${r2(metres)} × ${kg} ÷ 1000`, length: r2(metres), layer: m.section, marks: [m.section],

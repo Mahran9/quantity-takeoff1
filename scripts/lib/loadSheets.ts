@@ -45,7 +45,7 @@ export async function loadPdfSheets(file: string, prefix = "S", maxPages = 40, s
       const textScale = extractTextScale(textParts.join(" "));
       let scale = calibrateScale(ext.paths, numbers, pg, textScale, placed);
       // As the app does at upload: no sure scale from the text layer → the dimension numbers may be drawn as lines.
-      if (stroke && scale.confidence === "low") {
+      if (stroke && scale.confidence !== "high") {
         const frame = { width: vp.width, height: vp.height, rotate: Number(page.rotate) || 0, toView: (x: number, y: number) => vp.convertToViewportPoint(x, y), toPdf: (x: number, y: number) => vp.convertToPdfPoint(x, y) };
         const r = await stroke.read(file, p, ext.paths, frame);
         if (r.placed.length >= 4) {

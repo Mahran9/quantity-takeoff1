@@ -5,7 +5,7 @@ import { ProjectRecord, PROJECT_SCHEMA_VERSION } from "../types";
 import { normalizeProjectRecord, serializeProjectForBackup, markBackupDone, projectFilesForBackup, restoreProjectFiles } from "../utils/projectStorage";
 import { newProjectRecord } from "../utils/newProject";
 import { importAuditEvents, projectEventsForBackup } from "../utils/auditLog";
-import { t } from "../i18n";
+import { t, projectTitle } from "../i18n";
 
 interface ProjectManagerModalProps {
   isOpen: boolean;
@@ -112,7 +112,7 @@ export const ProjectManagerModal: React.FC<ProjectManagerModalProps> = ({
                 <div key={prj.id} className={`rounded-2xl border p-4 ${active ? "border-teal-500 bg-teal-50/50" : "border-slate-200"}`}>
                   <button className="w-full text-start" onClick={() => { onSelectProject(prj.id); onClose(); }}>
                     <div className="flex items-center gap-2">
-                      <span className="font-extrabold text-[15px] text-slate-900 truncate">{prj.metadata.projectName}</span>
+                      <span className="font-extrabold text-[15px] text-slate-900 truncate">{projectTitle(prj.metadata.projectName)}</span>
                       {active && <span className="inline-flex items-center gap-1 rounded-full bg-teal-100 px-2 py-0.5 text-[11px] font-bold text-teal-900"><Check className="w-3 h-3" /> {t("مفتوح")}</span>}
                     </div>
                     <div className="mt-1 text-[12.5px] text-slate-500 font-semibold">{t("{0} لوحة · {1} بند{2}", [files, prj.takeoffItems.length, prj.metadata.clientName ? ` · ${prj.metadata.clientName}` : ""])}</div>

@@ -3,7 +3,7 @@ import { FileSpreadsheet, Download, Trash2, Search, ListChecks, Table2, Loader2 
 import { ProjectRecord, SavedTable } from "../types";
 import { fmtSize } from "../utils/projectExecution";
 import { BottomSheet } from "../components/BottomSheet";
-import { t as tr, td, isEn } from "../i18n";
+import { t as tr, td, isEn, projectTitle } from "../i18n";
 
 interface Props {
   projects: ProjectRecord[];
@@ -87,11 +87,11 @@ export const TablesLibraryScreen: React.FC<Props> = ({ projects, activeId, onOpe
         <p className="py-6 text-center text-sm font-semibold text-slate-500">{tr("لا يوجد مشروع بهذا الاسم.")}</p>
       ) : (
         rows.map(({ p, live, approved, value, cats, tables }) => (
-          <section key={p.id} className="card p-4" aria-label={p.metadata.projectName}>
+          <section key={p.id} className="card p-4" aria-label={projectTitle(p.metadata.projectName)}>
             <div className="flex items-start gap-2">
               <div className="min-w-0 flex-1">
                 <h2 className="truncate text-[15.5px] font-extrabold text-slate-900">
-                  {p.metadata.projectName}
+                  {projectTitle(p.metadata.projectName)}
                   {p.id === activeId && <span className="ms-2 text-[11px] font-bold text-teal-700">{tr("مفتوح الآن")}</span>}
                 </h2>
                 <p className="text-[12px] font-semibold text-slate-500">

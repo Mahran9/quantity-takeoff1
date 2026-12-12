@@ -49,7 +49,8 @@ export function parseColumnSchedule(texts: string[]): Record<string, { b: number
  */
 export function parseFootingSchedule(toks: Tok[]): { marks: Record<string, FootingRow>; unit: "mm" | "cm" | "m" } | null {
   // Isolated (F1) and combined (CF1) footings share one schedule.
-  const marks = toks.filter((t) => /^C?F\d{1,2}$/.test(t.text));
+  // A starred type (F2*) has its own row: it is a mark like the others.
+  const marks = toks.filter((t) => /^C?F\d{1,2}\*?$/.test(t.text));
   if (marks.length < 4) return null;
   const num = (t: Tok) => /^\d{1,4}(?:\.\d{1,3})?$/.test(t.text);
   const nums = toks.filter(num);
@@ -57,7 +58,8 @@ export function parseFootingSchedule(toks: Tok[]): { marks: Record<string, Footi
     /^(L|LENGTH|LONG)$/i.test(t.text) ? "L" : /^(W|B|WIDTH|SHORT)$/i.test(t.text) ? "W" : /^(H|D|T|DEPTH|THK|THICKNESS|HEIGHT)$/i.test(t.text) ? "H" : null;
   const labels = toks.filter((t) => labelOf(t));
   const heads = toks
-    .map((t) => ({ t, kind: /\bR\.?\s?C\b|REINF\w*\.?\s*(?:CONC|DIM)/i.test(t.text) ? "rc" : /\bP\.?\s?C\b|PLAIN|LEAN|BLINDING/i.test(t.text) ? "pc" : null }))
+    // «REINF.» alone is the heading when each word of the table is its own token (read from line-drawn text).
+    .map((t) => ({ t, kind: /\bR\.?\s?C\b|REINF\w*\.?\s*(?:CONC|DIM)|^REINF(?:ORCED)?\.?$/i.test(t.text) ? "rc" : /\bP\.?\s?C\b|PLAIN|LEAN|BLINDING/i.test(t.text) ? "pc" : null }))
     .filter((h) => h.kind) as { t: Tok; kind: "rc" | "pc" }[];
   const cmHint = toks.some((t) => /\(\s*CM\s*\)|\bCM\b/i.test(t.text));
 
@@ -101,6 +103,9 @@ export function parseFootingSchedule(toks: Tok[]): { marks: Record<string, Footi
     const valueLines: { pos: number; cells: Tok[]; label: Tok; lab: "L" | "W" | "H" }[] = [];
     for (const [pos, cells] of rows) {
       if (cells.length < Math.max(3, cols.length * 0.35)) continue;
+      // Bar counts under SHORT / LONG DIRECTION (3, 3, 3 …) are single digits: never a footing side or depth (metres carry
+      // decimals, a depth in cm is 10 and up). Taken as sizes they made a third W/L group (AlUlyaan P10).
+      if (cells.every((c) => /^\d$/.test(c.text))) continue;
       const label = labels
         .filter((l) => Math.abs(cross(l) - pos) < 0.012 && !at(l))
         .sort((a, b) => Math.abs(cross(a) - pos) - Math.abs(cross(b) - pos))[0];

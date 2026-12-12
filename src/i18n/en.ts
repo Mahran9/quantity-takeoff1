@@ -984,6 +984,8 @@ export const EN: Record<string, string> = {
   "حديد {0} — من علاماته على المخطط": "{0} steel — from its marks on the drawing",
   "{0} من {1} علامة «{2}» وُجد بجانبها خط مرسوم؛ {3} خطاً مميزاً طولها {4} م بـ{5} × {6} كجم/م": "{0} of {1} “{2}” marks have a drawn line next to them; {3} distinct lines totalling {4} m at {5} × {6} kg/m",
   "العلامات مقروءة من نص مرسوم خطوطاً (لا يوجد نص في الملف)؛ قد يُقرأ رقم خطأً (3 كـ5). طابق العلامات مع المخطط": "Marks read from text drawn as lines (the file has no text); a digit may be misread (3 as 5). Check the marks against the drawing",
+  "العلامات مقروءة من نص مرسوم خطوطاً (لا يوجد نص في الملف)؛ قد يُقرأ رقم خطأً أو تفوت علامة. طابق العدد مع المخطط": "Marks read from text drawn as lines (the file has no text); a digit may be misread or a mark missed. Check the count against the drawing",
+  "جدول الميدات فيه «{0}» ({1}×{2} م) ولا توجد هذه العلامة على المخططات: قد تكون هي «{3}» مقروءة خطأً. إن كانت كذلك فالكمية = {4} م.ط × {1} × {2}": "The beam schedule lists «{0}» ({1}×{2} m), a mark found on no plan: it may be «{3}» misread. If so, the quantity = {4} m × {1} × {2}",
   "{0} علامة بلا خط موازٍ قريب لم تُحسب أطوالها": "{0} marks with no nearby parallel line; their lengths were not counted",
   "الطول المرسوم بين المحاور؛ لا يشمل الوصلات والصفائح والتراكب": "The drawn length between grid lines; splices, plates and overlaps are not included",
   "اللوحة {0} تحمل نفس المقطع بمقدار قريب ({1})؛ غالباً نفس الأعضاء مرسومة مرتين فلا تُجمع": "Sheet {0} carries the same section in a similar amount ({1}); usually the same members drawn twice, so do not add them up",

@@ -28,11 +28,15 @@ export function setLangForTests(l: Lang) {
   lang = l;
 }
 
-/** Sets <html lang/dir> to the current language. */
+/** The app's name in the browser tab, in the language of the interface. */
+export const APP_TITLE = { ar: "حصر الكميات — جداول الكميات من المخططات", en: "Quantity Takeoff — BOQ from drawings" } as const;
+
+/** Sets <html lang/dir> and the tab title to the current language. */
 export function applyLang() {
   if (typeof document === "undefined") return;
   document.documentElement.setAttribute("lang", lang);
   document.documentElement.setAttribute("dir", dir());
+  document.title = APP_TITLE[lang];
 }
 
 /** Saves the choice and reloads, so every screen, list and generated label is built in the new language. */
@@ -160,3 +164,12 @@ export function inLang(docLang: Lang, value: string | undefined | null): string 
 export const dateLocale = () => (lang === "en" ? "en-GB" : "ar-SA-u-nu-latn");
 /** Number locale for the few places that wrote Arabic-Indic digits. */
 export const arNumLocale = () => (lang === "en" ? "en-US" : "ar-SA");
+
+/**
+ * A project's name as shown: the default name given at creation («مشروع جديد», or «New project» when it was created in
+ * English) follows the interface language; a name the person typed is shown as typed.
+ */
+export function projectTitle(name?: string): string {
+  const n = (name || "").trim();
+  return !n || n === "مشروع جديد" || n === "New project" ? t("مشروع جديد") : n; // i18n-keep
+}

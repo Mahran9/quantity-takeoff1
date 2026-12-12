@@ -1,6 +1,6 @@
 import type { PdfPath } from "./pdfVector";
 import type { VisualSearchToken } from "../types";
-import { drawWord, placedFromStrokeWords, readStrokeText, textStrokes, type StrokeGlyph, type StrokeWord } from "./strokeText";
+import { drawWord, MAX_GLYPH_PT, placedFromStrokeWords, readStrokeText, textStrokes, type StrokeGlyph, type StrokeWord } from "./strokeText";
 import { parseDimensionNumbers, type PlacedNumber } from "./pdfPlan";
 
 /**
@@ -16,7 +16,7 @@ export interface WordCanvas {
 }
 
 /** Recognises one clean word image (single text line); returns tesseract's text and confidence. */
-export type RecogniseLine = (canvas: WordCanvas) => Promise<{ text: string; confidence: number }>;
+export type RecogniseLine = (canvas: WordCanvas, mode?: "mark") => Promise<{ text: string; confidence: number }>;
 
 /** Page geometry the reader needs from pdf.js: displayed size, rotation, and the point maps both ways. */
 export interface PageFrame {
@@ -26,6 +26,9 @@ export interface PageFrame {
   toView: (x: number, y: number) => [number, number];
   toPdf: (x: number, y: number) => [number, number];
 }
+
+/** Characters a mark is written with (F2*, GB3, C1A): the second, mark-only reading is limited to these. */
+export const MARK_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789*.";
 
 /** How many line-drawn characters a page needs before reading it is worth the time (a title block alone has fewer). */
 export const MIN_STROKE_GLYPH_STROKES = 150;
@@ -45,14 +48,14 @@ export async function readStrokePage(
   for (const q of paths) {
     if (!q.stroked || q.filled) continue;
     // Only strokes small enough to be letters are moved into the displayed page (the reader drops the rest anyway).
-    if (Math.max(q.bbox[2] - q.bbox[0], q.bbox[3] - q.bbox[1]) > 10) continue;
+    if (Math.max(q.bbox[2] - q.bbox[0], q.bbox[3] - q.bbox[1]) > MAX_GLYPH_PT) continue;
     const pts = q.points.map(([x, y]) => frame.toView(x, y));
     const xs = pts.map((t) => t[0]), ys = pts.map((t) => t[1]);
     shown.push({ ...q, points: pts, bbox: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] });
   }
   if (textStrokes(shown).length < MIN_STROKE_GLYPH_STROKES) return { tokens: [], placed: [], read: 0 };
   let read = 0;
-  const readOne = (minLetters: number) => async (word: StrokeWord, glyphs: StrokeGlyph[]) => {
+  const readOne = (minLetters: number, mode?: "mark") => async (word: StrokeWord, glyphs: StrokeGlyph[]) => {
     // Long notes are not what the takeoff needs (numbers, marks, short schedule cells): left unread to keep upload quick.
     if (word.members.length > 10 || word.members.length < minLetters) return { text: "", confidence: 0 };
     read++;
@@ -67,13 +70,13 @@ export async function readStrokePage(
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     drawWord(ctx, word, glyphs, PX, PAD);
-    return recognise(c);
+    return recognise(c, mode);
   };
-  const words = await readStrokeText(shown, readOne(1), 60, deadline);
+  const words = await readStrokeText(shown, readOne(1), 60, deadline, readOne(2, "mark"));
   // Marks written along vertical beams read bottom to top: the page is turned a quarter so they lie flat, read the same
   // way (words of two letters or more), and their boxes turned back. Not used for the scale (numbers keep their reading).
   const turnedPaths = shown.map((q) => ({ ...q, points: q.points.map(([x, y]) => [-y, x] as [number, number]), bbox: [-q.bbox[3], q.bbox[0], -q.bbox[1], q.bbox[2]] as [number, number, number, number] }));
-  const upright = await readStrokeText(turnedPaths, readOne(2), 60, deadline);
+  const upright = await readStrokeText(turnedPaths, readOne(2), 60, deadline, readOne(2, "mark"));
   const vertical = upright.map((w) => ({ ...w, box: [w.box[1], -w.box[2], w.box[3], -w.box[0]] as [number, number, number, number] }));
   const tokens: VisualSearchToken[] = words.flatMap((w, i) => {
     const parts = w.text.split(" ");
@@ -91,6 +94,9 @@ export async function readStrokePage(
   });
   for (const [i, w] of vertical.entries()) {
     if (/\s/.test(w.text)) continue;
+    // A turned word of two letters or more runs along y: its box is taller than wide. A square "word" is a drawn shape
+    // read as letters (AlUlyaan P13: rib blocks read as «F1» four times, counted as footings).
+    if (w.box[3] - w.box[1] < 1.3 * (w.box[2] - w.box[0])) continue;
     tokens.push({ id: `stroke-v${i}`, text: w.text, source: "ocr_text", vertical: true, x: w.box[0] / frame.width, y: w.box[1] / frame.height, w: Math.max(0.002, (w.box[2] - w.box[0]) / frame.width), h: Math.max(0.002, (w.box[3] - w.box[1]) / frame.height) });
   }
   const placed = placedFromStrokeWords(words, frame.toPdf, frame.rotate, parseDimensionNumbers);
@@ -142,9 +148,15 @@ export async function readStrokePageInBrowser(paths: PdfPath[], frame: PageFrame
     return await readStrokePage(
       paths, frame,
       (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; },
-      async (c) => {
-        const r = await withTimeout((await getBrowserWorker()).recognize(c as HTMLCanvasElement), 15_000, "word read") as any;
-        return { text: r.data.text || "", confidence: r.data.confidence };
+      async (c, mode) => {
+        const w = await getBrowserWorker();
+        if (mode === "mark") await w.setParameters({ tessedit_char_whitelist: MARK_ALPHABET });
+        try {
+          const r = await withTimeout(w.recognize(c as HTMLCanvasElement), 15_000, "word read") as any;
+          return { text: r.data.text || "", confidence: r.data.confidence };
+        } finally {
+          if (mode === "mark") await w.setParameters({ tessedit_char_whitelist: "" });
+        }
       },
       deadline
     );

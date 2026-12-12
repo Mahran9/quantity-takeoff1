@@ -63,7 +63,9 @@ export function readMarkStats(texts: string[]): MarkStats {
   }
   for (const raw of texts) {
     const t = raw.trim();
-    if (/^([A-Z]{1,2})(\d{1,3})$/.test(t)) byMark.set(t, (byMark.get(t) || 0) + 1);
+    // «F2*» is its own type (a variant of F2 with its own schedule row), counted apart and never dropped: a mark with no
+    // size is then named as missing instead of vanishing from the count (AlUlyaan P3: three F2* footings).
+    if (/^([A-Z]{1,2})(\d{1,3})\*?$/.test(t)) byMark.set(t, (byMark.get(t) || 0) + 1);
   }
   const fam = new Map<string, { mark: string; n: number }[]>();
   for (const [mark, n] of byMark) {
@@ -110,7 +112,10 @@ export function readMarkStats(texts: string[]): MarkStats {
 export function readMarks(sheet: BlueprintSheet): Candidate[] {
   // CAD exports often print the same label twice at the same spot (overprint): count it once.
   const seen = new Set<string>();
-  const all = (sheet.visualTokens || []).filter((t) => t.source === "pdf_text");
+  // Marks drawn as lines (SHX fonts, no text layer) are read at upload into "stroke-" words: they count like text, and
+  // every line built on them waits for review (a digit may be misread or a mark missed).
+  const all = (sheet.visualTokens || []).filter((t) => t.source === "pdf_text" || (t.source === "ocr_text" && t.id.startsWith("stroke-")));
+  const fromStrokes = all.some((t) => t.source === "ocr_text");
   const positioned = new Set(all.map((t) => `${Math.round(t.x / 0.004)}|${Math.round(t.y / 0.004)}`)).size > all.length * 0.3;
   const toks = all.filter((t) => {
     if (!positioned) return true;
@@ -264,6 +269,10 @@ export function readMarks(sheet: BlueprintSheet): Candidate[] {
       checks: [ok ? tr("المجموع المحسوب يطابق المجموع المطبوع في القائمة") : tr("راجع المجموع مع القائمة المطبوعة")],
       layer: tr("قائمة الألواح"),
     });
+  }
+  if (fromStrokes) {
+    const note = tr("العلامات مقروءة من نص مرسوم خطوطاً (لا يوجد نص في الملف)؛ قد يُقرأ رقم خطأً أو تفوت علامة. طابق العدد مع المخطط");
+    for (const c of out) { c.review = true; c.confidence = "low"; c.checks = [...(c.checks || []), note]; }
   }
   return out;
 }

@@ -6,7 +6,7 @@ import { LangToggle } from "../components/Nav";
 import { overallProgress } from "../utils/projectExecution";
 import { ProjectRecord } from "../types";
 import { projectState } from "../utils/newProject";
-import { t as tr, dateLocale } from "../i18n";
+import { t as tr, dateLocale, projectTitle } from "../i18n";
 
 interface Props {
   projects: ProjectRecord[];
@@ -84,7 +84,7 @@ export const ProjectsScreen: React.FC<Props> = ({ projects, activeId, onOpen, on
                 <div className="flex items-start gap-2.5">
                   <FolderKanban className="mt-0.5 h-5 w-5 shrink-0 text-slate-400" />
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-[15px] font-extrabold text-slate-900">{p.metadata.projectName}</div>
+                    <div className="truncate text-[15px] font-extrabold text-slate-900">{projectTitle(p.metadata.projectName)}</div>
                     <div className="truncate text-[12px] font-semibold text-slate-500">
                       <span className="font-mono">{p.metadata.projectCode}</span>{p.metadata.clientName ? ` · ${p.metadata.clientName}` : ""}
                     </div>

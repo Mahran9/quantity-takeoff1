@@ -16,7 +16,9 @@ const W = (b: Box) => b[2] - b[0];
 const Hh = (b: Box) => b[3] - b[1];
 
 /** Strokes small enough to be part of a character: at most `maxSize` points across (default ~ 3.5 mm on paper). */
-export function textStrokes(paths: PdfPath[], maxSize = 10): PdfPath[] {
+/** Largest letter stroke, in points: ~5 mm on paper (schedule marks are written larger than notes: AlUlyaan F1 ≈ 4.3 mm). */
+export const MAX_GLYPH_PT = 14;
+export function textStrokes(paths: PdfPath[], maxSize = MAX_GLYPH_PT): PdfPath[] {
   return paths.filter((p) => p.stroked && !p.filled && p.points.length >= 2 && Math.max(W(p.bbox), Hh(p.bbox)) <= maxSize);
 }
 
@@ -132,6 +134,39 @@ export function joinWords(glyphs: { box: Box; text: string }[]): StrokeWord[] {
 }
 
 /**
+ * A dashed axis line exported as separate short strokes: each dash is a single straight "glyph" with a dash of the same
+ * length on the same line, a few dash lengths away. Next to a mark it joined the word («|F2», AlUlyaan P3 A3) and the
+ * mark was lost. A letter (I, l, |) does not repeat in line at that spacing. Dashes are left out before words are built.
+ */
+export function dropDashes(glyphs: StrokeGlyph[]): StrokeGlyph[] {
+  const seg = (g: StrokeGlyph) => {
+    if (g.paths.length !== 1 || g.paths[0].points.length !== 2) return null;
+    const [[ax, ay], [bx, by]] = g.paths[0].points;
+    const len = Math.hypot(bx - ax, by - ay);
+    return len >= 1.5 ? { ax, ay, ux: (bx - ax) / len, uy: (by - ay) / len, len, cx: (ax + bx) / 2, cy: (ay + by) / 2 } : null;
+  };
+  const segs = glyphs.map(seg);
+  const cell = 20;
+  const grid = new Map<string, number[]>();
+  segs.forEach((s, i) => { if (s) { const k = `${Math.floor(s.cx / cell)},${Math.floor(s.cy / cell)}`; (grid.get(k) || grid.set(k, []).get(k)!).push(i); } });
+  const dash = new Set<number>();
+  segs.forEach((s, i) => {
+    if (!s) return;
+    const reach = 4 * s.len;
+    for (let gx = Math.floor((s.cx - reach) / cell); gx <= Math.floor((s.cx + reach) / cell); gx++)
+      for (let gy = Math.floor((s.cy - reach) / cell); gy <= Math.floor((s.cy + reach) / cell); gy++)
+        for (const j of grid.get(`${gx},${gy}`) || []) {
+          const o = segs[j];
+          if (j === i || !o || Math.abs(o.len / s.len - 1) > 0.2 || Math.abs(s.ux * o.uy - s.uy * o.ux) > 0.02) continue;
+          const dx = o.cx - s.cx, dy = o.cy - s.cy;
+          const across = Math.abs(dx * -s.uy + dy * s.ux), along = Math.abs(dx * s.ux + dy * s.uy);
+          if (across < 0.3 && along > 1.2 * s.len && along <= reach) { dash.add(i); dash.add(j); }
+        }
+  });
+  return glyphs.filter((_, i) => !dash.has(i));
+}
+
+/**
  * Hatching is drawn with the same short straight strokes as letters: a diagonal single-line "glyph" with an identical
  * copy right beside it (a parallel family) is hatching, not a "/" or "\", and is left out so it does not stick to a mark.
  */
@@ -182,9 +217,11 @@ export async function readStrokeText(
   readWord: ReadWordImage,
   minConfidence = 60,
   /** Time (ms since epoch) after which no more words are read: what was read so far is kept (upload never hangs). */
-  deadline = Infinity
+  deadline = Infinity,
+  /** A second reader limited to mark characters (A–Z, 0–9, *, .): tried on short words the first reader was unsure of. */
+  rereadMark?: ReadWordImage
 ): Promise<{ text: string; box: Box; height: number; copies: number }[]> {
-  const glyphs = dropHatch(groupGlyphs(textStrokes(paths)));
+  const glyphs = dropDashes(dropHatch(groupGlyphs(textStrokes(paths))));
   const words = joinWords(glyphs.map((g) => ({ box: g.box, text: "" })));
   const bySig = new Map<string, StrokeWord[]>();
   for (const w of words) {
@@ -198,13 +235,112 @@ export async function readStrokeText(
     const pa = a[0].members.length >= 2 && a[0].members.length <= 6 ? 0 : 1, pb = b[0].members.length >= 2 && b[0].members.length <= 6 ? 0 : 1;
     return pa - pb || b.length - a.length;
   });
+  const accepted: { list: StrokeWord[]; raw: string }[] = [];
+  const weak: { list: StrokeWord[]; raw: string }[] = [];
+  const markTry: { list: StrokeWord[]; raw: string }[] = [];
   for (const list of order) {
     if (Date.now() > deadline) break;
     const r = await readWord(list[0], glyphs);
-    if (!(r.confidence >= minConfidence)) continue;
-    const text = r.text.trim().split(/\s+/).map(normalizeMarkToken).filter(Boolean).join(" ");
+    if (r.confidence >= minConfidence) accepted.push({ list, raw: r.text.trim() });
+    else {
+      // A short word the general reader was unsure of may be a mark with a sign it does not expect («F2*» read «Fox» at 39,
+      // AlUlyaan P10). Read again with the mark alphabet only. That reader gives no usable confidence (0 for a right «F2*»),
+      // so its reading is checked against the letter shapes below before it is kept.
+      const n = list[0].members.length;
+      if (rereadMark && n >= 2 && n <= 5 && Date.now() <= deadline) {
+        const m = await rereadMark(list[0], glyphs);
+        const t = m.text.trim().replace(/\s+/g, "");
+        if (/^[A-Z]{1,3}\d{1,3}[A-Z]?\*?$/.test(t) && t.length === n) { markTry.push({ list, raw: t }); continue; }
+      }
+      if (r.confidence >= 30) weak.push({ list, raw: r.text.trim() });
+    }
+  }
+  // A copy drawn a little differently (a stroke end off by a hair) is read on its own and may come back unsure: «F2» at 46
+  // where its neighbours read «F2» at 90 (AlUlyaan P3 A3, A4). An unsure reading is kept only when the very same word —
+  // same text, same number of letters, same letter height within 15% — was read surely elsewhere on the page.
+  const sure = accepted.map((a) => ({ text: a.raw, n: a.list[0].members.length, h: a.list[0].height }));
+  for (const w of weak) {
+    const n = w.list[0].members.length, h = w.list[0].height;
+    if (w.raw && sure.some((s) => s.text === w.raw && s.n === n && Math.abs(s.h / h - 1) <= 0.15)) accepted.push(w);
+  }
+  // One letter shape is one character wherever it is drawn. The reader sometimes takes a "3" of this font for a "5" in one
+  // word (AlUlyaan: 2.30 → 2.50, GB3 → GB5) and reads it right in others: each shape gets the character most of its
+  // words gave it (one vote per distinct word), and the words are spelled again from their shapes. Ties keep the reading.
+  // Copies of one character can differ by a cell at the edge of the shape grid: keys of one size sharing 90% of their
+  // cells are one shape (copies differ by a cell or two; E and F, C and O share 70–80%, a 3 and a 5 about half).
+  const spelled = (a: { list: StrokeWord[]; raw: string }) => a.raw.replace(/\s+/g, "").length === a.list[0].members.length;
+  const shapeOf = new Map<string, string>();
+  const reps: { key: string; size: string; cells: Set<string> }[] = [];
+  const shape = (key: string) => {
+    let s = shapeOf.get(key);
+    if (s) return s;
+    const [size, list = ""] = key.split("|");
+    const cells = new Set(list.split(","));
+    const same = reps.find((r) => r.size === size && [...cells].filter((c) => r.cells.has(c)).length / new Set([...cells, ...r.cells]).size >= 0.9);
+    s = same ? same.key : key;
+    if (!same) reps.push({ key, size, cells });
+    shapeOf.set(key, s);
+    return s;
+  };
+  const votes = new Map<string, Map<string, number>>();
+  for (const a of accepted) {
+    if (!spelled(a)) continue;
+    const chars = [...a.raw.replace(/\s+/g, "")];
+    a.list[0].members.forEach((m, i) => {
+      const k = shape(glyphs[m].key);
+      const v = votes.get(k) || votes.set(k, new Map()).get(k)!;
+      v.set(chars[i], (v.get(chars[i]) || 0) + 1);
+    });
+  }
+  // A mark-only reading is kept when every letter agrees with what its shape was read as surely, twice or more, elsewhere on
+  // the page, and the only shape never read before is the «*» sign: two independent readings of the same strokes agree.
+  const sureMarks = new Set(accepted.flatMap((a) => a.raw.split(/\s+/)));
+  for (const a of markTry) {
+    const chars = [...a.raw];
+    // Votes of the shape, or of the closest shape read surely (same size, 80% of cells): a copy drawn slightly off (the F of
+    // «F2*» beside the F of «F2») still finds its letter. Only agreement is checked here, so near shapes (E/F) cannot
+    // change a reading: the second reader must have read the same letter.
+    const near = (key: string) => {
+      const own = votes.get(shape(key));
+      if (own) return own;
+      const [size, list = ""] = key.split("|");
+      const cells = new Set(list.split(","));
+      let best: Map<string, number> | undefined, bestJ = 0.8;
+      for (const r of reps) {
+        const v = votes.get(r.key);
+        if (!v || r.size !== size) continue;
+        const j = [...cells].filter((c) => r.cells.has(c)).length / new Set([...cells, ...r.cells]).size;
+        if (j >= bestJ) { bestJ = j; best = v; }
+      }
+      return best;
+    };
+    const ok = a.list[0].members.every((m, i) => {
+      const v = near(glyphs[m].key);
+      if (!v) return chars[i] === "*";
+      const [best, n] = [...v.entries()].sort((x, y) => y[1] - x[1])[0];
+      // The «*» sign only must not be read as something else; a letter or digit must be confirmed by two sure readings at
+      // least (one stray reading of a shape — «A» once — is not a confirmation).
+      if (chars[i] === "*") return best === "*";
+      // A starred variant (F2*) of a mark read surely on this page (F2) needs its letters to agree only once each.
+      return best === chars[i] && (n >= 2 || (a.raw.endsWith("*") && sureMarks.has(a.raw.slice(0, -1))));
+    });
+    if (ok && a.list[0].members.some((m) => near(glyphs[m].key))) accepted.push(a);
+  }
+  const charOf = (key: string, own: string) => {
+    const v = votes.get(shape(key));
+    if (!v) return own;
+    const best = [...v.entries()].sort((x, y) => y[1] - x[1]);
+    return best[0][1] > (v.get(own) || 0) ? best[0][0] : own;
+  };
+  for (const a of accepted) {
+    let raw = a.raw;
+    if (spelled(a)) {
+      let i = 0;
+      raw = [...a.raw].map((ch) => (/\s/.test(ch) ? ch : charOf(glyphs[a.list[0].members[i++]].key, ch))).join("");
+    }
+    const text = raw.split(/\s+/).map(normalizeMarkToken).filter(Boolean).join(" ");
     if (!text) continue;
-    for (const w of list) out.push({ text, box: w.box, height: w.height, copies: list.length });
+    for (const w of a.list) out.push({ text, box: w.box, height: w.height, copies: a.list.length });
   }
   return out;
 }

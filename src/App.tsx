@@ -91,7 +91,7 @@ import {
   loadProjectFile,
   deleteProjectFile,
 } from "./utils/projectStorage";
-import { t as tr, dir, td } from "./i18n";
+import { t as tr, dir, td, projectTitle } from "./i18n";
 
 export const APP_VERSION = "8.49.2";
 
@@ -1167,7 +1167,7 @@ export default function App() {
         tab={navTab}
         onTab={goTab}
         counts={libraryCounts}
-        projectName={metadata.projectName}
+        projectName={projectTitle(metadata.projectName)}
         onPriceBook={() => setPriceBookOpen(true)}
         onSettings={() => setIsSettingsOpen(true)}
       />

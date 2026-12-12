@@ -23,7 +23,7 @@ import { PriceBook, upsertPrice } from "../utils/priceBook";
 import { pricingLines, usesStandardTable, isTableRow, tableRowCode, lineFromTableRow } from "../utils/tablePricing";
 import { LaborCard } from "./LaborCard";
 import { sheetScaleLabel } from "../utils/sheetScale";
-import { t, td, isEn } from "../i18n";
+import { t, td, isEn, projectTitle } from "../i18n";
 
 interface BOQViewProps {
   metadata: ProjectMetadata;
@@ -158,7 +158,7 @@ export const BOQView: React.FC<BOQViewProps> = ({
               <span><span className="sm:hidden">{t("جدول الكميات (BOQ)")}</span><span className="hidden sm:inline">{t("جدول الكميات والمواصفات المعتمد (Bill of Quantities - BOQ)")}</span></span>
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 mt-1">
-              {metadata.projectName}
+              {projectTitle(metadata.projectName)}
             </h1>
             <p className="text-xs text-slate-500 mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
               {metadata.projectCode && <span>{t("كود المشروع:")} <span className="font-mono font-bold text-slate-700">{metadata.projectCode}</span></span>}

@@ -7,7 +7,7 @@ import { getLastBackup } from "../utils/projectStorage";
 import { PWAInstallButton } from "../components/PWAInstallButton";
 import { Tab } from "../components/Nav";
 import { AppUpdateCard } from "../components/AppUpdateCard";
-import { t as tr, td, dateLocale, dir } from "../i18n";
+import { t as tr, td, dateLocale, dir, projectTitle } from "../i18n";
 
 interface Props {
   metadata: ProjectMetadata;
@@ -80,7 +80,7 @@ export const HomeScreen: React.FC<Props> = ({ metadata, sheets, items, onTab, on
       <section className="card p-4">
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-[20px] font-extrabold text-slate-900">{metadata.projectName}</h1>
+            <h1 className="truncate text-[20px] font-extrabold text-slate-900">{projectTitle(metadata.projectName)}</h1>
             <div className="truncate text-[12px] font-semibold text-slate-500">
               <span className="font-mono">{metadata.projectCode}</span>{tr("{0} · محفوظ على هذا الجهاز ✓ · {1}", [metadata.clientName ? ` · ${metadata.clientName}` : "", backupLine])}
             </div>

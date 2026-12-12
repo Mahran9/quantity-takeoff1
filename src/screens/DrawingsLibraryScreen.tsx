@@ -2,7 +2,7 @@ import React, { useMemo, useState } from "react";
 import { FileText, Ruler, Image as ImageIcon, Search, ChevronLeft, FolderOpen, Plus, Layers } from "lucide-react";
 import { BlueprintSheet, ProjectRecord } from "../types";
 import { sheetScaleLabel } from "../utils/sheetScale";
-import { t as tr, td } from "../i18n";
+import { t as tr, td, projectTitle } from "../i18n";
 
 interface Props {
   projects: ProjectRecord[];
@@ -97,10 +97,10 @@ export const DrawingsLibraryScreen: React.FC<Props> = ({ projects, activeId, onO
         <p className="py-6 text-center text-sm font-semibold text-slate-500">{tr("لا توجد لوحة بهذا البحث.")}</p>
       ) : (
         groups.map(({ p, list }) => (
-          <section key={p.id} className="flex flex-col gap-2" aria-label={p.metadata.projectName}>
+          <section key={p.id} className="flex flex-col gap-2" aria-label={projectTitle(p.metadata.projectName)}>
             <div className="flex items-center gap-2 px-1">
               <h2 className="min-w-0 flex-1 truncate text-[15px] font-extrabold text-slate-900">
-                {p.metadata.projectName}
+                {projectTitle(p.metadata.projectName)}
                 {p.id === activeId && <span className="ms-2 text-[11px] font-bold text-teal-700">{tr("مفتوح الآن")}</span>}
               </h2>
               <span className="text-[12px] font-semibold text-slate-500">{tr("{0} لوحة", [list.length])}</span>

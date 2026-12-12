@@ -52,3 +52,22 @@ const sheet: any = {
 const s = pageMetresPerPtInSet(sheet, [sheet]);
 assert.ok(s && Math.abs(s.mpp / ((92.5 * 0.0254) / 72) - 1) < 0.01, "own 1:92.5 scale kept");
 console.log("stroke_marks_plan ok");
+
+// 8.115: a dashed axis line exported as short strokes is not letters; a lone vertical stroke («1», «I») stays.
+{
+  const { dropDashes, groupGlyphs, textStrokes } = await import("../src/utils/strokeText");
+  const dashes: PdfPath[] = [0, 1, 2, 3].map((k) => path([[100, k * 12], [100, k * 12 + 6]]));
+  const lone = path([[200, 0], [200, 6]]);
+  const kept = dropDashes(groupGlyphs(textStrokes([...dashes, lone])));
+  assert.equal(kept.length, 1, "four dashes in line dropped, the lone stroke kept");
+  assert.equal(kept[0].box[0], 200);
+}
+// «F2*» is its own footing type, counted apart from F2.
+{
+  const { readMarkStats } = await import("../src/engine/marks");
+  const s = readMarkStats(["F2", "F2", "F2*", "F2*", "F2*", "F1"]);
+  const f = s.families.find((x) => x.prefix === "F")!;
+  assert.equal(f.marks.find((m) => m.mark === "F2*")?.n, 3);
+  assert.equal(f.marks.find((m) => m.mark === "F2")?.n, 2);
+}
+console.log("stroke_marks_plan 8.115 ok");

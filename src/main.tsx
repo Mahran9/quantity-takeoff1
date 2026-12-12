@@ -4,10 +4,9 @@ import App from "./App.tsx";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import "./index.css";
 import { initTheme } from "./theme";
-import { applyLang, isEn } from "./i18n";
+import { applyLang } from "./i18n";
 
 applyLang();
-if (isEn()) document.title = "Quantity Takeoff";
 initTheme();
 
 // Reading drawings with an online AI service was removed (8.59.0): forget any API key an older version saved here.

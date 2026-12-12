@@ -1,9 +1,36 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"><defs>
-<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2dd4bf"/><stop offset="1" stop-color="#0b5f63"/></linearGradient>
-<linearGradient id="glow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.22"/><stop offset="0.5" stop-color="#fff" stop-opacity="0"/></linearGradient>
-</defs><rect width="512" height="512" rx="112" fill="url(#bg)"/><rect width="512" height="512" rx="112" fill="url(#glow)"/><g transform="translate(256 256) scale(1) translate(-284 -256)"><g>
- <!-- I-beam -->
- <g fill="#ffffff"><rect x="146" y="122" width="220" height="46" rx="10"/><rect x="146" y="344" width="220" height="46" rx="10"/><rect x="232" y="150" width="48" height="212"/></g>
- <!-- ruler ticks -->
- <g stroke="#0f1d33" stroke-linecap="round" opacity="0.85"><path d="M406 122V390" stroke-width="10"/><path d="M390 122H422M390 390H422" stroke-width="10"/><path d="M398 190H414M398 256H422M398 322H414" stroke-width="8"/></g>
-</g></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0f3a5f"/><stop offset="1" stop-color="#071c30"/></linearGradient>
+  <radialGradient id="halo" cx="0.78" cy="0.12" r="0.75"><stop offset="0" stop-color="#7dd3fc" stop-opacity="0.35"/><stop offset="1" stop-color="#7dd3fc" stop-opacity="0"/></radialGradient>
+  <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a5dcfb"/><stop offset="0.55" stop-color="#7dd3fc"/><stop offset="1" stop-color="#38bdf8"/></linearGradient>
+</defs>
+<!-- tile -->
+<rect width="512" height="512" rx="112" fill="url(#bg)"/>
+<rect width="512" height="512" rx="112" fill="url(#halo)"/>
+<!-- drawing sheet with a folded corner -->
+<path d="M104 102h228l60 60v268a16 16 0 0 1-16 16H104a16 16 0 0 1-16-16V118a16 16 0 0 1 16-16z" fill="#000" opacity="0.28"/>
+<path d="M104 92h228l60 60v268a16 16 0 0 1-16 16H104a16 16 0 0 1-16-16V108a16 16 0 0 1 16-16z" fill="#f4f8fb"/>
+<path d="M332 92v44a16 16 0 0 0 16 16h44z" fill="#cfe3f1"/>
+<!-- blueprint grid -->
+<g stroke="#d6e6f2" stroke-width="3">
+  <path d="M120 196H360M120 256H360M120 316H360M120 376H360"/>
+  <path d="M168 176V412M228 176V412M288 176V412"/>
+</g>
+<!-- dimension line over the plan -->
+<g stroke="#0f3a5f" stroke-width="7" stroke-linecap="round" fill="none">
+  <path d="M136 150H330"/><path d="M136 136V164M330 136V164"/>
+  <path d="M152 140l-16 10 16 10M314 140l16 10-16 10" stroke-linejoin="round"/>
+</g>
+<!-- building plan outline (L-shape) -->
+<path d="M136 190H330V300H250V392H136Z" fill="#7dd3fc" fill-opacity="0.22" stroke="#0b6fa4" stroke-width="12" stroke-linejoin="round"/>
+<path d="M190 190V300H330" fill="none" stroke="#0b6fa4" stroke-width="7" stroke-linecap="round" opacity="0.6"/>
+<!-- bill-of-quantities badge -->
+<circle cx="370" cy="382" r="96" fill="#000" opacity="0.28"/>
+<circle cx="370" cy="372" r="96" fill="url(#sky)"/>
+<circle cx="370" cy="372" r="96" fill="none" stroke="#ffffff" stroke-opacity="0.55" stroke-width="5"/>
+<g stroke="#082f49" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="10">
+  <path d="M320 336l10 10 18-20"/><path d="M364 336H418"/>
+  <path d="M320 376l10 10 18-20"/><path d="M364 376H418"/>
+  <path d="M320 416l10 10 18-20"/><path d="M364 416H404"/>
+</g>
+</svg>

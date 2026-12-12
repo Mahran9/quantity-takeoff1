@@ -188,7 +188,8 @@ async function renderLoadedPage(
       // No sure scale from the text layer: the dimension numbers may be drawn as lines (CAD SHX fonts). Read them from the
       // strokes and pair each with its own dimension line (8.81: AlUlyaan sheets with no text now measure within 1%).
       let strokeLabels: StrokeLabel[] = [];
-      if (scale.confidence === "low") {
+      // Also on a «medium» page: a note in real text can give a likely scale while the marks are drawn as lines (AlUlyaan P3).
+      if (scale.confidence !== "high") {
         const frame = {
           width: baseViewport.width, height: baseViewport.height, rotate: Number((page as any).rotate) || 0,
           toView: (x: number, y: number) => baseViewport.convertToViewportPoint(x, y) as [number, number],

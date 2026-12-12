@@ -90,6 +90,12 @@ export function readLabelledBeams(sheet: BlueprintSheet, sheets: BlueprintSheet[
     const sec = written[m.section] || written[prefix];
     const { b, h } = sec || DEFAULT_BEAM_SECTION;
     const missed = m.labels - m.matched;
+    // No size for this mark, but the schedule names a mark no plan carries that differs by one digit OCR confuses (3/5/8,
+    // 1/7, 0/8): likely the same row read wrongly (AlUlyaan: plan GB3, schedule «GB5»). Said, never applied.
+    const CONFUSED: Record<string, string> = { "3": "58", "5": "38", "8": "350", "1": "7", "7": "1", "0": "8" };
+    const onPlans = new Set(sheets.flatMap((s) => (s.pdfVector?.labelledBeams || []).filter((x) => x.labels >= 2).map((x) => x.section)));
+    const lookalike = sec ? undefined : Object.keys(written).find((k) => k !== m.section && !onPlans.has(k) && k.length === m.section.length
+      && [...k].every((ch, i) => ch === m.section[i] || (CONFUSED[m.section[i]] || "").includes(ch)));
     out.push({
       id: `rcb-${m.section}`,
       description: sec
@@ -103,6 +109,7 @@ export function readLabelledBeams(sheet: BlueprintSheet, sheets: BlueprintSheet[
         sec ? tr("المقطع {0}×{1} م مكتوب في اللوحة {2}", [b, h, sec.code])
           : tr("مقطع الميدة غير مقروء (جدول الميدات مرسوم خطوطاً أو غير موجود)؛ افتُرض {0}×{1} م. صحّحه من جدول الميدات: الكمية = {2} م.ط × العرض × العمق", [b, h, metres]),
         ...(missed > 0 ? [tr("{0} علامة بلا خط موازٍ قريب لم تُحسب أطوالها", [missed])] : []),
+        ...(lookalike ? [tr("جدول الميدات فيه «{0}» ({1}×{2} م) ولا توجد هذه العلامة على المخططات: قد تكون هي «{3}» مقروءة خطأً. إن كانت كذلك فالكمية = {4} م.ط × {1} × {2}", [lookalike, written[lookalike].b, written[lookalike].h, m.section, metres])] : []),
         ...(sheet.pdfVector?.marksFromStrokes ? [tr("العلامات مقروءة من نص مرسوم خطوطاً (لا يوجد نص في الملف)؛ قد يُقرأ رقم خطأً (3 كـ5). طابق العلامات مع المخطط")] : []),
         tr("الطول المرسوم؛ إن كانت الميدة مرسومة فوق القواعد فاطرح ما يقع داخلها"),
       ],

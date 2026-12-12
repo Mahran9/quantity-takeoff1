@@ -33,7 +33,10 @@ export interface ModelElement {
 export interface ModelSheet { id: string; code: string; kind: SheetKind; title?: string; grid?: string; /** The floor level a plan is drawn at (m). */ level?: number; /** The floor its title names («GROUND FLOOR»). */ floorName?: string }
 
 /** A room named on a plan: the name as written and how many times it appears on that plan. */
-export interface ModelRoom { name: string; type: RoomType; count: number; sheetId: string }
+export interface ModelRoom { name: string; type: RoomType; count: number; sheetId: string; /** Where each copy of the name is written on the sheet (0–1 of the sheet image). */ at?: { x: number; y: number }[] }
+
+/** A room's floor area measured by the person in the viewer (an area drawn around it), linked to the room it encloses. */
+export interface ModelRoomArea { sheetId: string; name: string; type: RoomType; area: number; pinId: string }
 export type RoomType = "bedroom" | "living" | "majlis" | "dining" | "kitchen" | "bath" | "store" | "laundry" | "maid" | "driver" | "entrance" | "corridor" | "stair" | "office" | "other";
 
 export interface BuildingModel {
@@ -48,6 +51,8 @@ export interface BuildingModel {
   /** The floors: levels at least 2.5 m apart (the steps and kerbs near a floor are the same floor), lowest first. */
   floors: { level: number; sheetIds: string[] }[];
   rooms: ModelRoom[];
+  /** Rooms whose area was drawn in the viewer; a room named on a plan but not drawn has no area yet. */
+  roomAreas: ModelRoomArea[];
 }
 
 const ROOM_TYPES: { type: RoomType; re: RegExp }[] = [
@@ -70,19 +75,60 @@ const roomType = (name: string): RoomType | null => { const q = foldText(name); 
 
 /** Room names written on a plan: short labels (three words at most) naming a room, not a detail's or a schedule's title. */
 function roomsOf(s: BlueprintSheet): ModelRoom[] {
-  const counts = new Map<string, { type: RoomType; n: number }>();
-  for (const w of words(s)) {
+  const counts = new Map<string, { type: RoomType; n: number; at: { x: number; y: number }[] }>();
+  for (const tok of s.visualTokens || []) {
+    const w = tok.text.trim();
+    if (!w) continue;
     if (w.split(/\s+/).length > 3 || /schedule|detail|section|holder|counter|accessor|mounting|shall|typ\.|lvl|conc|جدول|تفصيل|قطاع/i.test(w)) continue;
     const type = roomType(w);
     if (!type) continue;
     const name = w.replace(/\s+/g, " ").trim().toUpperCase();
-    const cur = counts.get(name) || { type, n: 0 };
+    const cur = counts.get(name) || { type, n: 0, at: [] };
     cur.n++;
+    cur.at.push({ x: tok.x + tok.w / 2, y: tok.y + tok.h / 2 });
     counts.set(name, cur);
   }
-  const rooms = [...counts].map(([name, v]) => ({ name, type: v.type, count: v.n, sheetId: s.id }));
+  const rooms = [...counts].map(([name, v]) => ({ name, type: v.type, count: v.n, sheetId: s.id, at: v.at }));
   // A plan names several rooms; one or two room words on a sheet are a note or a title, not a floor plan.
   return rooms.reduce((n, r) => n + r.count, 0) >= 3 ? rooms : [];
+}
+
+const inside = (p: { x: number; y: number }, poly: { x: number; y: number }[]) => {
+  let inn = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if ((a.y > p.y) !== (b.y > p.y) && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inn = !inn;
+  }
+  return inn;
+};
+
+/**
+ * Room areas drawn in the viewer: each calibrated area measurement on a plan is the room whose name is written inside
+ * it (one name inside, or the one the measurement's own label names). An area enclosing several room names that its
+ * label does not choose between is left unlinked — it is not split or guessed.
+ */
+function roomAreasOf(s: BlueprintSheet, rooms: ModelRoom[]): ModelRoomArea[] {
+  const out: ModelRoomArea[] = [];
+  // Measurements are kept on the viewer's 1000×700 stage; names on the page image, which the stage shows centred at its own
+  // proportions (object-fit: contain). Each point is brought to the page image as the viewer does (stageToFrac).
+  const v = s.pdfVector;
+  const turned = !!v && Math.abs(v.pageRotate || 0) % 180 === 90;
+  const aspect = (s as any).renderWidth && (s as any).renderHeight ? (s as any).renderWidth / (s as any).renderHeight
+    : v?.pageWidthPt && v.pageHeightPt ? (turned ? v.pageHeightPt / v.pageWidthPt : v.pageWidthPt / v.pageHeightPt) : 1000 / 700;
+  const imgW = Math.min(1000, 700 * aspect), imgH = imgW / aspect, ox = (1000 - imgW) / 2, oy = (700 - imgH) / 2;
+  const toPage = (p: { x: number; y: number }) => ({ x: (p.x * 1000 - ox) / imgW, y: (p.y * 700 - oy) / imgH });
+  for (const p of s.measurementPins || []) {
+    if (p.type !== "area" || p.calibrated === false || !(p.calculatedValue > 0) || !/م²|م2|m²|m2/i.test(p.unit || "") || p.points.length < 3) continue;
+    const named = roomType(p.label || "");
+    const poly = p.points.map(toPage);
+    const hits = rooms.flatMap((r) => (r.at || []).filter((q) => inside(q, poly)).map(() => r));
+    const pick = named ? hits.filter((r) => r.type === named) : hits;
+    // Exactly one room name inside: two copies of «TOILET» inside one area are two toilets, not one big one.
+    const room = pick.length === 1 ? pick[0] : null;
+    if (room) out.push({ sheetId: s.id, name: room.name, type: room.type, area: p.calculatedValue, pinId: p.id });
+    else if (named && !hits.length) out.push({ sheetId: s.id, name: (p.label || "").trim().toUpperCase(), type: named, area: p.calculatedValue, pinId: p.id });
+  }
+  return out;
 }
 
 /** The floor a sheet's title names: «GROUND FLOOR PLAN» → «GROUND FLOOR», «مسقط الدور الأول» → «الدور الأول». */
@@ -296,7 +342,8 @@ export function buildModel(sheets: BlueprintSheet[], items: TakeoffItem[]): Buil
     const floor = floors.find((f) => own.some((v) => Math.abs(v - f.level) < 0.01)) || floors.find((f) => own.some((v) => v <= f.level && f.level - v < 2.5));
     if (floor) ms.level = floor.level;
   }
-  return { sheets: modelSheets, grids, elements, marks, levels, floors, rooms };
+  const roomAreas = sheets.flatMap((s) => (roomsBySheet.get(s.id)?.length ? roomAreasOf(s, roomsBySheet.get(s.id)!) : []));
+  return { sheets: modelSheets, grids, elements, marks, levels, floors, rooms, roomAreas };
 }
 
 const n2 = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: 2 });
@@ -372,11 +419,38 @@ export function roomLines(model: BuildingModel, type?: RoomType): string[] {
     total += n;
     const types = new Map<RoomType, number>();
     for (const r of list) types.set(r.type, (types.get(r.type) || 0) + r.count);
+    const measured = model.roomAreas.filter((a) => a.sheetId === id && (!type || a.type === type));
     out.push(t("{0}{1}: {2} — {3}", [s?.floorName ? `${s.floorName} — ${s.code}` : s?.code || id, s?.level != null ? ` (${fmtLevel(s.level)})` : "", n, [...types].map(([k, v]) => `${ROOM_NAME[k]()} ${v}`).join(t("، "))])
-      + (also.get(id) ? t(" (نفس الدور مرسوم أيضاً في {0})", [also.get(id)!.join(t("، "))]) : ""));
+      + (also.get(id) ? t(" (نفس الدور مرسوم أيضاً في {0})", [also.get(id)!.join(t("، "))]) : "")
+      + (measured.length ? t("؛ مقاس {0} منها: {1} م²", [measured.length, n2(measured.reduce((a, x) => a + x.area, 0))]) : ""));
   }
   if (!out.length) return [];
   return [type ? t("{0}: {1} على المساقط", [ROOM_NAME[type](), total]) : t("الغرف المسماة على المساقط: {0}", [total]), ...out];
+}
+
+/**
+ * Room areas: each measured room with its area, the total per plan, and the named rooms not measured yet with the way to
+ * measure them (an area drawn around the room in the viewer). Only drawn areas are summed — nothing is estimated.
+ */
+export function areaLines(model: BuildingModel, type?: RoomType): string[] {
+  const rooms = model.rooms.filter((r) => !type || r.type === type);
+  if (!rooms.length) return [t("لا توجد غرف مسماة على المساقط المرفوعة.")];
+  const out: string[] = [];
+  const named = rooms.reduce((a, r) => a + r.count, 0);
+  const areas = model.roomAreas.filter((a) => !type || a.type === type);
+  for (const id of [...new Set(areas.map((a) => a.sheetId))]) {
+    const s = model.sheets.find((x) => x.id === id);
+    const list = areas.filter((a) => a.sheetId === id);
+    out.push(t("{0}: {1} — المجموع {2} م²", [s?.floorName ? `${s.floorName} — ${s.code}` : s?.code || id, list.map((a) => `${a.name} ${n2(a.area)} م²`).join(t("، ")), n2(list.reduce((x, a) => x + a.area, 0))]));
+  }
+  const left = Math.max(0, named - areas.length);
+  return [
+    areas.length
+      ? t("{0}: مقاس {1} من {2} غرفة مسماة، مجموعها {3} م²", [type ? ROOM_NAME[type]() : t("مساحات الغرف"), areas.length, named, n2(areas.reduce((x, a) => x + a.area, 0))])
+      : t("لم تُقس مساحة أي غرفة بعد ({0} غرفة مسماة على المساقط).", [named]),
+    ...out,
+    ...(left ? [t("بقي {0} غرفة بلا مساحة: في العارض اختر أداة «مساحة» وارسم حدود الغرفة حول اسمها؛ تُربط بها تلقائياً.", [left])] : []),
+  ];
 }
 
 /**
@@ -401,6 +475,7 @@ export function answerFromModel(question: string, model: BuildingModel): string 
   if (/(^|\s)(منسوب|مناسيب|المناسيب|دور|ادوار|الادوار|طابق|طوابق|ارتفاع)(\s|$)|level|floor|storey|story|height/.test(q) && !ROOM_TYPES.some((x) => x.re.test(q)) && !/(غرف|غرفه)|room/.test(q))
     return model.floors.length ? floorLines(model).join("\n") : t("لم تُقرأ مناسيب من اللوحات.");
   const room = ROOM_TYPES.find((x) => x.re.test(q))?.type;
+  if (/(مساحه|مساحات|مسطح|مسطحات)|\barea|floor area/.test(q) && (room || /(غرف|غرفه|ارضيات|الارضيات)|rooms?\b|floors?\b/.test(q))) return areaLines(model, room).join("\n");
   if (room || /(غرف|غرفه)|rooms?\b/.test(q)) {
     const lines = roomLines(model, room);
     return lines.length ? lines.join("\n") : t("لا توجد غرف مسماة على المساقط المرفوعة.");

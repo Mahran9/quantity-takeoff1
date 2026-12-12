@@ -225,7 +225,7 @@ export function modelTool(st: AgentState, question?: string): ToolResult {
 /** A question about the building itself — where a mark is, how many of an element, how long, the grid, the sheets. */
 export function modelQuestion(question: string, st: AgentState): ToolResult | null {
   const q = foldText(question);
-  const asks = /(اين|وين|كم عدد|كم طول|كم قاعده|كم عمود|كم ميده|عدد|طول|محاور|محور|شبكه|المبني|النموذج|عناصر|ما اللوحات|اللوحات)|where|how many|how long|grid|axes|building|model|which sheets/.test(q)
+  const asks = /(اين|وين|كم عدد|كم طول|كم قاعده|كم عمود|كم ميده|عدد|طول|محاور|محور|شبكه|المبني|النموذج|عناصر|ما اللوحات|اللوحات|مساحه|مساحات|مسطح|مسطحات|منسوب|مناسيب|كم دور|غرف|غرفه)|where|how many|how long|grid|axes|building|model|which sheets|\barea|floors?\b|rooms?\b/.test(q)
     || /(?<![\w])[a-z]{1,3}\d{1,3}\*?(?![\w*])/i.test(question);
   if (!asks) return null;
   const answer = answerFromModel(question, buildModel(st.project.sheets, st.project.items));

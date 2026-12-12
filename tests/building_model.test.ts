@@ -70,3 +70,36 @@ console.log("building_model ok");
   assert.match(answerFromModel("كم دور؟", mm)!, /الأدوار: 3/);
 }
 console.log("building_model 8.123 ok");
+
+// 8.124: room areas drawn in the viewer, linked to the room whose name they enclose.
+{
+  const sq = (x0: number, y0: number, x1: number, y1: number) => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+  const pin = (id: string, pts: any, area: number, label = "", extra: any = {}) => ({ id, sheetId: "ff", type: "area", label, color: "#000", points: pts, calculatedValue: area, unit: "م²", ...extra });
+  const ff: any = { id: "ff", code: "FF", title: "FIRST FLOOR PLAN", visualTokens: [tok("FIRST FLOOR PLAN", 0.1, 0.95), tok("+4.75", 0.5, 0.9),
+    tok("MASTER BEDROOM", 0.2, 0.2), tok("MASTER BEDROOM", 0.6, 0.2), tok("Toilet", 0.2, 0.6), tok("Toilet", 0.6, 0.6)],
+    measurementPins: [
+      pin("p1", sq(0.1, 0.1, 0.4, 0.4), 22.5),                     // one bedroom name inside
+      pin("p2", sq(0.5, 0.1, 0.9, 0.4), 18, "", { calibrated: false }), // not calibrated: not an area
+      pin("p3", sq(0.1, 0.5, 0.9, 0.8), 30),                       // two toilets inside, no label: not guessed
+      pin("p4", sq(0.55, 0.5, 0.9, 0.8), 5.2, "Toilet"),           // label chooses
+    ] };
+  const mm = buildModel([ff], []);
+  assert.deepEqual(mm.roomAreas.map((a) => [a.name, a.area]), [["MASTER BEDROOM", 22.5], ["TOILET", 5.2]]);
+  const ans = answerFromModel("ما مساحة غرف النوم؟", mm)!;
+  assert.match(ans, /مقاس 1 من 2/);
+  assert.match(ans, /22\.5/);
+  assert.match(ans, /بقي 1 غرفة/);
+  assert.match(answerFromModel("ما مساحات الغرف؟", mm)!, /27\.7/);
+}
+console.log("building_model 8.124 ok");
+
+// 8.124: a portrait sheet shown in the 1000×700 stage with side margins: a name at the page's x = 0.1 is at stage x ≈ 0.30.
+{
+  const page: any = { id: "pp", code: "PP", title: "GROUND FLOOR PLAN", pdfVector: { pageWidthPt: 595, pageHeightPt: 842, pageRotate: 0 },
+    visualTokens: [tok("GROUND FLOOR PLAN", 0.3, 0.95), tok("MAJLIS", 0.095, 0.5), tok("Kitchen", 0.6, 0.5), tok("Toilet", 0.8, 0.2)],
+    measurementPins: [{ id: "a", sheetId: "pp", type: "area", label: "", color: "#000", unit: "م²", calculatedValue: 30,
+      points: [{ x: 0.28, y: 0.45 }, { x: 0.33, y: 0.45 }, { x: 0.33, y: 0.56 }, { x: 0.28, y: 0.56 }] }] };
+  const mm = buildModel([page], []);
+  assert.deepEqual(mm.roomAreas.map((a) => a.name), ["MAJLIS"], "stage points are brought to the page image before the test");
+}
+console.log("building_model 8.124b ok");

@@ -6,7 +6,7 @@ import type { AgentAction } from "./utils/agentTools";
 import { BlueprintViewer } from "./components/BlueprintViewer";
 import { TakeoffTable } from "./components/TakeoffTable";
 import { BOQView } from "./components/BOQView";
-import { BottomNav, SideNav, Tab } from "./components/Nav";
+import { BottomNav, SideNav, Tab, APP_VERSION, APP_BUILD } from "./components/Nav";
 import { useScrollReveal } from "./hooks/useScrollReveal";
 import { HomeScreen } from "./screens/HomeScreen";
 import { ProjectsScreen } from "./screens/ProjectsScreen";
@@ -31,6 +31,7 @@ import { PdfVectorModal } from "./components/PdfVectorModal";
 import { AnalyzeSheetModal } from "./components/AnalyzeSheetModal";
 import { ItemHistoryModal } from "./components/ItemHistoryModal";
 import { CompanySettingsModal } from "./components/CompanySettingsModal";
+import { AppSettingsModal } from "./components/AppSettingsModal";
 import { QuotationModal } from "./components/QuotationModal";
 import { SheetItemsPanel } from "./components/SheetItemsPanel";
 import { SaveStatusBar, StorageNotice } from "./components/SaveStatusBar";
@@ -93,7 +94,6 @@ import {
 } from "./utils/projectStorage";
 import { t as tr, dir, td, projectTitle } from "./i18n";
 
-export const APP_VERSION = "8.49.2";
 
 // Persistent high-capacity storage powered by IndexedDB (src/utils/projectStorage.ts)
 
@@ -218,6 +218,7 @@ export default function App() {
   /** Result of the automatic read after an upload, shown above the quantities table. */
   const [readMsg, setReadMsg] = useState("");
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isAppSettingsOpen, setIsAppSettingsOpen] = useState(false);
   const [priceBook, setPriceBookState] = useState<PriceBook>(() => loadBook());
   const [priceBookOpen, setPriceBookOpen] = useState(false);
   const setPriceBook = (b: PriceBook) => { setPriceBookState(b); saveBook(b); };
@@ -1169,7 +1170,7 @@ export default function App() {
         counts={libraryCounts}
         projectName={projectTitle(metadata.projectName)}
         onPriceBook={() => setPriceBookOpen(true)}
-        onSettings={() => setIsSettingsOpen(true)}
+        onSettings={() => setIsAppSettingsOpen(true)}
       />
 
       <main key={tab} ref={mainRef} className="flex-1 w-full md:ps-64 pt-4 pb-28 md:pb-10 qto-view-in print:p-0">
@@ -1184,7 +1185,7 @@ export default function App() {
               onRename={handleRenameProject}
               onDelete={handleDeleteProject}
               onPriceBook={() => setPriceBookOpen(true)}
-              onSettings={() => setIsSettingsOpen(true)}
+              onSettings={() => setIsAppSettingsOpen(true)}
             />
           )}
           {tab === "contract" && (
@@ -1536,6 +1537,13 @@ export default function App() {
         <PriceBookModal book={priceBook} onChange={changePriceBook} projects={projects} activeProject={activeProject} onApplyAll={() => applyPricesToAllProjects()} onAddItems={currentSheet ? (its) => its.forEach(handleAddItem) : undefined} onClose={() => setPriceBookOpen(false)} />
       )}
 
+      <AppSettingsModal
+        isOpen={isAppSettingsOpen}
+        onClose={() => setIsAppSettingsOpen(false)}
+        onCompany={() => { setIsAppSettingsOpen(false); setIsSettingsOpen(true); }}
+        appVersion={APP_VERSION}
+        appBuild={APP_BUILD}
+      />
       <CompanySettingsModal
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}

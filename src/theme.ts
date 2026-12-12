@@ -18,6 +18,11 @@ export function applyTheme(animate = false) {
   document.querySelector('meta[name="color-scheme"]')?.setAttribute("content", t);
   window.dispatchEvent(new Event("qto-theme"));
 }
+/** The person's choice: follow the device, or always light, or always night. */
+export function setThemePref(pref: ThemePref) {
+  try { if (pref === "auto") localStorage.removeItem(KEY); else localStorage.setItem(KEY, pref); } catch { /* ignore */ }
+  applyTheme(true);
+}
 export function toggleTheme() {
   const next = effectiveTheme() === "dark" ? "light" : "dark";
   try { localStorage.setItem(KEY, next); } catch { /* ignore */ }

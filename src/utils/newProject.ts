@@ -1,6 +1,7 @@
 import { PROJECT_SCHEMA_VERSION, ProjectRecord } from "../types";
 import { overallProgress } from "./projectExecution";
 import { t } from "../i18n";
+import { getSettings } from "./appSettings";
 
 /** An empty project: the first thing it asks for is the drawing. Client, currency and tax are set later in its settings. */
 export function newProjectRecord(existingCount: number, name = "", client = ""): ProjectRecord {
@@ -13,10 +14,10 @@ export function newProjectRecord(existingCount: number, name = "", client = ""):
       clientName: client.trim(),
       contractorName: "",
       consultantName: "",
-      currency: "SAR",
-      currencySymbol: "ر.س", // stored in Arabic, shown through td()
+      currency: getSettings().newCurrency as ProjectRecord["metadata"]["currency"],
+      currencySymbol: getSettings().newCurrencySymbol, // stored in Arabic, shown through td()
       date: today,
-      taxRate: 15,
+      taxRate: getSettings().newTaxRate,
       notes: "",
     },
     sheets: [],

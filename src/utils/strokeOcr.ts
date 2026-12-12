@@ -2,6 +2,7 @@ import type { PdfPath } from "./pdfVector";
 import type { VisualSearchToken } from "../types";
 import { drawWord, MAX_GLYPH_PT, placedFromStrokeWords, readStrokeText, textStrokes, type StrokeGlyph, type StrokeWord } from "./strokeText";
 import { parseDimensionNumbers, type PlacedNumber } from "./pdfPlan";
+import { getSettings } from "./appSettings";
 
 /**
  * Text drawn as lines on a PDF page (CAD SHX fonts): read it once at upload so the sheet gets its scale from its own
@@ -112,8 +113,8 @@ let idleTimer: ReturnType<typeof setTimeout> | null = null;
 /** After the reader could not start (no network for its language file), pages are not read for a while. */
 let unavailableUntil = 0;
 
-/** Seconds a page may spend reading line-drawn text, and the reader may take to start. */
-const PAGE_BUDGET_MS = 45_000, START_TIMEOUT_MS = 30_000;
+/** Seconds the reader may take to start (the time per page is in the app settings). */
+const START_TIMEOUT_MS = 30_000;
 
 const withTimeout = <T,>(p: Promise<T>, ms: number, what: string) =>
   Promise.race([p, new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`${what} timed out`)), ms))]);
@@ -142,9 +143,12 @@ async function getBrowserWorker(): Promise<any> {
 
 /** Reads a page's line-drawn text in the browser (upload time). Never throws: on any failure nothing is read. */
 export async function readStrokePageInBrowser(paths: PdfPath[], frame: PageFrame): Promise<{ tokens: VisualSearchToken[]; placed: PlacedNumber[]; read: number }> {
+  // Turned off in the settings: sheets with no text layer are uploaded without reading their line-drawn text.
+  const settings = getSettings();
+  if (!settings.strokeReading) return { tokens: [], placed: [], read: 0 };
   if (Date.now() < unavailableUntil) return { tokens: [], placed: [], read: 0 };
   try {
-    const deadline = Date.now() + PAGE_BUDGET_MS;
+    const deadline = Date.now() + settings.strokeSeconds * 1000;
     return await readStrokePage(
       paths, frame,
       (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; },

@@ -49,3 +49,24 @@ assert.ok(modelSummary(m).length >= 4);
 assert.equal(kindOfText("حديد IPE 220 — من علاماته"), "steelSection");
 assert.equal(kindOfText("حديد قضبان Ø16"), "bracing");
 console.log("building_model ok");
+
+// 8.123: levels, floors and rooms.
+{
+  const plan = (id: string, title: string, level: string, rooms: string[]) => ({ id, code: id.toUpperCase(), title, visualTokens: [tok(title, 0.1, 0.95), tok(level, 0.5, 0.5), ...rooms.map((r, i) => tok(r, 0.2 + (i % 5) * 0.1, 0.3 + Math.floor(i / 5) * 0.1))] });
+  const sec: any = { id: "sec", code: "SEC", visualTokens: [tok("SECTION (A-A)", 0.3, 0.9), tok("+0.65", 0.1, 0.8), tok("+3.70", 0.1, 0.6), tok("+4.75", 0.1, 0.5), tok("+8.85", 0.1, 0.3), tok("MASTER BEDROOM", 0.4, 0.5), tok("Toilet", 0.5, 0.5), tok("CORRIDOR", 0.6, 0.5)] };
+  const set: any[] = [
+    plan("gf", "GROUND FLOOR PLAN", "+0.65", ["MAJLIS", "Kitchen", "Toilet", "Toilet", "LIVING Hall"]),
+    plan("ff", "FIRST FLOOR PLAN", "+4.75", ["MASTER BEDROOM", "MASTER BEDROOM", "MASTER BEDROOM", "Toilet", "Toilet"]),
+    sec,
+  ];
+  const mm = buildModel(set, []);
+  assert.deepEqual(mm.floors.map((f) => f.level), [0.65, 4.75, 8.85], "floors 2.5 m apart; +3.70 is not a floor (the chain does not creep)");
+  assert.equal(mm.sheets.find((s) => s.id === "ff")!.floorName, "FIRST FLOOR");
+  assert.equal(mm.sheets.find((s) => s.id === "ff")!.level, 4.75);
+  assert.equal(mm.sheets.find((s) => s.id === "sec")!.kind, "sectionDetail");
+  assert.equal(mm.rooms.filter((r) => r.sheetId === "sec").length, 0, "rooms named inside a section are not counted");
+  assert.match(answerFromModel("كم غرفة نوم؟", mm)!, /غرف النوم: 3/);
+  assert.match(answerFromModel("كم دورة مياه؟", mm)!, /دورات المياه: 4/, "«دورة مياه» is toilets, not floors");
+  assert.match(answerFromModel("كم دور؟", mm)!, /الأدوار: 3/);
+}
+console.log("building_model 8.123 ok");

@@ -30,7 +30,11 @@ export interface ModelElement {
   length?: number;
 }
 
-export interface ModelSheet { id: string; code: string; kind: SheetKind; title?: string; grid?: string }
+export interface ModelSheet { id: string; code: string; kind: SheetKind; title?: string; grid?: string; /** The floor level a plan is drawn at (m). */ level?: number; /** The floor its title names («GROUND FLOOR»). */ floorName?: string }
+
+/** A room named on a plan: the name as written and how many times it appears on that plan. */
+export interface ModelRoom { name: string; type: RoomType; count: number; sheetId: string }
+export type RoomType = "bedroom" | "living" | "majlis" | "dining" | "kitchen" | "bath" | "store" | "laundry" | "maid" | "driver" | "entrance" | "corridor" | "stair" | "office" | "other";
 
 export interface BuildingModel {
   sheets: ModelSheet[];
@@ -39,6 +43,67 @@ export interface BuildingModel {
   elements: ModelElement[];
   /** Per mark: the sheets whose lines carry it, and the schedule sheets that write it (where its size comes from). */
   marks: { mark: string; kind: ElementKind; plans: string[]; schedules: string[] }[];
+  /** Every level written on the drawings (+0.65, +4.75 …), with the sheets that write it. */
+  levels: { value: number; sheetIds: string[] }[];
+  /** The floors: levels at least 2.5 m apart (the steps and kerbs near a floor are the same floor), lowest first. */
+  floors: { level: number; sheetIds: string[] }[];
+  rooms: ModelRoom[];
+}
+
+const ROOM_TYPES: { type: RoomType; re: RegExp }[] = [
+  { type: "bedroom", re: /bed ?room|\bbed\b|غرفه نوم|نوم/ },
+  { type: "majlis", re: /majlis|مجلس/ },
+  { type: "living", re: /living|family|sitting|hall\b|صاله|معيشه/ },
+  { type: "dining", re: /dining|طعام/ },
+  { type: "kitchen", re: /kitchen|pantry|مطبخ/ },
+  { type: "bath", re: /toilet|bath|\bw\.?c\b|حمام|دوره مياه|مياه/ },
+  { type: "laundry", re: /laundry|غسيل/ },
+  { type: "maid", re: /maid|خادمه/ },
+  { type: "driver", re: /driver|سائق/ },
+  { type: "store", re: /store|storage|مستودع|مخزن/ },
+  { type: "entrance", re: /entrance|lobby|مدخل/ },
+  { type: "corridor", re: /corridor|passage|ممر/ },
+  { type: "stair", re: /stair|درج|سلم/ },
+  { type: "office", re: /office|study|مكتب/ },
+];
+const roomType = (name: string): RoomType | null => { const q = foldText(name); return ROOM_TYPES.find((r) => r.re.test(q))?.type ?? null; };
+
+/** Room names written on a plan: short labels (three words at most) naming a room, not a detail's or a schedule's title. */
+function roomsOf(s: BlueprintSheet): ModelRoom[] {
+  const counts = new Map<string, { type: RoomType; n: number }>();
+  for (const w of words(s)) {
+    if (w.split(/\s+/).length > 3 || /schedule|detail|section|holder|counter|accessor|mounting|shall|typ\.|lvl|conc|جدول|تفصيل|قطاع/i.test(w)) continue;
+    const type = roomType(w);
+    if (!type) continue;
+    const name = w.replace(/\s+/g, " ").trim().toUpperCase();
+    const cur = counts.get(name) || { type, n: 0 };
+    cur.n++;
+    counts.set(name, cur);
+  }
+  const rooms = [...counts].map(([name, v]) => ({ name, type: v.type, count: v.n, sheetId: s.id }));
+  // A plan names several rooms; one or two room words on a sheet are a note or a title, not a floor plan.
+  return rooms.reduce((n, r) => n + r.count, 0) >= 3 ? rooms : [];
+}
+
+/** The floor a sheet's title names: «GROUND FLOOR PLAN» → «GROUND FLOOR», «مسقط الدور الأول» → «الدور الأول». */
+function floorPlanName(s: BlueprintSheet): string | null {
+  for (const w of words(s)) {
+    const m = /^(.*?\bFLOOR)\s+PLAN\b/i.exec(w) || /^مسقط\s+((?:الدور|الطابق)\s+\S+)/.exec(w);
+    if (m && !/DOOR|WINDOW|DETAIL/i.test(w)) return m[1].trim().toUpperCase();
+  }
+  return null;
+}
+/** A sheet titled as a section or an elevation (rooms named inside a section are not a floor's rooms). */
+const isSectionSheet = (s: BlueprintSheet) => words(s).some((w) => /^(SECTION|[A-Z]+\s+(SIDE\s+)?ELEVATION|ELEVATIONS?)\b|^(قطاع|واجهه|واجهة)/i.test(w));
+
+/** Levels written on a sheet: «+4.75», «-1.50», «±0.00», «EL. +3.20», «F.F.L +0.65». */
+function levelsOf(s: BlueprintSheet): number[] {
+  const out: number[] = [];
+  for (const w of words(s)) {
+    const m = /^(?:EL\.?|L\.?|LEVEL|F\.?F\.?L\.?|N\.?G\.?L\.?|T\.?O\.?S\.?)?\s*([+\-±])\s*(\d{1,2}[.,]\d{2,3})$/i.exec(w);
+    if (m) { const v = parseFloat(m[2].replace(",", ".")); out.push(m[1] === "-" ? -v : v); }
+  }
+  return out;
 }
 
 const KINDS: { kind: ElementKind; re: RegExp }[] = [
@@ -126,7 +191,8 @@ function gridOf(s: BlueprintSheet): { letters: string[]; numbers: string[] } | n
   return letters.length >= 3 && numbers.length >= 3 ? { letters, numbers } : null;
 }
 
-function sheetKind(s: BlueprintSheet, kinds: Set<ElementKind>): SheetKind {
+function sheetKind(s: BlueprintSheet, kinds: Set<ElementKind>, rooms = 0): SheetKind {
+  if (rooms > 0) return "architectural";
   if (kinds.has("footing") || kinds.has("blinding")) return "foundation";
   if (kinds.has("groundBeam") || kinds.has("tieBeam") || kinds.has("beam")) return "beams";
   if (kinds.has("rafter") || kinds.has("purlin") || kinds.has("bracing") || kinds.has("steelSection") || kinds.has("steelColumn")) return "framing";
@@ -168,6 +234,11 @@ export function buildModel(sheets: BlueprintSheet[], items: TakeoffItem[]): Buil
 
   // Sheets: what each is, and its grid.
   const kindsOn = (id: string) => new Set(elements.filter((e) => e.sheetIds.includes(id)).map((e) => e.kind));
+  // Rooms are read on floor plans: when the set has sheets titled «… FLOOR PLAN», only those; otherwise any sheet naming
+  // rooms that is not a section or an elevation.
+  const floorPlans = new Map(sheets.map((s) => [s.id, floorPlanName(s)] as const));
+  const anyTitled = [...floorPlans.values()].some(Boolean);
+  const roomsBySheet = new Map(sheets.map((s) => [s.id, (anyTitled ? floorPlans.get(s.id) : !isSectionSheet(s)) ? roomsOf(s) : []] as const));
   const grids: BuildingModel["grids"] = [];
   const modelSheets: ModelSheet[] = sheets.map((s) => {
     const g = gridOf(s);
@@ -182,7 +253,8 @@ export function buildModel(sheets: BlueprintSheet[], items: TakeoffItem[]): Buil
       if (same) { same.sheetIds.push(s.id); signature = same.signature; }
       else { grids.push({ signature: sig, axes: g, sheetIds: [s.id] }); signature = sig; }
     }
-    return { id: s.id, code: s.code, kind: sheetKind(s, kindsOn(s.id)), title: s.title, ...(signature ? { grid: signature } : {}) };
+    const fp = floorPlans.get(s.id);
+    return { id: s.id, code: s.code, kind: isSectionSheet(s) && !fp && !kindsOn(s.id).size ? "sectionDetail" as SheetKind : sheetKind(s, kindsOn(s.id), (roomsBySheet.get(s.id)?.length || 0) + (fp ? 1 : 0)), title: s.title, ...(signature ? { grid: signature } : {}), ...(fp ? { floorName: fp } : {}) };
   });
 
   // A building's grid is drawn on its plans: a «grid» found only on schedules and details is their tables and keys.
@@ -204,7 +276,27 @@ export function buildModel(sheets: BlueprintSheet[], items: TakeoffItem[]): Buil
     const schedules = scheduleSheets.filter((s) => words(s).some((w) => w.replace(/\s+/g, "") === m.mark) && !plans.includes(s.id)).map((s) => s.id);
     marks.push({ mark: m.mark, kind: e.kind, plans, schedules });
   }
-  return { sheets: modelSheets, grids, elements, marks };
+  // Levels and floors. Floors are the written levels at least 2.5 m apart; a floor takes the highest level of its group
+  // (the floor finish above the steps and kerbs written near it). A plan's level is the floor level written on it.
+  const lv = new Map<number, Set<string>>();
+  for (const s of sheets) for (const v of levelsOf(s)) (lv.get(v) || lv.set(v, new Set()).get(v)!).add(s.id);
+  const levels = [...lv].map(([value, ids]) => ({ value, sheetIds: [...ids] })).sort((a, b) => a.value - b.value);
+  const floors: BuildingModel["floors"] = [];
+  let base = -Infinity;
+  for (const l of levels) {
+    const last = floors[floors.length - 1];
+    // Measured from the group's first level, so a chain of close levels (0.65, 3.10, 3.70, 4.50 …) does not creep up.
+    if (last && l.value - base < 2.5) { last.level = l.value; last.sheetIds = [...new Set([...last.sheetIds, ...l.sheetIds])]; }
+    else { floors.push({ level: l.value, sheetIds: [...l.sheetIds] }); base = l.value; }
+  }
+  const rooms = [...roomsBySheet.values()].flat();
+  for (const ms of modelSheets) {
+    if (!(roomsBySheet.get(ms.id)?.length || PLAN.includes(ms.kind))) continue;
+    const own = levelsOf(sheets.find((s) => s.id === ms.id)!);
+    const floor = floors.find((f) => own.some((v) => Math.abs(v - f.level) < 0.01)) || floors.find((f) => own.some((v) => v <= f.level && f.level - v < 2.5));
+    if (floor) ms.level = floor.level;
+  }
+  return { sheets: modelSheets, grids, elements, marks, levels, floors, rooms };
 }
 
 const n2 = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: 2 });
@@ -232,9 +324,59 @@ export function modelSummary(model: BuildingModel): string[] {
   lines.push(t("اللوحات: {0}", [[...byKind].map(([k, codes]) => `${SHEET_KIND[k]()} (${codes.join(t("، "))})`).join(t("؛ "))]));
   // A grid read on a single detail sheet is usually its own small key: shown only when it is the one grid there is.
   for (const g of model.grids.filter((x) => x.sheetIds.length >= 2 || model.grids.length === 1)) lines.push(t("شبكة محاور {0}–{1} × {2}–{3} على {4}", [g.axes.letters[0], g.axes.letters[g.axes.letters.length - 1], g.axes.numbers[0], g.axes.numbers[g.axes.numbers.length - 1], g.sheetIds.map((id) => codeOf(model, id)).join(t("، "))]));
+  lines.push(...floorLines(model));
+  if (model.rooms.length) lines.push(...roomLines(model));
   for (const e of model.elements) if (e.kind !== "other") lines.push(describeElement(model, e));
   if (!model.elements.length) lines.push(t("لا توجد عناصر بعد: استخرج الكميات من اللوحات أولاً."));
   return lines;
+}
+
+const fmtLevel = (v: number) => (v === 0 ? "±0.00" : `${v > 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}`);
+
+/** The floors in a line, with the height between them, and the levels written on the drawings. */
+export function floorLines(model: BuildingModel): string[] {
+  if (!model.floors.length) return [];
+  const heights = model.floors.slice(1).map((f, i) => Math.round((f.level - model.floors[i].level) * 100) / 100);
+  return [
+    t("المناسيب: {0} منسوباً مكتوباً ({1})", [model.levels.length, model.levels.map((l) => fmtLevel(l.value)).join(t("، "))]),
+    t("الأدوار: {0} ({1}){2}", [model.floors.length, model.floors.map((f) => fmtLevel(f.level)).join(" ← "), heights.length ? t("؛ الارتفاع بين الأدوار {0} م", [heights.join(t("، "))]) : ""]),
+  ];
+}
+
+const ROOM_NAME: Record<RoomType, () => string> = {
+  bedroom: () => t("غرف النوم"), living: () => t("الصالات"), majlis: () => t("المجالس"), dining: () => t("الطعام"), kitchen: () => t("المطابخ"),
+  bath: () => t("دورات المياه"), store: () => t("المستودعات"), laundry: () => t("الغسيل"), maid: () => t("غرف الخادمة"), driver: () => t("غرف السائق"),
+  entrance: () => t("المداخل"), corridor: () => t("الممرات"), stair: () => t("السلالم"), office: () => t("المكاتب"), other: () => t("أخرى"),
+};
+
+/** Rooms per plan: how many of each type, as written on the drawing. */
+export function roomLines(model: BuildingModel, type?: RoomType): string[] {
+  const out: string[] = [];
+  const bySheet = new Map<string, ModelRoom[]>();
+  for (const r of model.rooms) if (!type || r.type === type) (bySheet.get(r.sheetId) || bySheet.set(r.sheetId, []).get(r.sheetId)!).push(r);
+  // Two plans of one floor (the floor plan and its furniture or finishes plan) name the same rooms: the floor counts once,
+  // from the plan naming the most rooms; the other is mentioned.
+  const all = model.rooms.reduce((m, r) => m.set(r.sheetId, (m.get(r.sheetId) || 0) + r.count), new Map<string, number>());
+  const levelOf = (id: string) => model.sheets.find((x) => x.id === id)?.level;
+  const also = new Map<string, string[]>();
+  for (const id of [...bySheet.keys()]) {
+    const lv = levelOf(id);
+    if (lv == null) continue;
+    const twin = [...bySheet.keys()].find((o) => o !== id && levelOf(o) === lv && ((all.get(o) || 0) > (all.get(id) || 0) || ((all.get(o) || 0) === (all.get(id) || 0) && o < id)));
+    if (twin) { bySheet.delete(id); also.set(twin, [...(also.get(twin) || []), model.sheets.find((x) => x.id === id)?.code || id]); }
+  }
+  let total = 0;
+  for (const [id, list] of bySheet) {
+    const s = model.sheets.find((x) => x.id === id);
+    const n = list.reduce((a, r) => a + r.count, 0);
+    total += n;
+    const types = new Map<RoomType, number>();
+    for (const r of list) types.set(r.type, (types.get(r.type) || 0) + r.count);
+    out.push(t("{0}{1}: {2} — {3}", [s?.floorName ? `${s.floorName} — ${s.code}` : s?.code || id, s?.level != null ? ` (${fmtLevel(s.level)})` : "", n, [...types].map(([k, v]) => `${ROOM_NAME[k]()} ${v}`).join(t("، "))])
+      + (also.get(id) ? t(" (نفس الدور مرسوم أيضاً في {0})", [also.get(id)!.join(t("، "))]) : ""));
+  }
+  if (!out.length) return [];
+  return [type ? t("{0}: {1} على المساقط", [ROOM_NAME[type](), total]) : t("الغرف المسماة على المساقط: {0}", [total]), ...out];
 }
 
 /**
@@ -255,6 +397,14 @@ export function answerFromModel(question: string, model: BuildingModel): string 
     ].filter(Boolean).join("\n");
   }
   if (/(لوحات|لوحه|اللوحات)|sheets?\b/.test(q)) return modelSummary(model)[0];
+  // «دور» as a word (a floor), not inside «دوره مياه» (a toilet).
+  if (/(^|\s)(منسوب|مناسيب|المناسيب|دور|ادوار|الادوار|طابق|طوابق|ارتفاع)(\s|$)|level|floor|storey|story|height/.test(q) && !ROOM_TYPES.some((x) => x.re.test(q)) && !/(غرف|غرفه)|room/.test(q))
+    return model.floors.length ? floorLines(model).join("\n") : t("لم تُقرأ مناسيب من اللوحات.");
+  const room = ROOM_TYPES.find((x) => x.re.test(q))?.type;
+  if (room || /(غرف|غرفه)|rooms?\b/.test(q)) {
+    const lines = roomLines(model, room);
+    return lines.length ? lines.join("\n") : t("لا توجد غرف مسماة على المساقط المرفوعة.");
+  }
   if (/(محاور|محور|شبكه)|grid|axes/.test(q)) return model.grids.length ? modelSummary(model).filter((l) => /شبكة|grid/i.test(l)).join("\n") : t("لم تُقرأ شبكة محاور من اللوحات.");
   const kind = KINDS.find((k) => k.re.test(q))?.kind;
   if (kind) {

@@ -1008,8 +1008,9 @@ export default function App() {
       const sh = sheets.find((s) => s.id === a.sheetId);
       if (!sh) return tr("اللوحة غير موجودة في المشروع.");
       const tokens = getSheetVisualTokens(sh);
-      const exact = tokens.filter((x) => x.text.replace(/\s+/g, "").toUpperCase() === a.mark);
-      const matches = exact.length ? exact : searchSheetTokens(tokens, a.mark);
+      const ids = a.tokenIds ? new Set(a.tokenIds) : null;
+      const exact = ids ? tokens.filter((x) => ids.has(x.id)) : tokens.filter((x) => x.text.replace(/\s+/g, "").toUpperCase() === a.mark);
+      const matches = exact.length || ids ? exact : searchSheetTokens(tokens, a.mark);
       if (sh.id !== activeSheetId) { keepHighlightRef.current = sh.id; setActiveSheetId(sh.id); }
       setFocusedItem(null);
       setHighlightedTokens(matches);

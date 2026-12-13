@@ -33,10 +33,10 @@ export interface ModelElement {
 export interface ModelSheet { id: string; code: string; kind: SheetKind; title?: string; grid?: string; /** The floor level a plan is drawn at (m). */ level?: number; /** The floor its title names («GROUND FLOOR»). */ floorName?: string }
 
 /** A room named on a plan: the name as written and how many times it appears on that plan. */
-export interface ModelRoom { name: string; type: RoomType; count: number; sheetId: string; /** Where each copy of the name is written on the sheet (0–1 of the sheet image). */ at?: { x: number; y: number }[] }
+export interface ModelRoom { name: string; type: RoomType; count: number; sheetId: string; /** Where each copy of the name is written on the sheet (0–1 of the sheet image). */ at?: { x: number; y: number; id?: string }[] }
 
 /** A room's floor area measured by the person in the viewer (an area drawn around it), linked to the room it encloses. */
-export interface ModelRoomArea { sheetId: string; name: string; type: RoomType; area: number; pinId: string; /** The outline's length in metres, at the area's own scale. */ perimeter: number; /** Door and window marks written inside or beside the outline (one per copy). */ openings: string[] }
+export interface ModelRoomArea { sheetId: string; name: string; type: RoomType; area: number; pinId: string; /** The outline's length in metres, at the area's own scale. */ perimeter: number; /** Door and window marks written inside or beside the outline (one per copy). */ openings: string[]; /** The room name the area encloses (its text on the sheet). */ tokenId?: string }
 
 /** A door or window type's size in metres: read beside its mark on a drawing, or given by the person. */
 export interface OpeningSize { mark: string; w: number; h: number; source: "drawing" | "entered" }
@@ -122,7 +122,7 @@ const roomType = (name: string): RoomType | null => { const q = foldText(name); 
 
 /** Room names written on a plan: short labels (three words at most) naming a room, not a detail's or a schedule's title. */
 function roomsOf(s: BlueprintSheet): ModelRoom[] {
-  const counts = new Map<string, { type: RoomType; n: number; at: { x: number; y: number }[] }>();
+  const counts = new Map<string, { type: RoomType; n: number; at: { x: number; y: number; id?: string }[] }>();
   for (const tok of s.visualTokens || []) {
     const w = tok.text.trim();
     if (!w) continue;
@@ -132,7 +132,7 @@ function roomsOf(s: BlueprintSheet): ModelRoom[] {
     const name = w.replace(/\s+/g, " ").trim().toUpperCase();
     const cur = counts.get(name) || { type, n: 0, at: [] };
     cur.n++;
-    cur.at.push({ x: tok.x + tok.w / 2, y: tok.y + tok.h / 2 });
+    cur.at.push({ x: tok.x + tok.w / 2, y: tok.y + tok.h / 2, id: tok.id });
     counts.set(name, cur);
   }
   const rooms = [...counts].map(([name, v]) => ({ name, type: v.type, count: v.n, sheetId: s.id, at: v.at }));
@@ -168,10 +168,12 @@ function roomAreasOf(s: BlueprintSheet, rooms: ModelRoom[]): ModelRoomArea[] {
     if (p.type !== "area" || p.calibrated === false || !(p.calculatedValue > 0) || !/م²|م2|m²|m2/i.test(p.unit || "") || p.points.length < 3) continue;
     const named = roomType(p.label || "");
     const poly = p.points.map(toPage);
-    const hits = rooms.flatMap((r) => (r.at || []).filter((q) => inside(q, poly)).map(() => r));
-    const pick = named ? hits.filter((r) => r.type === named) : hits;
+    const hitAt = rooms.flatMap((r) => (r.at || []).filter((q) => inside(q, poly)).map((q) => ({ r, q })));
+    const hits = hitAt.map((h) => h.r);
+    const pickAt = named ? hitAt.filter((h) => h.r.type === named) : hitAt;
     // Exactly one room name inside: two copies of «TOILET» inside one area are two toilets, not one big one.
-    const room = pick.length === 1 ? pick[0] : null;
+    const room = pickAt.length === 1 ? pickAt[0].r : null;
+    const tokenId = pickAt.length === 1 ? pickAt[0].q.id : undefined;
     // The perimeter at the measurement's own scale: metres per stage pixel = √(area m² ÷ area px²).
     const px = p.points.map((q) => ({ x: q.x * 1000, y: q.y * 700 }));
     let a2 = 0, len = 0;
@@ -193,7 +195,7 @@ function roomAreasOf(s: BlueprintSheet, rooms: ModelRoom[]): ModelRoomArea[] {
       }
       if (inside(q, px) || d * mPerPx <= 0.6) openings.push(mark);
     }
-    if (room) out.push({ sheetId: s.id, name: room.name, type: room.type, area: p.calculatedValue, pinId: p.id, perimeter, openings });
+    if (room) out.push({ sheetId: s.id, name: room.name, type: room.type, area: p.calculatedValue, pinId: p.id, perimeter, openings, tokenId });
     else if (named && !hits.length) out.push({ sheetId: s.id, name: (p.label || "").trim().toUpperCase(), type: named, area: p.calculatedValue, pinId: p.id, perimeter, openings });
   }
   return out;
@@ -521,6 +523,20 @@ export function areaLines(model: BuildingModel, type?: RoomType): string[] {
   ];
 }
 
+/**
+ * The plan to measure next and the room names on it that no area encloses yet: the measured plan with the most rooms
+ * left (so a furniture copy of a measured floor is not chosen), or, before any measuring, the plan naming the most rooms.
+ */
+export function unmeasuredRooms(model: BuildingModel): { sheetId: string; tokenIds: string[] } | null {
+  const done = new Set(model.roomAreas.map((a) => a.tokenId).filter(Boolean));
+  const measured = new Set(model.roomAreas.map((a) => a.sheetId));
+  const bySheet = new Map<string, string[]>();
+  for (const r of model.rooms) for (const q of r.at || []) if (q.id && !done.has(q.id)) (bySheet.get(r.sheetId) || bySheet.set(r.sheetId, []).get(r.sheetId)!).push(q.id);
+  const pool = [...bySheet].filter(([id, l]) => l.length && (!measured.size || measured.has(id)));
+  const best = (pool.length ? pool : [...bySheet].filter(([, l]) => l.length)).sort((a, b) => b[1].length - a[1].length)[0];
+  return best ? { sheetId: best[0], tokenIds: best[1] } : null;
+}
+
 /** A finishing quantity worked out from the measured rooms of one plan. */
 export interface FinishLine { sheetId: string; sheetCode: string; work: "floor" | "ceiling" | "wallPaint" | "wallWet"; floorName?: string; quantity: number; unit: "م²"; rooms: number; formula: string }
 
@@ -610,7 +626,7 @@ export function answerFromModel(question: string, model: BuildingModel): string 
     return model.floors.length ? floorLines(model).join("\n") : t("لم تُقرأ مناسيب من اللوحات.");
   if (/(تشطيب|تشطيبات|ارضيات|بلاط|دهان|دهانات|اسقف|سقف|لياسه|بياض)|finish|tiles?\b|paint|ceiling|flooring/.test(q)) return finishAnswer(model);
   const room = ROOM_TYPES.find((x) => x.re.test(q))?.type;
-  if (/(مساحه|مساحات|مسطح|مسطحات)|\barea|floor area/.test(q) && (room || /(غرف|غرفه|ارضيات|الارضيات)|rooms?\b|floors?\b/.test(q))) return areaLines(model, room).join("\n");
+  if ((/(مساحه|مساحات|مسطح|مسطحات)|\barea|floor area/.test(q) && (room || /(غرف|غرفه|ارضيات|الارضيات)|rooms?\b|floors?\b/.test(q))) || /(غير (ال)?مقاس|لم تقس|بلا مساحه)|unmeasured/.test(q)) return areaLines(model, room).join("\n");
   if (room || /(غرف|غرفه)|rooms?\b/.test(q)) {
     const lines = roomLines(model, room);
     return lines.length ? lines.join("\n") : t("لا توجد غرف مسماة على المساقط المرفوعة.");

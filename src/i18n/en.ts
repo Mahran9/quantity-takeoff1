@@ -1102,6 +1102,7 @@ export const EN: Record<string, string> = {
   "محيط {0} م × ارتفاع الدور {1} م؛ {2} فتحة بلا مقاس لم تُخصم": "Perimeter {0} m × floor height {1} m; {2} openings without a size not deducted",
   "مقاسات الفتحات المستخدمة: {0}": "Opening sizes used: {0}",
   "مقاسات الفتحات: {0}. تُحفظ في المشروع وتُخصم من جدران الغرف المقاسة.": "Opening sizes: {0}. They are saved in the project and deducted from the measured rooms' walls.",
+  "غرف بلا مساحة": "rooms with no area",
   "{0} علامة بلا خط موازٍ قريب لم تُحسب أطوالها": "{0} marks with no nearby parallel line; their lengths were not counted",
   "الطول المرسوم بين المحاور؛ لا يشمل الوصلات والصفائح والتراكب": "The drawn length between grid lines; splices, plates and overlaps are not included",
   "اللوحة {0} تحمل نفس المقطع بمقدار قريب ({1})؛ غالباً نفس الأعضاء مرسومة مرتين فلا تُجمع": "Sheet {0} carries the same section in a similar amount ({1}); usually the same members drawn twice, so do not add them up",

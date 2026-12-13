@@ -174,3 +174,22 @@ console.log("building_model 8.126 ok");
   assert.equal(after.unsized.size, 0);
 }
 console.log("building_model 8.127 ok");
+
+// 8.128: the rooms still to measure are shown on their plan.
+{
+  const { unmeasuredRooms } = await import("../src/engine/buildingModel");
+  const { modelQuestion } = await import("../src/utils/agentTools");
+  const box = (x: number, y: number, wPx: number, hPx: number) => [{ x, y }, { x: x + wPx / 1000, y }, { x: x + wPx / 1000, y: y + hPx / 700 }, { x, y: y + hPx / 700 }];
+  const gf: any = { id: "gf", code: "A01", title: "GROUND FLOOR PLAN", visualTokens: [tok("GROUND FLOOR PLAN", 0.1, 0.95), tok("±0.00", 0.5, 0.9),
+    tok("MAJLIS", 0.2, 0.2), tok("Toilet", 0.65, 0.2), tok("Kitchen", 0.8, 0.7)],
+    measurementPins: [{ id: "m", sheetId: "gf", type: "area", label: "", color: "#000", points: box(0.1, 0.1, 200, 200), calculatedValue: 16, unit: "م²" }] };
+  const ff: any = { id: "ff", code: "A02", title: "FIRST FLOOR PLAN", visualTokens: [tok("FIRST FLOOR PLAN", 0.1, 0.95), tok("+3.50", 0.5, 0.9), tok("BEDROOM", 0.3, 0.3), tok("BEDROOM", 0.6, 0.6), tok("Toilet", 0.8, 0.8), tok("Kitchen", 0.2, 0.8)] };
+  // The measured plan comes first even though the other one has more rooms left.
+  assert.deepEqual(unmeasuredRooms(buildModel([gf, ff], [])), { sheetId: "gf", tokenIds: ["Toilet0.650.2", "Kitchen0.80.7"] });
+  // Before any measuring: the plan naming the most rooms.
+  assert.equal(unmeasuredRooms(buildModel([{ ...gf, measurementPins: [] }, ff], []))!.sheetId, "ff");
+  const r = modelQuestion("ما الغرف غير المقاسة؟", { project: { metadata: { taxRate: 15, currencySymbol: "ر.س" }, sheets: [gf, ff], items: [] } } as any)!;
+  assert.match(r.text, /مقاس 1 من/);
+  assert.deepEqual({ ...r.action, mark: undefined }, { kind: "show", sheetId: "gf", sheetCode: "A01", mark: undefined, count: 2, tokenIds: ["Toilet0.650.2", "Kitchen0.80.7"] });
+}
+console.log("building_model 8.128 ok");

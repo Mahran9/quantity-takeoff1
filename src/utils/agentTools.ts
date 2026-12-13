@@ -13,7 +13,7 @@ import { planSheetExport, unitAdvice } from "./drawingTakeoff";
 import { applyBook, isLaborItem, type PriceBook } from "./priceBook";
 import { staleScale } from "./sheetScale";
 import { auditTakeoff, type AuditFocus, type TakeoffAudit } from "./takeoffAudit";
-import { answerFromModel, buildModel, finishLines, modelSummary, openingMark, openingSize, type FinishLine } from "../engine/buildingModel";
+import { answerFromModel, buildModel, finishLines, modelSummary, openingMark, openingSize, unmeasuredRooms, type FinishLine } from "../engine/buildingModel";
 
 export interface AgentState {
   project: AssistantProject;
@@ -36,7 +36,7 @@ export type AgentAction =
   /** A steel weight from the steel agent's calculator, added as a takeoff line in tons. */
   | { kind: "steel"; description: string; tons: number; formula: string; count: 1 }
   /** Show a mark on the sheet where it is drawn (opens the viewer and highlights every copy). Changes nothing. */
-  | { kind: "show"; sheetId: string; sheetCode: string; mark: string; count: number }
+  | { kind: "show"; sheetId: string; sheetCode: string; mark: string; count: number; /** Exact texts to highlight (unmeasured room names) instead of every copy of the mark. */ tokenIds?: string[] }
   /** Floors, ceilings and walls from the measured rooms, added as takeoff lines to review. */
   | { kind: "finishes"; lines: FinishLine[]; count: number }
   /** Door and window sizes the person typed («D1 = 0.9×2.1»), kept in the project to deduct openings from walls. */
@@ -250,6 +250,12 @@ export function modelQuestion(question: string, st: AgentState): ToolResult | nu
   if (/(تشطيب|تشطيبات|ارضيات|بلاط|دهان|دهانات|اسقف|سقف|لياسه|بياض)|finish|tiles?\b|paint|ceiling|flooring/.test(q)) {
     const lines = finishLines(model).lines;
     return { tool: "model", text: answer, ...(lines.length ? { action: { kind: "finishes" as const, lines, count: lines.length } } : {}) };
+  }
+  // Room areas: offer to show the rooms still to measure on their plan.
+  if (/(مساحه|مساحات|مسطح|مسطحات)|\barea/.test(q) && /(غرف|غرفه|قياس|مقاس)|rooms?\b|measure/.test(q) || /(غير (ال)?مقاس|لم تقس|بلا مساحه)|unmeasured/.test(q)) {
+    const left = unmeasuredRooms(model);
+    const sheet = left ? st.project.sheets.find((s) => s.id === left.sheetId) : undefined;
+    if (sheet && left) return { tool: "model", text: answer, action: { kind: "show", sheetId: sheet.id, sheetCode: sheet.code, mark: t("غرف بلا مساحة"), count: left.tokenIds.length, tokenIds: left.tokenIds } };
   }
   // A mark named in the question: offer to show it where it is drawn.
   const mark = /(?<![\w])([a-z]{1,3}\d{1,3}\*?)(?![\w*])/i.exec(question)?.[1]?.toUpperCase();

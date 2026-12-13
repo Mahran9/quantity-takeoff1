@@ -36,7 +36,52 @@ export interface ModelSheet { id: string; code: string; kind: SheetKind; title?:
 export interface ModelRoom { name: string; type: RoomType; count: number; sheetId: string; /** Where each copy of the name is written on the sheet (0–1 of the sheet image). */ at?: { x: number; y: number }[] }
 
 /** A room's floor area measured by the person in the viewer (an area drawn around it), linked to the room it encloses. */
-export interface ModelRoomArea { sheetId: string; name: string; type: RoomType; area: number; pinId: string; /** The outline's length in metres, at the area's own scale. */ perimeter: number }
+export interface ModelRoomArea { sheetId: string; name: string; type: RoomType; area: number; pinId: string; /** The outline's length in metres, at the area's own scale. */ perimeter: number; /** Door and window marks written inside or beside the outline (one per copy). */ openings: string[] }
+
+/** A door or window type's size in metres: read beside its mark on a drawing, or given by the person. */
+export interface OpeningSize { mark: string; w: number; h: number; source: "drawing" | "entered" }
+
+/** «D-6», «W02», «SD 1» → «D6», «W2», «SD1»; null when the text is not a door or window mark. */
+export function openingMark(text: string): string | null {
+  const m = /^(D|W|SD|WD|DW|GD)[-\s]?0*(\d{1,2})$/i.exec(text.trim());
+  return m ? `${m[1].toUpperCase()}${m[2]}` : null;
+}
+
+/** «900x2100», «0.90 × 2.10», «90*210» → metres; null when not a plausible opening (0.3–4 m wide, 0.3–3.5 m high). */
+export function openingSize(text: string): { w: number; h: number } | null {
+  const m = /(\d+(?:[.,]\d+)?)\s*[xX×*]\s*(\d+(?:[.,]\d+)?)/.exec(text);
+  if (!m) return null;
+  const a = parseFloat(m[1].replace(",", ".")), b = parseFloat(m[2].replace(",", "."));
+  // One unit for both numbers, from the larger: 900x2100 mm, 90x210 cm, 0.9x2.1 m.
+  const div = Math.max(a, b) >= 300 ? 1000 : Math.max(a, b) >= 30 ? 100 : 1;
+  const w = a / div, h = b / div;
+  return w >= 0.3 && w <= 4 && h >= 0.3 && h <= 3.5 ? { w: Math.round(w * 1000) / 1000, h: Math.round(h * 1000) / 1000 } : null;
+}
+
+/**
+ * Opening sizes written on the drawings: a mark with its size in one text («D1 900x2100») or a size written right beside
+ * a mark. A mark given two different sizes has none (it is asked, not chosen). Sizes the person gave win.
+ */
+function openingSizesOf(sheets: BlueprintSheet[], entered: Record<string, { w: number; h: number }> = {}): OpeningSize[] {
+  const found = new Map<string, Set<string>>();
+  const add = (mark: string, s: { w: number; h: number }) => (found.get(mark) || found.set(mark, new Set()).get(mark)!).add(`${s.w}×${s.h}`);
+  for (const sh of sheets) {
+    const toks = (sh.visualTokens || []).map((x) => ({ text: x.text.trim(), x: x.x + x.w / 2, y: x.y + x.h / 2 }));
+    const sizes = toks.map((x) => ({ ...x, size: /^[\d.,\s]+[xX×*][\d.,\s]+$/.test(x.text) ? openingSize(x.text) : null })).filter((x) => x.size);
+    for (const x of toks) {
+      const one = /^((?:D|W|SD|WD|DW|GD)[-\s]?\d{1,2})\s*[:(\-–]?\s*(.+)$/i.exec(x.text);
+      if (one && openingMark(one[1]) && openingSize(one[2])) { add(openingMark(one[1])!, openingSize(one[2])!); continue; }
+      const mark = openingMark(x.text);
+      if (!mark) continue;
+      const near = sizes.filter((s) => Math.hypot(s.x - x.x, s.y - x.y) < 0.03);
+      if (near.length === 1) add(mark, near[0].size!);
+    }
+  }
+  const out: OpeningSize[] = [];
+  for (const [mark, set] of found) if (set.size === 1 && !entered[mark]) { const [w, h] = [...set][0].split("×").map(Number); out.push({ mark, w, h, source: "drawing" }); }
+  for (const [mark, s] of Object.entries(entered)) if (s && s.w > 0 && s.h > 0) out.push({ mark, w: s.w, h: s.h, source: "entered" });
+  return out.sort((a, b) => a.mark.localeCompare(b.mark, "en", { numeric: true }));
+}
 export type RoomType = "bedroom" | "living" | "majlis" | "dining" | "kitchen" | "bath" | "store" | "laundry" | "maid" | "driver" | "entrance" | "corridor" | "stair" | "office" | "other";
 
 export interface BuildingModel {
@@ -53,6 +98,8 @@ export interface BuildingModel {
   rooms: ModelRoom[];
   /** Rooms whose area was drawn in the viewer; a room named on a plan but not drawn has no area yet. */
   roomAreas: ModelRoomArea[];
+  /** Door and window sizes known (from the drawings or given by the person). */
+  openingSizes: OpeningSize[];
 }
 
 const ROOM_TYPES: { type: RoomType; re: RegExp }[] = [
@@ -129,9 +176,25 @@ function roomAreasOf(s: BlueprintSheet, rooms: ModelRoom[]): ModelRoomArea[] {
     const px = p.points.map((q) => ({ x: q.x * 1000, y: q.y * 700 }));
     let a2 = 0, len = 0;
     for (let i = 0; i < px.length; i++) { const a = px[i], b = px[(i + 1) % px.length]; a2 += a.x * b.y - b.x * a.y; len += Math.hypot(b.x - a.x, b.y - a.y); }
-    const perimeter = Math.abs(a2) > 0 ? Math.round(len * Math.sqrt(p.calculatedValue / (Math.abs(a2) / 2)) * 100) / 100 : 0;
-    if (room) out.push({ sheetId: s.id, name: room.name, type: room.type, area: p.calculatedValue, pinId: p.id, perimeter });
-    else if (named && !hits.length) out.push({ sheetId: s.id, name: (p.label || "").trim().toUpperCase(), type: named, area: p.calculatedValue, pinId: p.id, perimeter });
+    const mPerPx = Math.abs(a2) > 0 ? Math.sqrt(p.calculatedValue / (Math.abs(a2) / 2)) : 0;
+    const perimeter = Math.round(len * mPerPx * 100) / 100;
+    // Door and window marks inside the outline or within 0.6 m of it (a tag is drawn beside its opening, on either side
+    // of the wall): a door between two measured rooms counts on both rooms' walls, as both faces are finished.
+    const openings: string[] = [];
+    if (mPerPx > 0) for (const tok of s.visualTokens || []) {
+      const mark = openingMark(tok.text);
+      if (!mark) continue;
+      const q = { x: ox + (tok.x + tok.w / 2) * imgW, y: oy + (tok.y + tok.h / 2) * imgH };
+      let d = Infinity;
+      for (let i = 0; i < px.length; i++) {
+        const a = px[i], b = px[(i + 1) % px.length], vx = b.x - a.x, vy = b.y - a.y, l2 = vx * vx + vy * vy;
+        const k = l2 ? Math.max(0, Math.min(1, ((q.x - a.x) * vx + (q.y - a.y) * vy) / l2)) : 0;
+        d = Math.min(d, Math.hypot(q.x - a.x - k * vx, q.y - a.y - k * vy));
+      }
+      if (inside(q, px) || d * mPerPx <= 0.6) openings.push(mark);
+    }
+    if (room) out.push({ sheetId: s.id, name: room.name, type: room.type, area: p.calculatedValue, pinId: p.id, perimeter, openings });
+    else if (named && !hits.length) out.push({ sheetId: s.id, name: (p.label || "").trim().toUpperCase(), type: named, area: p.calculatedValue, pinId: p.id, perimeter, openings });
   }
   return out;
 }
@@ -256,7 +319,7 @@ function sheetKind(s: BlueprintSheet, kinds: Set<ElementKind>, rooms = 0): Sheet
   return "other";
 }
 
-export function buildModel(sheets: BlueprintSheet[], items: TakeoffItem[]): BuildingModel {
+export function buildModel(sheets: BlueprintSheet[], items: TakeoffItem[], opts: { openingSizes?: Record<string, { w: number; h: number }> } = {}): BuildingModel {
   const live = items.filter((i) => i.quantity > 0);
   // Elements: lines grouped by what they are.
   const byKind = new Map<ElementKind, TakeoffItem[]>();
@@ -348,7 +411,7 @@ export function buildModel(sheets: BlueprintSheet[], items: TakeoffItem[]): Buil
     if (floor) ms.level = floor.level;
   }
   const roomAreas = sheets.flatMap((s) => (roomsBySheet.get(s.id)?.length ? roomAreasOf(s, roomsBySheet.get(s.id)!) : []));
-  return { sheets: modelSheets, grids, elements, marks, levels, floors, rooms, roomAreas };
+  return { sheets: modelSheets, grids, elements, marks, levels, floors, rooms, roomAreas, openingSizes: openingSizesOf(sheets, opts.openingSizes) };
 }
 
 const n2 = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: 2 });
@@ -472,9 +535,11 @@ export const finishName = (w: FinishLine["work"]) => FINISH_NAME[w]();
  * the perimeter × the height from this floor's level to the next one written on the drawings (gross: doors and windows
  * not deducted). A plan whose floor height is not known gets no wall line, rather than an assumed height.
  */
-export function finishLines(model: BuildingModel): { lines: FinishLine[]; noHeight: string[] } {
+export function finishLines(model: BuildingModel): { lines: FinishLine[]; noHeight: string[]; unsized: Map<string, number> } {
   const lines: FinishLine[] = [];
   const noHeight: string[] = [];
+  const unsized = new Map<string, number>();
+  const sizeOf = new Map(model.openingSizes.map((o) => [o.mark, o]));
   for (const id of [...new Set(model.roomAreas.map((a) => a.sheetId))]) {
     const s = model.sheets.find((x) => x.id === id);
     const code = s?.code || id;
@@ -487,21 +552,38 @@ export function finishLines(model: BuildingModel): { lines: FinishLine[]; noHeig
     if (!h) { noHeight.push(code); continue; }
     for (const [work, part] of [["wallPaint", list.filter((a) => !WET.includes(a.type))], ["wallWet", list.filter((a) => WET.includes(a.type))]] as const) {
       const per = part.reduce((x, a) => x + a.perimeter, 0);
-      if (part.length && per > 0) lines.push({ sheetId: id, sheetCode: code, floorName: s?.floorName, work, quantity: Math.round(per * h * 100) / 100, unit: "م²", rooms: part.length, formula: t("محيط {0} م × ارتفاع الدور {1} م (إجمالي قبل خصم الفتحات)", [n2(per), h]) });
+      if (!part.length || !(per > 0)) continue;
+      let off = 0, n = 0, missing = 0;
+      for (const a of part) for (const mk of a.openings) {
+        const o = sizeOf.get(mk);
+        if (o) { off += o.w * Math.min(o.h, h); n++; } else { missing++; unsized.set(mk, (unsized.get(mk) || 0) + 1); }
+      }
+      const gross = per * h;
+      const net = Math.round(Math.max(0, gross - off) * 100) / 100;
+      const formula = n
+        ? t("محيط {0} م × ارتفاع الدور {1} م − {2} فتحة ({3} م²)", [n2(per), h, n, n2(off)]) + (missing ? t("؛ {0} فتحة بلا مقاس لم تُخصم", [missing]) : "")
+        : missing ? t("محيط {0} م × ارتفاع الدور {1} م؛ {2} فتحة بلا مقاس لم تُخصم", [n2(per), h, missing]) : t("محيط {0} م × ارتفاع الدور {1} م (لا فتحات معلَّمة حول الغرف)", [n2(per), h]);
+      lines.push({ sheetId: id, sheetCode: code, floorName: s?.floorName, work, quantity: net, unit: "م²", rooms: part.length, formula });
     }
   }
-  return { lines, noHeight };
+  return { lines, noHeight, unsized };
 }
 
 /** The finishing quantities in a few lines, with what is not covered. */
 export function finishAnswer(model: BuildingModel): string {
-  const { lines, noHeight } = finishLines(model);
+  const { lines, noHeight, unsized } = finishLines(model);
   if (!lines.length) return areaLines(model).concat(t("التشطيبات تُحسب من مساحات الغرف المقاسة: قِس الغرف أولاً.")).join("\n");
   const out = lines.map((l) => t("{0} — {1}: {2} م² ({3})", [l.sheetCode, finishName(l.work), n2(l.quantity), l.formula]));
   if (noHeight.length) out.push(t("لم تُحسب الجدران في {0}: ارتفاع الدور غير مقروء من المناسيب.", [noHeight.join(t("، "))]));
   const left = model.rooms.reduce((a, r) => a + r.count, 0) - model.roomAreas.length;
   if (left > 0) out.push(t("الكميات تشمل الغرف المقاسة فقط؛ بقي {0} غرفة بلا مساحة.", [left]));
-  out.push(t("الجدران إجمالية قبل خصم الأبواب والنوافذ؛ راجعها قبل الاعتماد."));
+  if (unsized.size) {
+    const list = [...unsized].sort((a, b) => a[0].localeCompare(b[0], "en", { numeric: true }));
+    out.push(t("فتحات بلا مقاس لم تُخصم: {0}. أعطني مقاساتها بالمتر بهذا الشكل: {1}", [list.map(([m, k]) => `${m}×${k}`).join(t("، ")), list.slice(0, 2).map(([m]) => `${m} = 0.9×2.1`).join(t("، "))]));
+  }
+  const used = model.openingSizes.filter((o) => model.roomAreas.some((a) => a.openings.includes(o.mark)));
+  if (used.length) out.push(t("مقاسات الفتحات المستخدمة: {0}", [used.map((o) => `${o.mark} ${o.w}×${o.h}${o.source === "entered" ? t(" (مُدخل)") : ""}`).join(t("، "))]));
+  out.push(t("تُخصم الفتحات المعلَّمة داخل الغرفة أو بجوار حدودها؛ الفتحة غير المعلَّمة لا تُخصم. راجع الجدران قبل الاعتماد."));
   return out.join("\n");
 }
 

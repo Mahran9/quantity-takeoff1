@@ -131,7 +131,7 @@ console.log("building_model 8.125 ok");
   assert.deepEqual(lines.map((l) => [l.work, l.quantity]), [["floor", 20], ["ceiling", 20], ["wallPaint", 56], ["wallWet", 28]]);
   assert.deepEqual(noHeight, []);
   const r = modelQuestion("كم كمية الدهانات والأرضيات؟", { project: { metadata: { taxRate: 15, currencySymbol: "ر.س" }, sheets: [gf, ff], items: [] } } as any)!;
-  assert.match(r.text, /قبل خصم الأبواب/);
+  assert.match(r.text, /لا فتحات معلَّمة حول الغرف/);
   assert.match(r.text, /بقي 4 غرفة/);
   assert.equal((r.action as any).kind, "finishes");
   // The top floor has no floor above it: its walls are not guessed.
@@ -140,3 +140,37 @@ console.log("building_model 8.125 ok");
   assert.match(ask("ما كميات التشطيبات؟", top)!, /لم تُحسب الجدران في A02/);
 }
 console.log("building_model 8.126 ok");
+
+// 8.127: doors and windows deducted from the walls of the rooms they are marked in or beside.
+{
+  const { finishLines: fl, openingMark, openingSize, finishAnswer } = await import("../src/engine/buildingModel");
+  const { modelQuestion } = await import("../src/utils/agentTools");
+  assert.equal(openingMark("D-6"), "D6"); assert.equal(openingMark("W02"), "W2"); assert.equal(openingMark("DW"), null); assert.equal(openingMark("GB2"), null);
+  assert.deepEqual(openingSize("900x2100"), { w: 0.9, h: 2.1 }); assert.deepEqual(openingSize("90×210"), { w: 0.9, h: 2.1 }); assert.deepEqual(openingSize("0.9*2.1"), { w: 0.9, h: 2.1 });
+  assert.equal(openingSize("200x600"), null, "a 20 cm × 6 m size is not an opening");
+  const box = (x: number, y: number, wPx: number, hPx: number) => [{ x, y }, { x: x + wPx / 1000, y }, { x: x + wPx / 1000, y: y + hPx / 700 }, { x, y: y + hPx / 700 }];
+  const area = (id: string, pts: any, a: number) => ({ id, sheetId: "gf", type: "area", label: "", color: "#000", points: pts, calculatedValue: a, unit: "م²" });
+  const gf: any = { id: "gf", code: "A01", title: "GROUND FLOOR PLAN", visualTokens: [tok("GROUND FLOOR PLAN", 0.1, 0.95), tok("±0.00", 0.5, 0.9),
+    tok("MAJLIS", 0.2, 0.2), tok("Toilet", 0.65, 0.2), tok("Kitchen", 0.8, 0.7),
+    tok("D1", 0.15, 0.2), tok("900x2100", 0.16, 0.2), // inside the majlis, size written beside it
+    tok("W2", 0.302, 0.25),                            // just outside the majlis wall (0.04 m): counted
+    tok("W5", 0.5, 0.25),                              // 4 m away from any room: not counted
+    tok("D3", 0.65, 0.15)],                            // inside the toilet, size given by the person
+    measurementPins: [area("m", box(0.1, 0.1, 200, 200), 16), area("t", box(0.6, 0.1, 100, 100), 4)] };
+  const ff: any = { id: "ff", code: "A02", title: "FIRST FLOOR PLAN", visualTokens: [tok("FIRST FLOOR PLAN", 0.1, 0.95), tok("+3.50", 0.5, 0.9), tok("BEDROOM", 0.3, 0.3), tok("BEDROOM", 0.6, 0.6), tok("Toilet", 0.8, 0.8)] };
+  const mm = buildModel([gf, ff], [], { openingSizes: { D3: { w: 0.7, h: 2.1 } } });
+  assert.deepEqual(mm.roomAreas.map((a) => [a.name, a.openings]), [["MAJLIS", ["D1", "W2"]], ["TOILET", ["D3"]]]);
+  assert.deepEqual(mm.openingSizes.map((o) => [o.mark, o.w, o.h, o.source]), [["D1", 0.9, 2.1, "drawing"], ["D3", 0.7, 2.1, "entered"]]);
+  const { lines, unsized } = fl(mm);
+  assert.deepEqual(lines.filter((l) => l.work.startsWith("wall")).map((l) => [l.work, l.quantity]), [["wallPaint", 54.11], ["wallWet", 26.53]]);
+  assert.deepEqual([...unsized], [["W2", 1]]);
+  const ans = finishAnswer(mm);
+  assert.match(ans, /W2×1/); assert.match(ans, /W2 = 0\.9×2\.1/); assert.match(ans, /D3 0\.7×2\.1 \(مُدخل\)/);
+  // The person gives the size in the chat: a two-press change kept in the project.
+  const r = modelQuestion("W2 = 1.2x1.5", { project: { metadata: { taxRate: 15, currencySymbol: "ر.س" }, sheets: [gf, ff], items: [] } } as any)!;
+  assert.deepEqual(r.action, { kind: "openingSizes", sizes: { W2: { w: 1.2, h: 1.5 } }, count: 1 });
+  const after = fl(buildModel([gf, ff], [], { openingSizes: { D3: { w: 0.7, h: 2.1 }, W2: { w: 1.2, h: 1.5 } } }));
+  assert.equal(after.lines.find((l) => l.work === "wallPaint")!.quantity, 52.31);
+  assert.equal(after.unsized.size, 0);
+}
+console.log("building_model 8.127 ok");

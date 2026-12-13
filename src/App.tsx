@@ -977,6 +977,11 @@ export default function App() {
   /** The assistant's actions, run only when the person presses the button it shows. */
   const handleAgentAction = (a: AgentAction): string => {
     if (a.kind === "export") return handleExportSheetQuantities(a.sheetId).message;
+    if (a.kind === "openingSizes") {
+      pushUndoSnapshot();
+      updateActiveProject((p) => ({ ...p, metadata: { ...p.metadata, openingSizes: { ...(p.metadata.openingSizes || {}), ...a.sizes } } }));
+      return tr("حُفظت مقاسات {0} فتحة. اسأل «كم الدهانات؟» لترى الجدران بعد الخصم.", [a.count]);
+    }
     if (a.kind === "finishes") {
       const CAT = { floor: "أعمال الأرضيات والرخام والبورسلين", ceiling: "أعمال الدهانات والديكورات", wallPaint: "أعمال الدهانات والديكورات", wallWet: "أعمال الأرضيات والرخام والبورسلين" } as const;
       const now = new Date().toISOString();

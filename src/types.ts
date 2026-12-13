@@ -272,6 +272,8 @@ export interface ProjectMetadata {
   structural?: { storeyHeight?: number; slabThickness?: number; footingDepth?: number; steelBaseMark?: string; excavationDepth?: number; wallPlan?: number };
   /** Pricing laid out on الجدول الأساسي (on by default when the takeoff has its items) or as the takeoff reads. */
   priceTable?: "table" | "off";
+  /** Door and window sizes (metres) the person gave, by mark («D1»), where the drawings do not write them as text. */
+  openingSizes?: Record<string, { w: number; h: number }>;
 }
 
 export interface ProjectRecord {

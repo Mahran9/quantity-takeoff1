@@ -13,7 +13,7 @@ import { planSheetExport, unitAdvice } from "./drawingTakeoff";
 import { applyBook, isLaborItem, type PriceBook } from "./priceBook";
 import { staleScale } from "./sheetScale";
 import { auditTakeoff, type AuditFocus, type TakeoffAudit } from "./takeoffAudit";
-import { answerFromModel, buildModel, finishLines, modelSummary, type FinishLine } from "../engine/buildingModel";
+import { answerFromModel, buildModel, finishLines, modelSummary, openingMark, openingSize, type FinishLine } from "../engine/buildingModel";
 
 export interface AgentState {
   project: AssistantProject;
@@ -38,7 +38,9 @@ export type AgentAction =
   /** Show a mark on the sheet where it is drawn (opens the viewer and highlights every copy). Changes nothing. */
   | { kind: "show"; sheetId: string; sheetCode: string; mark: string; count: number }
   /** Floors, ceilings and walls from the measured rooms, added as takeoff lines to review. */
-  | { kind: "finishes"; lines: FinishLine[]; count: number };
+  | { kind: "finishes"; lines: FinishLine[]; count: number }
+  /** Door and window sizes the person typed («D1 = 0.9×2.1»), kept in the project to deduct openings from walls. */
+  | { kind: "openingSizes"; sizes: Record<string, { w: number; h: number }>; count: number };
 
 export interface ToolResult {
   tool: ToolId;
@@ -229,10 +231,20 @@ export function modelTool(st: AgentState, question?: string): ToolResult {
 /** A question about the building itself — where a mark is, how many of an element, how long, the grid, the sheets. */
 export function modelQuestion(question: string, st: AgentState): ToolResult | null {
   const q = foldText(question);
+  // «D1 = 0.9×2.1، W2 = 1.2x1.5»: door and window sizes to keep (two presses, as any change).
+  const given: Record<string, { w: number; h: number }> = {};
+  for (const m of question.matchAll(/((?:D|W|SD|WD|DW|GD)[-\s]?\d{1,2})\s*[=:]\s*(\d+(?:[.,]\d+)?\s*[xX×*]\s*\d+(?:[.,]\d+)?)/gi)) {
+    const mark = openingMark(m[1]), size = openingSize(m[2]);
+    if (mark && size) given[mark] = size;
+  }
+  if (Object.keys(given).length) {
+    const list = Object.entries(given).map(([k, v]) => `${k} ${v.w}×${v.h} م`).join(t("، "));
+    return { tool: "model", text: t("مقاسات الفتحات: {0}. تُحفظ في المشروع وتُخصم من جدران الغرف المقاسة.", [list]), action: { kind: "openingSizes", sizes: given, count: Object.keys(given).length } };
+  }
   const asks = /(اين|وين|كم عدد|كم طول|كم قاعده|كم عمود|كم ميده|عدد|طول|محاور|محور|شبكه|المبني|النموذج|عناصر|ما اللوحات|اللوحات|مساحه|مساحات|مسطح|مسطحات|منسوب|مناسيب|كم دور|غرف|غرفه|تشطيب|تشطيبات|ارضيات|بلاط|دهان|دهانات|اسقف)|finish|paint|ceiling|tiles?\b|where|how many|how long|grid|axes|building|model|which sheets|\barea|floors?\b|rooms?\b/.test(q)
     || /(?<![\w])[a-z]{1,3}\d{1,3}\*?(?![\w*])/i.test(question);
   if (!asks) return null;
-  const model = buildModel(st.project.sheets, st.project.items);
+  const model = buildModel(st.project.sheets, st.project.items, { openingSizes: st.project.metadata.openingSizes });
   const answer = answerFromModel(question, model);
   if (!answer) return null;
   if (/(تشطيب|تشطيبات|ارضيات|بلاط|دهان|دهانات|اسقف|سقف|لياسه|بياض)|finish|tiles?\b|paint|ceiling|flooring/.test(q)) {

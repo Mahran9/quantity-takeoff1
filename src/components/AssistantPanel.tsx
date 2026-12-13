@@ -294,6 +294,7 @@ export const AssistantPanel: React.FC<Props> = ({ project, openSheetId, book, on
 function changeText(a: NonNullable<Msg["action"]>): string {
   if (a.kind === "export") return t("سيُضاف {0} بند إلى جدول الحصر من اللوحة المفتوحة، مسعّرة من قائمة الأسعار حيث وُجد السعر.", [a.count]);
   if (a.kind === "price") return t("سيُكتب سعر الوحدة لـ {0} بند بلا سعر من قائمة الأسعار. البنود المسعّرة لا تتغير.", [a.count]);
+  if (a.kind === "openingSizes") return t("ستُحفظ مقاسات {0} فتحة في إعدادات المشروع، وتُخصم من الجدران في حساب التشطيبات التالي.", [a.count]);
   if (a.kind === "finishes") return t("سيُضاف {0} بند تشطيب (أرضيات وأسقف وجدران) إلى جدول الحصر بحالة «يحتاج مراجعة»، بلا سعر حتى تسعّرها.", [a.count]);
   if (a.kind === "steel") return t("سيُضاف بند «{0}» بكمية {1} طن إلى جدول الحصر في اللوحة المفتوحة.", [a.description, a.tons]);
   return t("ستتغير حالة {0} بند إلى «معتمد».", [a.count]);
@@ -350,7 +351,7 @@ const Bubble: React.FC<{ m: Msg; onConfirm: () => void; canAct: boolean; pending
             </button>
         : !asking
           ? <button onClick={() => setAsking(true)} className="mt-2 flex h-10 w-full items-center justify-center rounded-xl border border-teal-600 text-[13px] font-bold text-teal-800">
-              {m.action.kind === "export" ? t("ترحيل {0} بند إلى جدول الحصر", [m.action.count]) : m.action.kind === "price" ? t("تسعير {0} بند من قائمة الأسعار", [m.action.count]) : m.action.kind === "steel" ? t("أضف {0} طن إلى الحصر", [m.action.tons]) : m.action.kind === "finishes" ? t("أضف {0} بند تشطيب إلى الحصر", [m.action.count]) : t("اعتماد {0} بند", [m.action.count])}…
+              {m.action.kind === "export" ? t("ترحيل {0} بند إلى جدول الحصر", [m.action.count]) : m.action.kind === "price" ? t("تسعير {0} بند من قائمة الأسعار", [m.action.count]) : m.action.kind === "steel" ? t("أضف {0} طن إلى الحصر", [m.action.tons]) : m.action.kind === "finishes" ? t("أضف {0} بند تشطيب إلى الحصر", [m.action.count]) : m.action.kind === "openingSizes" ? t("احفظ مقاسات {0} فتحة", [m.action.count]) : t("اعتماد {0} بند", [m.action.count])}…
             </button>
           : <div className="qto-note-warn mt-2 rounded-xl p-2.5" role="alertdialog" aria-label={t("تأكيد التغيير")}>
               <p className="text-[12.5px] font-bold leading-5 text-amber-900">{changeText(m.action)} {t("يمكن التراجع بزر التراجع. هل تؤكد؟")}</p>
